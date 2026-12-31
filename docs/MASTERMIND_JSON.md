@@ -1,4 +1,4 @@
-# Výměnný JSON Mastermindu, verze 1
+# Výměnný JSON Mastermindu, verze 2
 
 Veřejný formát pro přenos obsahu map mezi Mastermindem a jinými programy. Není to vnitřní `map.json` ze souboru `.mmind`; úplnou kopií mapy zůstává `.mmind`. Zápis i čtení jsou v [ExchangeJson.cs](../src/Modules/Mastermind/ExchangeJson.cs).
 
@@ -7,7 +7,7 @@ Veřejný formát pro přenos obsahu map mezi Mastermindem a jinými programy. N
 ```json
 {
   "format": "radimnexus-mastermind",
-  "version": 1,
+  "version": 2,
   "sheets": [
     {
       "id": "s1",
@@ -54,7 +54,12 @@ Veřejný formát pro přenos obsahu map mezi Mastermindem a jinými programy. N
 
 | Položka | Hodnoty |
 |---|---|
-| `structure` (list, i téma pro větev) | `mind`, `tree`, `organization`, `free`, `timeline`, `ishikawa`, `radial` |
+| `structure` (list, i téma pro větev) | `mind`, `tree`, `organization`, `free`, `timeline`, `ishikawa`, `radial`, `process`, `matrix`, `cycle`, `network` |
+| `direction` (list, v2) | `topDown`, `leftRight` (pro `process`) |
+| `axisLabels` (list, v2) | pole přesně 4 textů do 80 znaků pro popisky os matice |
+| `incomingLabel` (téma, v2) | popisek vstupní šipky kroku (např. `Ano`, `Ne`) |
+| `route` (vztah, v2) | `curve`, `straight`, `orthogonal` |
+| `startSide`, `endSide` (vztah, v2) | `auto`, `top`, `right`, `bottom`, `left` |
 | `view` | `standard`, `compact`, `expanded` |
 | `progress`, `priority` | 0 až 100; 1 až 5 |
 | `done` | `true`, `false`; bez položky nemá téma zaškrtávátko |

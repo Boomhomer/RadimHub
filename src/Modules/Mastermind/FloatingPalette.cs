@@ -203,7 +203,18 @@ internal sealed class FloatingPalette : Control
                     g.FillRoundedRectangle(hi, item.Bounds, new Size(5, 5));
                 }
                 string txt = item.Id == "shape"
-                    ? currentShape switch { Shape.Rectangle => "▭", Shape.Capsule => "⬭", Shape.Ellipse => "◯", _ => "▢" }
+                    ? currentShape switch
+                    {
+                        Shape.Rectangle => "▭",
+                        Shape.Capsule => "⬭",
+                        Shape.Ellipse => "◯",
+                        Shape.Decision => "◇",
+                        Shape.Data => "▱",
+                        Shape.Preparation => "⬡",
+                        Shape.Database => "⌸",
+                        Shape.Document => "▭",
+                        _ => "▢"
+                    }
                     : item.Label ?? "";
                 using var font = new Font("Segoe UI", 8.5f, item.Id == "bold" || active ? FontStyle.Bold : FontStyle.Regular);
                 TextRenderer.DrawText(g, txt, font, item.Bounds, active ? accent : t.Text,

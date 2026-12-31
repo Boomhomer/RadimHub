@@ -9,13 +9,15 @@ namespace RadimHub.Mastermind;
 internal static class ExchangeJson
 {
     internal const string FormatName = "radimnexus-mastermind";
-    internal const int Version = 1;
+    internal const int Version = 2;
 
     private sealed record Document(string Format, int Version, SheetData[] Sheets);
     private sealed record SheetData(string Name, TopicData[] Topics)
     {
         public string? Id { get; init; }
         public Structure Structure { get; init; }
+        public ProcessDirection? Direction { get; init; }
+        public string[]? AxisLabels { get; init; }
         public ViewMode? View { get; init; }
         public RelationData[]? Relations { get; init; }
     }
@@ -35,6 +37,7 @@ internal static class ExchangeJson
         public string? Icon { get; init; }
         public Symbol? Symbol { get; init; }
         public Structure? Structure { get; init; }
+        public string? IncomingLabel { get; init; }
         public bool? Collapsed { get; init; }
         public TopicData[]? Children { get; init; }
     }
@@ -50,6 +53,9 @@ internal static class ExchangeJson
     {
         public string? Label { get; init; }
         public ArrowEnds? Arrows { get; init; }
+        public ConnectorRoute? Route { get; init; }
+        public AnchorSide? StartSide { get; init; }
+        public AnchorSide? EndSide { get; init; }
     }
 
     private static readonly JsonSerializerOptions Options = new()
@@ -101,15 +107,25 @@ internal static class ExchangeJson
                 Tags = n.Tags.Length == 0 ? null : [.. n.Tags.Select(t => new TagData(t.Name) { Color = t.Color is int c ? $"#{c:X6}" : null })],
                 Fields = n.Fields.Length == 0 ? null : [.. n.Fields.Select(f => new FieldData(f.Name, f.Type, f.Value))],
                 Icon = n.GraphicIcon?.BuiltInId, Symbol = n.Icon == Symbol.None ? null : n.Icon,
-                Structure = n.BranchLayout, Collapsed = n.Folded ? true : null,
+                Structure = n.BranchLayout, IncomingLabel = Some(n.IncomingLabel), Collapsed = n.Folded ? true : null,
                 Children = below.Length == 0 ? null : below
             };
         }
         var document = new Document(FormatName, Version, [.. sheets.Select(s => new SheetData(s.Name, [.. Tops(s).Select(n => Topic(s, n))])
         {
-            Id = sheetIds[s.SheetId], Structure = s.Layout, View = s.ViewMode,
+            Id = sheetIds[s.SheetId], Structure = s.Layout,
+            Direction = s.Direction == ProcessDirection.TopDown ? null : s.Direction,
+            AxisLabels = s.AxisLabels is { Length: 4 } ? s.AxisLabels : null,
+            View = s.ViewMode,
             Relations = s.Relations.Length == 0 ? null : [.. s.Relations.Select(r =>
-                new RelationData(topicIds[r.From], topicIds[r.To]) { Label = Some(r.Label), Arrows = r.Arrows })]
+                new RelationData(topicIds[r.From], topicIds[r.To])
+                {
+                    Label = Some(r.Label),
+                    Arrows = r.Arrows,
+                    Route = r.Route == ConnectorRoute.Curve ? null : r.Route,
+                    StartSide = r.StartSide == AnchorSide.Auto ? null : r.StartSide,
+                    EndSide = r.EndSide == AnchorSide.Auto ? null : r.EndSide
+                })]
         })]);
         return JsonSerializer.SerializeToUtf8Bytes(document, Options);
     }
@@ -128,8 +144,8 @@ internal static class ExchangeJson
                     && format.ValueKind == JsonValueKind.String && format.GetString() == FormatName,
                     $"Soubor není výměnný JSON Mastermindu. Na začátku musí být \"format\": \"{FormatName}\".");
                 Need(head.RootElement.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.Number
-                    && version.TryGetInt32(out int number) && number == Version,
-                    $"Tuto verzi výměnného JSON neumí Mastermind načíst. Podporovaná je verze {Version}.");
+                    && version.TryGetInt32(out int number) && number is 1 or Version,
+                    $"Tuto verzi výměnného JSON neumí Mastermind načíst. Podporovaná je verze 1 až {Version}.");
             }
             document = JsonSerializer.Deserialize<Document>(text, Options)!;
         }
@@ -151,10 +167,24 @@ internal static class ExchangeJson
             Need(sheet != null && !string.IsNullOrWhiteSpace(sheet.Name) && sheet.Name.Length <= 80, "Název listu musí mít 1 až 80 znaků.");
             Need(sheet!.Topics.Length > 0, $"List „{sheet.Name}“ nemá žádné téma.");
             if (sheet.Id != null) Need(sheetNames.TryAdd(sheet.Id, at), $"Identita listu „{sheet.Id}“ se opakuje.");
+            if (document.Version == 1)
+            {
+                Need(sheet.Structure is not (Structure.Process or Structure.Matrix or Structure.Cycle or Structure.Network)
+                    && sheet.Direction == null && sheet.AxisLabels == null,
+                    "Verze 1 výměnného JSON nepodporuje struktury ani vlastnosti verze 2.");
+            }
+            if (sheet.AxisLabels != null)
+            {
+                Need(sheet.AxisLabels.Length == 4 && sheet.AxisLabels.All(a => a is { Length: <= 80 } && !a.Any(char.IsControl)),
+                    $"Popisky os listu „{sheet.Name}“ musí mít přesně 4 platné texty do 80 znaků.");
+            }
             var builder = new SheetBuilder();
             void Visit(TopicData? data, Node? parent, int order, int depth)
             {
                 Need(data != null, $"List „{sheet.Name}“ obsahuje prázdnou položku místo tématu.");
+                if (document.Version == 1)
+                    Need(data!.IncomingLabel == null && data.Structure is not (Structure.Process or Structure.Matrix or Structure.Cycle or Structure.Network),
+                        "Verze 1 výměnného JSON nepodporuje položky verze 2.");
                 var node = builder.Add(parent, order, depth, data!.Text);
                 if (data.Id != null) Need(topics.TryAdd(data.Id, (at, node.Id)), $"Identita tématu „{data.Id}“ se opakuje.");
                 builder.Fill(Content(node, data, notes));
@@ -163,7 +193,13 @@ internal static class ExchangeJson
                 for (int i = 0; i < below.Length; i++) Visit(below[i], node, i, depth + 1);
             }
             for (int i = 0; i < sheet.Topics.Length; i++) Visit(sheet.Topics[i], null, i, 0);
-            maps.Add(builder.ToMap(sheet.Name, sheet.Structure) with { ViewMode = sheet.View ?? ViewMode.Standard, Order = at });
+            maps.Add(builder.ToMap(sheet.Name, sheet.Structure) with
+            {
+                ViewMode = sheet.View ?? ViewMode.Standard,
+                Direction = sheet.Direction ?? ProcessDirection.TopDown,
+                AxisLabels = sheet.AxisLabels ?? [],
+                Order = at
+            });
         }
 
         for (int at = 0; at < maps.Count; at++)
@@ -178,7 +214,16 @@ internal static class ExchangeJson
                 topics.TryGetValue(r.To, out to);
                 Need(from.Id != to.Id && pairs.Add(from.Id.CompareTo(to.Id) < 0 ? (from.Id, to.Id) : (to.Id, from.Id)),
                     $"Vztah „{r.From}“ – „{r.To}“ se opakuje nebo vede na totéž téma.");
-                relations.Add(new(from.Id, to.Id) { Label = Exchange.Lines(r.Label ?? ""), Arrows = r.Arrows ?? ArrowEnds.End });
+                if (document.Version == 1)
+                    Need(r.Route == null && r.StartSide == null && r.EndSide == null, "Verze 1 výměnného JSON nepodporuje vedení vztahu verze 2.");
+                relations.Add(new(from.Id, to.Id)
+                {
+                    Label = Exchange.Lines(r.Label ?? ""),
+                    Arrows = r.Arrows ?? ArrowEnds.End,
+                    Route = r.Route ?? ConnectorRoute.Curve,
+                    StartSide = r.StartSide ?? AnchorSide.Auto,
+                    EndSide = r.EndSide ?? AnchorSide.Auto
+                });
             }
             maps[at] = maps[at] with
             {
@@ -227,12 +272,14 @@ internal static class ExchangeJson
         Need(status.Length <= NodeContentRules.MaxStatusLength && !status.Any(char.IsControl), $"Neplatný stav u tématu: {topic}");
         if (link.Length > 0 && (link.Length > 4096 || !Exchange.IsWeb(link))) { notes.Add("Odkaz, který není webová adresa, se nepřevzal"); link = ""; }
         if (data.Icon != null && !IconLibrary.IsBuiltIn(data.Icon)) notes.Add("Neznámá ikona se nepřevzala");
+        string incomingLabel = Exchange.Lines(data.IncomingLabel ?? "");
+        Need(incomingLabel.Length <= 4096, $"Popisek vstupní šipky je příliš dlouhý u tématu: {topic}");
         return node with
         {
             Subtitle = subtitle, Note = SheetBuilder.CheckNote(data.Note ?? "", data.Text), Link = link, Status = status,
             Progress = data.Progress, Priority = data.Priority ?? 0, Done = data.Done, Tags = tags, Fields = fields,
             GraphicIcon = IconLibrary.IsBuiltIn(data.Icon) ? NodeIcon.FromBuiltIn(data.Icon!) : null,
-            Icon = data.Symbol ?? Symbol.None, BranchLayout = data.Structure, Folded = data.Collapsed ?? false
+            Icon = data.Symbol ?? Symbol.None, BranchLayout = data.Structure, IncomingLabel = incomingLabel, Folded = data.Collapsed ?? false
         };
     }
 }

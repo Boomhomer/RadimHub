@@ -60,6 +60,8 @@ internal static class Exchange
             Add("Ikony z galerie", nodes.Count(n => n.GraphicIcon?.BuiltInId != null || n.Icon != Symbol.None));
             Add("Odkazy", nodes.Count(n => n.Link.Length > 0) + nodes.Count(n => n.InternalLink != null));
             Add("Vztahy", sheets.Sum(s => s.Relations.Length));
+            Add("Popisky vstupních šipek", nodes.Count(n => !string.IsNullOrEmpty(n.IncomingLabel)));
+            Add("Popisky os matice", sheets.Count(s => s.AxisLabels.Length > 0));
             Add("Volná témata (po načtení se připojí ke společnému kořeni)", nodes.Count(n => n.ParentId == null) - 1);
         }
         lines.Add("Barvy, písma, motiv a ruční rozmístění");

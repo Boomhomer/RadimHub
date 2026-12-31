@@ -453,7 +453,9 @@ internal static partial class MastermindTests
             workspace.LoadMap(Geometry.Switch(graphicDocument, mode), null, false);
             Application.DoEvents();
             var modeScene = new Geometry(workspace.Document);
-            Check(modeScene.GraphicVisuals.Count == 3);
+            Check(mode == Structure.Matrix
+                ? modeScene.GraphicVisuals.Count == 1 && workspace.Document.Graphics.Length == 3
+                : modeScene.GraphicVisuals.Count == 3);
             var commentBounds = modeScene.GraphicVisuals.Values.Single(v => v.Object.Kind == GraphicKind.Callout).Bounds;
             Check(!modeScene.Boxes.Values.Any(b => b.Bounds.IntersectsWith(commentBounds)));
             Capture(form, Path.Combine(folder, "Graphics-" + mode + ".png"));

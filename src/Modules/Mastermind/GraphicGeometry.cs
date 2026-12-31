@@ -11,7 +11,8 @@ internal sealed partial class Geometry
     public static Position DefaultCalloutOffset(Map map, Guid sourceId, GraphicObject item)
     {
         var measure = Box.Measure(new Node(item.Id, null, 0, item.Text, item.Style), false).Bounds;
-        var layouts = Enum.GetValues<Structure>().Select(layout => new Geometry(Switch(map, layout), true)).ToArray();
+        var layouts = StructureRules.LegacySeven.Append(map.Layout).Distinct()
+            .Select(layout => new Geometry(Switch(map, layout), true)).ToArray();
         var best = default(Position);
         int bestScore = int.MaxValue;
         foreach (float x in new[] { 0f, 80f, -80f, 160f, -160f, 240f, -240f, 400f, -400f, 600f, 800f })
@@ -55,7 +56,7 @@ internal sealed partial class Geometry
 
         foreach (var graphic in map.Graphics)
         {
-            if (graphic.Kind != GraphicKind.Boundary) continue;
+            if (graphic.Kind != GraphicKind.Boundary || map.Layout == Structure.Matrix) continue;
             var visible = graphic.Members.Where(Boxes.ContainsKey).Select(id => Boxes[id]).ToArray();
             if (visible.Length == 0) continue;
             var members = visible.Select(b => b.Bounds).Aggregate(SKRect.Union);
@@ -112,10 +113,11 @@ internal sealed partial class Geometry
                     GraphicVisuals.Add(graphic.Id, new(draft.Object, draft.Bounds, draft.Members, draft.Text, draft.TitleBounds));
                 continue;
             }
+            if (graphic.Kind == GraphicKind.Summary && map.Layout == Structure.Matrix) continue;
             var visible = graphic.Members.Where(Boxes.ContainsKey).Select(id => Boxes[id]).ToArray();
             if (visible.Length == 0 || graphic.Kind == GraphicKind.Summary && visible.Length < 2) continue;
             var members = visible.Select(b => b.Bounds).Aggregate(SKRect.Union);
-            var span = graphic.Kind == GraphicKind.Summary && map.Layout != Structure.Free
+            var span = graphic.Kind == GraphicKind.Summary && !StructureRules.UsesManualPositions(map.Layout)
                 ? map.Branches(graphic.Members).Where(Boxes.ContainsKey).Select(id => Boxes[id].Bounds).Aggregate(SKRect.Union)
                 : members;
             var node = new Node(graphic.Id, null, 0, graphic.Text, graphic.Style);
@@ -171,6 +173,15 @@ internal sealed partial class Geometry
                     GraphicKind.Summary when left => SKRect.Create(span.Left - 60 - text.Bounds.Width, span.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height),
                     _ => SKRect.Create(span.Right + 60, span.MidY - text.Bounds.Height / 2, text.Bounds.Width, text.Bounds.Height)
                 };
+                if (graphic.Kind == GraphicKind.Callout && map.Layout is Structure.Process or Structure.Matrix or Structure.Cycle
+                    && Boxes.Values.Any(b => b.Bounds.IntersectsWith(bounds)))
+                {
+                    foreach (var (dx, dy) in new (float, float)[] { (0, -60), (0, 60), (140, 0), (-140 - bounds.Width - members.Width, 0), (260, 0), (0, -140), (0, 140), (420, 0), (-360, 0) })
+                    {
+                        var cand = SKRect.Create(bounds.Left + dx, bounds.Top + dy, bounds.Width, bounds.Height);
+                        if (!Boxes.Values.Any(b => b.Bounds.IntersectsWith(cand))) { bounds = cand; break; }
+                    }
+                }
                 if (graphic.Kind == GraphicKind.Summary)
                 {
                     for (int step = 0; step < 8; step++)

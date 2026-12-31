@@ -2,8 +2,13 @@ using System.Text.Json.Serialization;
 
 namespace RadimHub.Mastermind;
 
-internal enum Structure { Mind, Tree, Organization, Free, Timeline, Ishikawa, Radial }
-internal enum Shape { Rounded, Rectangle, Capsule, Ellipse }
+internal enum Structure { Mind, Tree, Organization, Free, Timeline, Ishikawa, Radial, Process, Matrix, Cycle, Network }
+internal enum Shape { Rounded, Rectangle, Capsule, Ellipse, Decision, Data, Preparation, Database, Document }
+internal enum ConnectorRoute { Curve, Straight, Orthogonal }
+internal enum AnchorSide { Auto, Top, Right, Bottom, Left }
+internal enum ProcessDirection { TopDown, LeftRight }
+internal enum AlignKind { Left, CenterX, Right, Top, CenterY, Bottom }
+internal enum DistributeKind { Horizontal, Vertical }
 internal enum Stroke { Solid, Dashed, Dotted }
 internal enum Link { Curve, Line, Elbow }
 internal enum Alignment { Left, Center, Right }
@@ -48,7 +53,7 @@ internal readonly record struct Position(float X, float Y)
 {
     public Position Move(float x, float y) => new(X + x, Y + y);
     [JsonIgnore]
-    public bool Valid => Math.Abs(X) <= 100000000 && Math.Abs(Y) <= 100000000;
+    public bool Valid => float.IsFinite(X) && float.IsFinite(Y) && Math.Abs(X) <= 100000000 && Math.Abs(Y) <= 100000000;
 }
 
 internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Style Style)
@@ -76,6 +81,15 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
     public StyleOverride? LocalStyle { get; init; }
     public StyleOverride? BranchStyle { get; init; }
     public bool InheritStyle { get; init; }
+    public string IncomingLabel { get; init; } = "";
+    public ConnectorRoute? IncomingRoute { get; init; }
+    public AnchorSide IncomingStartSide { get; init; }
+    public AnchorSide IncomingEndSide { get; init; }
+    public float IncomingBendOffset { get; init; }
+    public Position IncomingLabelOffset { get; init; }
+    public int? IncomingColor { get; init; }
+    public Stroke? IncomingStroke { get; init; }
+    public ArrowEnds? IncomingArrows { get; init; }
 
     public bool Equals(Node? other)
     {
@@ -95,7 +109,16 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
             && Equals(GraphicIcon, other.GraphicIcon)
             && Equals(LocalStyle, other.LocalStyle)
             && Equals(BranchStyle, other.BranchStyle)
-            && InheritStyle == other.InheritStyle;
+            && InheritStyle == other.InheritStyle
+            && IncomingLabel == other.IncomingLabel
+            && IncomingRoute == other.IncomingRoute
+            && IncomingStartSide == other.IncomingStartSide
+            && IncomingEndSide == other.IncomingEndSide
+            && IncomingBendOffset == other.IncomingBendOffset
+            && IncomingLabelOffset == other.IncomingLabelOffset
+            && IncomingColor == other.IncomingColor
+            && IncomingStroke == other.IncomingStroke
+            && IncomingArrows == other.IncomingArrows;
     }
 
     public override int GetHashCode() => HashCode.Combine(Id, ParentId, Order, Text, Subtitle, Status, Progress, Folded);
@@ -104,6 +127,8 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
 internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, Node[] Nodes)
 {
     public Structure Layout { get; init; }
+    public ProcessDirection Direction { get; init; }
+    public string[] AxisLabels { get; init; } = [];
     public int Background { get; init; } = 0xf6f8fc;
     public MapTheme? Theme { get; init; }
 
@@ -124,13 +149,19 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         {
             if (!ok) throw new InvalidDataException("Neplatná struktura nebo vlastnosti mapy.");
         }
-        Check(Enum.IsDefined(layout) && Enum.IsDefined(sheet.ViewMode)
+        Check(Enum.IsDefined(layout) && Enum.IsDefined(sheet.ViewMode) && Enum.IsDefined(sheet.Direction)
             && background is >= 0 and <= 0xffffff && nodes is { Length: > 0 and <= 10000 }
             && theme is not { Valid: false }
-            && sheet.StyleRules is not { Valid: false });
+            && sheet.StyleRules is not { Valid: false }
+            && sheet.AxisLabels is { Length: 0 or 4 });
         var ids = new Dictionary<Guid, Node>();
         var order = new HashSet<(Guid?, int)>();
         long characters = 0;
+        foreach (var ax in sheet.AxisLabels)
+        {
+            Check(ax is { Length: <= 80 } && !ax.Any(char.IsControl));
+            characters += ax.Length;
+        }
         foreach (var n in nodes)
         {
             if (n is null || n.Text is null) throw new InvalidDataException("Chybí uzel nebo text.");
@@ -169,12 +200,20 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
                 Check(field is { Valid: true } && fieldNames.Add(field.Name));
                 characters += field.Name.Length + field.Value.Length;
             }
-            characters += n.Text.Length + n.Note!.Length + n.Link!.Length + n.Subtitle.Length + n.Status.Length;
+            characters += n.Text.Length + n.Note!.Length + n.Link!.Length + n.Subtitle.Length + n.Status.Length + (n.IncomingLabel?.Length ?? 0);
             Check(n.Id != Guid.Empty && ids.TryAdd(n.Id, n) && order.Add((n.ParentId, n.Order))
                 && n.Order is >= 0 and < int.MaxValue && n.Text.Length <= 4096 && characters <= 2000000
                 && n.Style is { Valid: true } && n.Offset.Valid && n.Manual is not { Valid: false }
                 && (n.BranchLayout is null || Enum.IsDefined(n.BranchLayout.Value))
-                && (layout != Structure.Free || n.Manual.HasValue));
+                && (!StructureRules.UsesManualPositions(layout) || n.Manual.HasValue)
+                && n.IncomingLabel is { Length: <= 4096 }
+                && (n.IncomingRoute is null || Enum.IsDefined(n.IncomingRoute.Value))
+                && Enum.IsDefined(n.IncomingStartSide) && Enum.IsDefined(n.IncomingEndSide)
+                && float.IsFinite(n.IncomingBendOffset) && MathF.Abs(n.IncomingBendOffset) <= 100000f
+                && n.IncomingLabelOffset.Valid
+                && (n.IncomingColor is null || n.IncomingColor.Value is >= 0 and <= 0xffffff)
+                && (n.IncomingStroke is null || Enum.IsDefined(n.IncomingStroke.Value))
+                && (n.IncomingArrows is null || Enum.IsDefined(n.IncomingArrows.Value)));
         }
         var pairs = new HashSet<(Guid, Guid)>();
         foreach (var r in relations)
@@ -182,7 +221,10 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
             Check(r != null && r.From != r.To && ids.ContainsKey(r.From) && ids.ContainsKey(r.To)
                 && pairs.Add(r.From.CompareTo(r.To) < 0 ? (r.From, r.To) : (r.To, r.From))
                 && r.Label is { Length: <= 4096 } && r.Color is >= 0 and <= 0xffffff
-                && r.Thickness is >= 1 and <= 12 && Enum.IsDefined(r.Stroke) && Enum.IsDefined(r.Arrows));
+                && r.Thickness is >= 1 and <= 12 && Enum.IsDefined(r.Stroke) && Enum.IsDefined(r.Arrows)
+                && Enum.IsDefined(r.Route) && Enum.IsDefined(r.StartSide) && Enum.IsDefined(r.EndSide)
+                && float.IsFinite(r.BendOffset) && MathF.Abs(r.BendOffset) <= 100000f
+                && r.LabelOffset.Valid);
             characters += r!.Label.Length;
             Check(characters <= 2000000);
         }
@@ -227,7 +269,7 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         var child = new Node(id, parent, order, parent == null ? "Volné téma" : "Nové téma", style)
         {
             Offset = parent == null ? at : default,
-            Manual = Layout == Structure.Free ? at : null,
+            Manual = StructureRules.UsesManualPositions(Layout) ? at : null,
             InheritStyle = true
         };
         return this with { Nodes = [.. Nodes.Select(n => n.Id == parent ? n with { Folded = false } : n), child] };
@@ -261,9 +303,108 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         }).OrderBy(n => n.Order).Select(n => n.Id).ToArray();
     }
 
-    public Map Move(IEnumerable<Guid> ids, float dx, float dy) => Layout == Structure.Free
+    public const float GridStep = 24f;
+
+    public Map Move(IEnumerable<Guid> ids, float dx, float dy) => StructureRules.UsesManualPositions(Layout)
         ? Change(Branches(ids), n => n with { Manual = n.Manual!.Value.Move(dx, dy) })
         : Change(Tops(ids), n => n with { Offset = n.Offset.Move(dx, dy) });
+
+    public Map MoveSnapped(IEnumerable<Guid> ids, float dx, float dy, Guid anchorId, bool snapToGrid)
+    {
+        if (!snapToGrid || !StructureRules.UsesManualPositions(Layout)) return Move(ids, dx, dy);
+        var anchor = Nodes.FirstOrDefault(n => n.Id == anchorId);
+        if (anchor?.Manual is not { } pos) return Move(ids, dx, dy);
+        float targetX = MathF.Round((pos.X + dx) / GridStep) * GridStep;
+        float targetY = MathF.Round((pos.Y + dy) / GridStep) * GridStep;
+        return Move(ids, targetX - pos.X, targetY - pos.Y);
+    }
+
+    public Map AlignNodes(IEnumerable<Guid> ids, AlignKind kind, Geometry scene)
+    {
+        if (!StructureRules.UsesManualPositions(Layout)) return this;
+        var boxes = ids.Distinct().Where(scene.Boxes.ContainsKey).Select(id => scene.Boxes[id]).ToArray();
+        if (boxes.Length < 2) return this;
+        float target = kind switch
+        {
+            AlignKind.Left => boxes.Min(b => b.Bounds.Left),
+            AlignKind.Right => boxes.Max(b => b.Bounds.Right),
+            AlignKind.CenterX => (boxes.Min(b => b.Bounds.Left) + boxes.Max(b => b.Bounds.Right)) * 0.5f,
+            AlignKind.Top => boxes.Min(b => b.Bounds.Top),
+            AlignKind.Bottom => boxes.Max(b => b.Bounds.Bottom),
+            AlignKind.CenterY => (boxes.Min(b => b.Bounds.Top) + boxes.Max(b => b.Bounds.Bottom)) * 0.5f,
+            _ => 0f
+        };
+        var deltas = new Dictionary<Guid, Position>();
+        foreach (var b in boxes)
+        {
+            float dx = kind switch
+            {
+                AlignKind.Left => target - b.Bounds.Left,
+                AlignKind.Right => target - b.Bounds.Right,
+                AlignKind.CenterX => target - b.Bounds.MidX,
+                _ => 0f
+            };
+            float dy = kind switch
+            {
+                AlignKind.Top => target - b.Bounds.Top,
+                AlignKind.Bottom => target - b.Bounds.Bottom,
+                AlignKind.CenterY => target - b.Bounds.MidY,
+                _ => 0f
+            };
+            if (MathF.Abs(dx) > 0.01f || MathF.Abs(dy) > 0.01f) deltas[b.Node.Id] = new(dx, dy);
+        }
+        if (deltas.Count == 0) return this;
+        return Change(deltas.Keys, n => n with { Manual = n.Manual!.Value.Move(deltas[n.Id].X, deltas[n.Id].Y) });
+    }
+
+    public Map DistributeNodes(IEnumerable<Guid> ids, DistributeKind kind, Geometry scene)
+    {
+        if (!StructureRules.UsesManualPositions(Layout)) return this;
+        var boxes = ids.Distinct().Where(scene.Boxes.ContainsKey).Select(id => scene.Boxes[id]).ToArray();
+        if (boxes.Length < 3) return this;
+        bool horiz = kind == DistributeKind.Horizontal;
+        var sorted = horiz
+            ? boxes.OrderBy(b => b.Bounds.Left).ThenBy(b => b.Bounds.Top).ToArray()
+            : boxes.OrderBy(b => b.Bounds.Top).ThenBy(b => b.Bounds.Left).ToArray();
+        float firstStart = horiz ? sorted[0].Bounds.Left : sorted[0].Bounds.Top;
+        float lastEnd = horiz ? sorted[^1].Bounds.Right : sorted[^1].Bounds.Bottom;
+        float totalSize = sorted.Sum(b => horiz ? b.Bounds.Width : b.Bounds.Height);
+        float gap = (lastEnd - firstStart - totalSize) / (sorted.Length - 1);
+        var deltas = new Dictionary<Guid, Position>();
+        float cursor = firstStart + (horiz ? sorted[0].Bounds.Width : sorted[0].Bounds.Height) + gap;
+        for (int i = 1; i < sorted.Length - 1; i++)
+        {
+            var b = sorted[i];
+            float d = cursor - (horiz ? b.Bounds.Left : b.Bounds.Top);
+            if (MathF.Abs(d) > 0.01f)
+                deltas[b.Node.Id] = horiz ? new Position(d, 0f) : new Position(0f, d);
+            cursor += (horiz ? b.Bounds.Width : b.Bounds.Height) + gap;
+        }
+        if (deltas.Count == 0) return this;
+        return Change(deltas.Keys, n => n with { Manual = n.Manual!.Value.Move(deltas[n.Id].X, deltas[n.Id].Y) });
+    }
+
+    public Map ReorderSibling(Guid id, int delta)
+    {
+        if (delta == 0 || id == RootId) return this;
+        var target = Nodes.FirstOrDefault(n => n.Id == id);
+        if (target == null) return this;
+        var siblings = Nodes.Where(n => n.ParentId == target.ParentId && n.Id != RootId)
+            .OrderBy(n => n.Order)
+            .ToArray();
+        int idx = Array.FindIndex(siblings, n => n.Id == id);
+        int swapIdx = idx + (delta > 0 ? 1 : -1);
+        if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.Length) return this;
+        var a = siblings[idx];
+        var b = siblings[swapIdx];
+        return this with
+        {
+            Nodes = Nodes.Select(n =>
+                n.Id == a.Id ? n with { Order = b.Order }
+                : n.Id == b.Id ? n with { Order = a.Order }
+                : n).ToArray()
+        };
+    }
 
     public Map Attach(IEnumerable<Guid> ids, Guid target)
     {
@@ -278,9 +419,88 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
 
     public Map Delete(IEnumerable<Guid> ids)
     {
+        if (Layout == Structure.Process) return DeleteProcessSteps(ids);
+        if (Layout == Structure.Network) return DeleteNetworkNodes(ids);
         var removed = Branches(ids.Where(id => id != RootId));
         return (this with { Nodes = Nodes.Where(n => !removed.Contains(n.Id)).ToArray(),
             Relations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray() }).PruneGraphics();
+    }
+
+    private Map DeleteProcessSteps(IEnumerable<Guid> ids)
+    {
+        var removed = ids.Where(id => id != RootId).ToHashSet();
+        if (removed.Count == 0) return this;
+        var byId = Nodes.ToDictionary(n => n.Id);
+        Guid? SurvivingParent(Guid? parentId)
+        {
+            var cur = parentId;
+            int guard = 0;
+            while (cur is Guid pid && removed.Contains(pid) && guard++ < 256)
+                cur = byId.TryGetValue(pid, out var p) ? p.ParentId : null;
+            return cur;
+        }
+        // Sestavit nové seznamy potomků v pořadí: smazaný krok se nahradí svými přeživšími potomky.
+        var children = Nodes.OrderBy(n => n.Order).ToLookup(n => n.ParentId);
+        var newParents = new Dictionary<Guid, Guid?>();
+        var newOrders = new Dictionary<Guid, int>();
+        var affectedParents = new HashSet<Guid?>();
+        foreach (var remId in removed)
+            if (byId.TryGetValue(remId, out var rem)) affectedParents.Add(SurvivingParent(rem.ParentId));
+
+        foreach (var parentKey in affectedParents)
+        {
+            var flattened = new List<Node>();
+            void Collect(Guid? pid)
+            {
+                foreach (var child in children[pid])
+                {
+                    if (removed.Contains(child.Id)) Collect(child.Id);
+                    else flattened.Add(child);
+                }
+            }
+            Collect(parentKey);
+            for (int i = 0; i < flattened.Count; i++)
+            {
+                newParents[flattened[i].Id] = parentKey;
+                newOrders[flattened[i].Id] = i;
+            }
+        }
+        var keptNodes = Nodes.Where(n => !removed.Contains(n.Id))
+            .Select(n => newOrders.TryGetValue(n.Id, out int ord)
+                ? n with { ParentId = newParents[n.Id], Order = ord }
+                : n)
+            .ToArray();
+        var keptRelations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray();
+        return (this with { Nodes = keptNodes, Relations = keptRelations }).PruneGraphics();
+    }
+
+    private Map DeleteNetworkNodes(IEnumerable<Guid> ids)
+    {
+        var removed = ids.ToHashSet();
+        if (removed.Count == 0) return this;
+        var surviving = Nodes.Where(n => !removed.Contains(n.Id)).ToArray();
+        if (surviving.Length == 0)
+        {
+            removed.Remove(RootId);
+            surviving = Nodes.Where(n => !removed.Contains(n.Id)).ToArray();
+            if (removed.Count == 0) return this;
+        }
+        Guid newRoot = removed.Contains(RootId)
+            ? (surviving.FirstOrDefault(n => n.ParentId == null || removed.Contains(n.ParentId.Value)) ?? surviving[0]).Id
+            : RootId;
+        int nextTopOrder = surviving.Where(n => n.ParentId == null).Select(n => n.Order).DefaultIfEmpty(-1).Max() + 1;
+        var updated = new List<Node>(surviving.Length);
+        foreach (var n in surviving)
+        {
+            if (n.Id == newRoot && n.ParentId != null)
+                updated.Add(n with { ParentId = null, Order = nextTopOrder++ });
+            else if (n.ParentId is Guid pid && removed.Contains(pid))
+                updated.Add(n with { ParentId = null, Order = nextTopOrder++ });
+            else
+                updated.Add(n);
+        }
+        var keptRelations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray();
+        return (this with { RootId = newRoot, Nodes = [.. updated], Relations = keptRelations }).PruneGraphics();
     }
 
     internal Map PruneGraphics()
@@ -314,7 +534,9 @@ internal sealed class History(Map initial, bool recovered = false)
     {
         next.Validate();
         if (next.SheetId == Current.SheetId && next.Name == Current.Name && next.Others == Current.Others
-            && next.Relations == Current.Relations && next.Graphics == Current.Graphics && next.Layout == Current.Layout && next.Background == Current.Background
+            && next.Relations == Current.Relations && next.Graphics == Current.Graphics && next.Layout == Current.Layout
+            && next.Direction == Current.Direction && (next.AxisLabels ?? []).SequenceEqual(Current.AxisLabels ?? [])
+            && next.Background == Current.Background
             && next.Theme == Current.Theme && next.ViewMode == Current.ViewMode
             && Equals(next.StyleRules, Current.StyleRules)
             && next.Nodes.SequenceEqual(Current.Nodes)) return;

@@ -486,7 +486,7 @@ internal sealed partial class ManagedMaps(string directory)
             }
             using (var verify = File.OpenRead(temp))
                 _ = ValidateLibraryPackStream(verify, out _);
-            File.Move(temp, LibraryPackFile, overwrite: true);
+            Library.MoveWithRetry(temp, LibraryPackFile, overwrite: true);
             created = false;
         }
         finally

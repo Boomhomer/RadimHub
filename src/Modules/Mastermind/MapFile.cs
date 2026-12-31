@@ -17,7 +17,7 @@ internal sealed record Source(string Path, string Revision)
 
 internal sealed record MapFile(int Version, Map Map, Source? Original)
 {
-    internal const int CurrentVersion = 6;
+    internal const int CurrentVersion = 7;
     internal const int Limit = 16 * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -166,6 +166,34 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
     private static bool HasV6NodeContent(Node n) =>
         n.GraphicIcon != null || n.LocalStyle != null || n.BranchStyle != null || n.InheritStyle;
 
+    private static bool IsV7Structure(Structure s) =>
+        s is Structure.Process or Structure.Matrix or Structure.Cycle or Structure.Network;
+
+    private static bool HasV7IncomingContent(Node n) =>
+        !string.IsNullOrEmpty(n.IncomingLabel)
+        || n.IncomingRoute != null
+        || n.IncomingStartSide != AnchorSide.Auto
+        || n.IncomingEndSide != AnchorSide.Auto
+        || n.IncomingBendOffset != 0f
+        || n.IncomingLabelOffset != default
+        || n.IncomingColor != null
+        || n.IncomingStroke != null
+        || n.IncomingArrows != null;
+
+    private static bool HasV7SheetContent(Sheet s) =>
+        IsV7Structure(s.Layout)
+        || s.Direction != ProcessDirection.TopDown
+        || s.AxisLabels is { Length: > 0 }
+        || s.Nodes.Any(n =>
+            NodeShapes.IsV7Shape(n.Style.Shape)
+            || (n.LocalStyle?.Shape is { } ls && NodeShapes.IsV7Shape(ls))
+            || (n.BranchStyle?.Shape is { } bs && NodeShapes.IsV7Shape(bs))
+            || (n.BranchLayout is { } bl && IsV7Structure(bl))
+            || HasV7IncomingContent(n))
+        || s.Relations.Any(r => !ConnectorGeometry.IsDefaultLegacyRelation(r))
+        || s.Graphics.Any(g => NodeShapes.IsV7Shape(g.Style.Shape))
+        || (s.StyleRules?.Levels.Any(l => l.Style.Shape is { } sh && NodeShapes.IsV7Shape(sh)) == true);
+
     public static MapFile Read(string path, out Source source, bool recovery = false)
     {
         Local(path);
@@ -191,7 +219,7 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         if (!entries.Remove("map.json", out var entry)) throw new InvalidDataException("Chybí map.json.");
         byte[] bytes = ReadEntry(entry);
         var doc = JsonSerializer.Deserialize<MapFile>(bytes, Options);
-        if (doc is not { Version: 1 or 2 or 3 or 4 or 5 or 6, Map: not null } || doc.Original != null &&
+        if (doc is not { Version: 1 or 2 or 3 or 4 or 5 or 6 or 7, Map: not null } || doc.Original != null &&
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
         doc.Map.Validate(loading: true);
@@ -203,6 +231,8 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
             || doc.Map.Sheets.Any(s => s.StyleRules != null)
             || entries.Keys.Any(k => k.StartsWith("icons/", StringComparison.Ordinal))))
             throw new InvalidDataException("Starší verze schématu nesmí obsahovat grafické ikony nebo styly v6.");
+        if (doc.Version < 7 && doc.Map.Sheets.Any(HasV7SheetContent))
+            throw new InvalidDataException("Starší verze schématu nesmí obsahovat diagramy, tvary ani vedení spojnic v7.");
         var attachmentBlobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var iconBlobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         long totalUniqueAttachmentBytes = 0;

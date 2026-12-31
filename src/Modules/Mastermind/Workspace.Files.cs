@@ -192,10 +192,12 @@ internal sealed partial class Workspace
     /// <summary>Nahradí obsah aktivní záložky.</summary>
     internal void LoadMap(Map map, Source? origin, bool recovered)
     {
+        Finish(cancel: true);
         map.Validate();
         source = origin;
         active.History = new(map, recovered);
         selectedRelation = null;
+        selectedIncomingNode = null;
         selectedGraphic = null;
         selected.Clear();
         selected.Add(map.RootId);
@@ -265,7 +267,7 @@ internal sealed partial class Workspace
         var snapshot = PendingGraphicInspector(Document);
         if (editing is { } graphicField && editingGraphic && Document.Graphics.FirstOrDefault(g => g.Id == editId) is { } graphic && graphicField.Text != graphic.Text)
             snapshot = Document with { Graphics = Document.Graphics.Select(g => g.Id == editId ? g with { Text = graphicField.Text } : g).ToArray() };
-        else if (editing is { } field && !editingGraphic && field.Text != scene.Boxes[editId].Node.Text)
+        else if (editing is { } field && !editingGraphic && scene.Boxes.TryGetValue(editId, out var editBox) && field.Text != editBox.Node.Text)
             snapshot = Document.Change([editId], n => n with { Text = field.Text });
         bool wrote = false, failed = false;
         foreach (var session in sessions)

@@ -2,6 +2,10 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**31. 12. 2026 · [Mastermind 0.9.0](MASTERMIND_0_9_0_PLAN.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.8.0 → **0.9.0** (MINOR: šest nových diagramů — Vývojový, Procesní řada, Síť, SWOT, Matice priorit, Cyklus — 4skupinová galerie 13 struktur, 5 nových tvarů s 3×3 výběrem, vedení spojnic Přímá/Lomená/Oblouk s kotevními stranami a ručním úchytem, tažení spojnice z okrajů uzlu, mazání kroku se spojením sousedů, řazení sourozenců `Alt+šipky`, plovoucí lišta zarovnání a přichytávání k mřížce, 8 nových šablon a opakování zápisu knihovny při přechodném zámku). Formát `.mmind` v6 → **v7** (v1–v6 se čtou beze změny, 0.8.0 v7 neotevře) a výměnný JSON v1 → **v2** (v1 se čte dál).
+- **Beze změny:** `RadimHub.Shell` (`1.4.0`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
+
 **31. 12. 2026 · [Memoir 0.4.0](MEMOIR_0_4_0_PLAN.md)**
 - **Memoir (`RadimHub.Memoir`)** 0.3.0 → **0.4.0** (MINOR: obrázky, soubory v SQLite `managed/media/media.db`, odkazy, tabulky s výměnou z Excelu a rámečky; schéma `memoir.json` 3 a payload zálohy 3, zálohy z 0.1 až 0.3 čte dál, 0.3.0 novější data neotevře; automatické zálohy s Memoirem čekají na jedno Uložit nastavení).
 - **Shell (`RadimHub.Shell`)** 1.3.0 → **1.4.0** (MINOR: nová součást Backup V2 „Memoir – obrázky a soubory“ v `HubComponents`, `V2Page`, `V2Live`, `DraftPage` a pravidlo společného výběru a režimu Nahradit v `RestorePage`).

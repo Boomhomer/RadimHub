@@ -35,7 +35,12 @@ internal sealed partial class Workspace
     private ColorSwatchButton canvasBgSwatch = null!;
     private FluentComboBox canvasViewMode = null!;
     private FluentToggle canvasGridToggle = null!;
+    private FluentToggle canvasSnapToggle = null!;
     private FluentToggle canvasMinimapToggle = null!;
+    private Panel canvasDirectionSection = null!;
+    private FluentComboBox canvasDirectionCombo = null!;
+    private Panel canvasAxisSection = null!;
+    private FluentTextBox[] canvasAxisBoxes = [];
     private Label canvasStatsLabel = null!;
 
     // Node / multi-node context controls
@@ -52,6 +57,7 @@ internal sealed partial class Workspace
     private Label branchLayoutNote = null!;
     private ToolActionButton boldButton = null!;
     private ToolActionButton italicButton = null!;
+    private ShapePicker nodeShapePicker = null!;
 
     // Direct node content editing controls (Context: 1 node)
     private FluentComboBox contentIcon = null!;
@@ -70,10 +76,15 @@ internal sealed partial class Workspace
     private Label relationFromLabel = null!;
     private Label relationToLabel = null!;
     private FluentTextBox relationLabel = null!;
+    private FluentComboBox relationRoute = null!;
+    private FluentComboBox relationStartSide = null!;
+    private FluentComboBox relationEndSide = null!;
     private ColorSwatchButton relationColor = null!;
     private ThemedNumberBox relationWidth = null!;
     private FluentComboBox relationStroke = null!;
     private FluentComboBox relationArrows = null!;
+    private FluentButton relationSwapBtn = null!;
+    private FluentButton relationDeleteBtn = null!;
 
     private void BuildInspector()
     {
@@ -215,6 +226,38 @@ internal sealed partial class Workspace
         structGrid.Controls.Add(inspectorStructureSlot);
         structGrid.SetColumnSpan(inspectorStructureSlot, 2);
 
+        // Process direction section (visible only when Layout == Structure.Process)
+        var dirGrid = CreateSection(ctxCanvas, "Směr postupu", out canvasDirectionSection);
+        canvasDirectionCombo = new FluentComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 180, Height = 30,
+            AccessibleName = "Směr postupu"
+        };
+        canvasDirectionCombo.Items.AddRange(["Shora dolů", "Zleva doprava"]);
+        canvasDirectionCombo.SelectionChangeCommitted += (_, _) =>
+        {
+            if (syncing || Document.Layout != Structure.Process) return;
+            var dir = canvasDirectionCombo.SelectedIndex == 1 ? ProcessDirection.LeftRight : ProcessDirection.TopDown;
+            if (Document.Direction != dir) Apply(Document with { Direction = dir }, fit: true);
+        };
+        AddLabeledRow(dirGrid, "Směr", canvasDirectionCombo);
+        canvasDirectionSection.Visible = false;
+
+        // Matrix axis labels section (visible only when Layout == Structure.Matrix)
+        var axisGrid = CreateSection(ctxCanvas, "Popisky os matice", out canvasAxisSection);
+        string[] axisPrompts = ["Sloupec vlevo", "Sloupec vpravo", "Řádek nahoře", "Řádek dole"];
+        canvasAxisBoxes = new FluentTextBox[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var box = new FluentTextBox { MaxLength = 80, Height = 30, AccessibleName = axisPrompts[i] };
+            box.TextChanged += (_, _) => { if (!syncing) timer.Start(); };
+            box.Leave += (_, _) => CommitMatrixAxes();
+            box.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitMatrixAxes(); } };
+            canvasAxisBoxes[i] = box;
+            AddLabeledRow(axisGrid, axisPrompts[i], box);
+        }
+        canvasAxisSection.Visible = false;
+
         // Theme section
         var themeGrid = CreateSection(ctxCanvas, "Motiv", out _);
         themeGrid.Controls.Add(inspectorThemeSlot);
@@ -288,6 +331,14 @@ internal sealed partial class Workspace
             SetGridVisible(canvasGridToggle.Checked);
         };
         AddLabeledRow(bgGrid, "Mřížka", canvasGridToggle);
+
+        canvasSnapToggle = new FluentToggle { Text = "", AccessibleName = "Přichytávat k mřížce", AutoSize = false, Height = 26 };
+        canvasSnapToggle.CheckedChanged += (_, _) =>
+        {
+            if (syncing) return;
+            SetSnapToGrid(canvasSnapToggle.Checked);
+        };
+        AddLabeledRow(bgGrid, "Přichytávat", canvasSnapToggle);
 
         canvasMinimapToggle = new FluentToggle { Text = "", AccessibleName = "Minimapa", AutoSize = false, Height = 26 };
         canvasMinimapToggle.CheckedChanged += (_, _) =>
@@ -446,7 +497,10 @@ internal sealed partial class Workspace
 
         // Section 1: Node Appearance
         var lookGrid = CreateSection(ctxNodes, "Vzhled uzlu", out _);
-        AddChoice(lookGrid, "Tvar", ["Zaoblený", "Obdélník", "Kapsle", "Elipsa"], s => (int)s.Shape, i => new StyleOverride { Shape = (Shape)i });
+        nodeShapePicker = new ShapePicker(tips);
+        nodeShapePicker.ShapeSelected += shape => SetOverride(new StyleOverride { Shape = shape });
+        styleBindings.Add(s => nodeShapePicker.SelectedShape = s.Shape);
+        AddLabeledRow(lookGrid, "Tvar", nodeShapePicker);
         AddSwatch(lookGrid, "Výplň", s => s.Fill, v => new StyleOverride { Fill = v });
         AddNumber(lookGrid, "Krytí (%)", 0, 100, s => s.Opacity, v => new StyleOverride { Opacity = v });
         AddSwatch(lookGrid, "Obrys", s => s.Border, v => new StyleOverride { Border = v });
@@ -622,17 +676,61 @@ internal sealed partial class Workspace
 
     private void BuildRelationContext()
     {
-        var grid = CreateSection(ctxRelation, "Vlastnosti vztahu", out _, topDivider: false);
+        var grid = CreateSection(ctxRelation, "Vlastnosti spojnice", out _, topDivider: false);
         relationFromLabel = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
         relationToLabel = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
         AddLabeledRow(grid, "Od tématu", relationFromLabel);
         AddLabeledRow(grid, "K tématu", relationToLabel);
 
-        relationLabel = new FluentTextBox { MaxLength = 4096, Height = 30 };
+        relationLabel = new FluentTextBox { MaxLength = 4096, Height = 30, AccessibleName = "Popisek" };
         relationLabel.TextChanged += (_, _) => { if (!syncing) timer.Start(); };
         relationLabel.Leave += (_, _) => EditRelation(r => r with { Label = relationLabel.Text });
         relationLabel.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; EditRelation(r => r with { Label = relationLabel.Text }); } };
         AddLabeledRow(grid, "Popisek", relationLabel);
+
+        var quickLabelRow = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 0, 0, 3) };
+        var yesBtn = new FluentButton { Text = "Ano", AutoSize = true, Height = 26, AccessibleName = "Popisek Ano" };
+        var noBtn = new FluentButton { Text = "Ne", AutoSize = true, Height = 26, AccessibleName = "Popisek Ne" };
+        yesBtn.Click += (_, _) => { relationLabel.Text = "Ano"; EditRelation(r => r with { Label = "Ano" }); };
+        noBtn.Click += (_, _) => { relationLabel.Text = "Ne"; EditRelation(r => r with { Label = "Ne" }); };
+        quickLabelRow.Controls.AddRange([yesBtn, noBtn]);
+        AddLabeledRow(grid, "Rychlé", quickLabelRow);
+
+        relationRoute = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30, AccessibleName = "Vedení spojnice" };
+        relationRoute.Items.AddRange(["Přímá", "Lomená", "Oblouk"]);
+        relationRoute.SelectionChangeCommitted += (_, _) => EditRelation(r => r with
+        {
+            Route = relationRoute.SelectedIndex switch
+            {
+                0 => ConnectorRoute.Straight,
+                1 => ConnectorRoute.Orthogonal,
+                _ => ConnectorRoute.Curve
+            }
+        });
+        AddLabeledRow(grid, "Vedení", relationRoute);
+
+        string[] anchorItems = ["Automaticky", "Nahoře", "Vpravo", "Dole", "Vlevo"];
+        relationStartSide = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30, AccessibleName = "Kotva začátku" };
+        relationStartSide.Items.AddRange(anchorItems);
+        relationStartSide.SelectionChangeCommitted += (_, _) => EditRelation(r => r with { StartSide = (AnchorSide)relationStartSide.SelectedIndex });
+        AddLabeledRow(grid, "Začátek", relationStartSide);
+
+        relationEndSide = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Height = 30, AccessibleName = "Kotva konce" };
+        relationEndSide.Items.AddRange(anchorItems);
+        relationEndSide.SelectionChangeCommitted += (_, _) => EditRelation(r => r with { EndSide = (AnchorSide)relationEndSide.SelectedIndex });
+        AddLabeledRow(grid, "Konec", relationEndSide);
+
+        var resetRouteBtn = new FluentButton { Text = "Vrátit automatické vedení", Dock = DockStyle.Fill, Height = 28, Margin = new(0, 2, 0, 4) };
+        resetRouteBtn.Click += (_, _) => EditRelation(r => r with
+        {
+            StartSide = AnchorSide.Auto,
+            EndSide = AnchorSide.Auto,
+            BendOffset = 0f,
+            LabelOffset = default
+        });
+        grid.Controls.Add(resetRouteBtn);
+        grid.SetColumnSpan(resetRouteBtn, 2);
+
         relationColor = new ColorSwatchButton();
         relationColor.Click += (_, _) =>
         {
@@ -677,20 +775,62 @@ internal sealed partial class Workspace
         grid.Controls.Add(relPresetRow);
         grid.SetColumnSpan(relPresetRow, 2);
 
-        var swapBtn = new FluentButton { Text = "Prohodit směr", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 8, 0, 4) };
-        swapBtn.Click += (_, _) => ReverseSelectedRelation();
-        grid.Controls.Add(swapBtn);
-        grid.SetColumnSpan(swapBtn, 2);
+        relationSwapBtn = new FluentButton { Text = "Prohodit směr", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 8, 0, 4) };
+        relationSwapBtn.Click += (_, _) => ReverseSelectedRelation();
+        grid.Controls.Add(relationSwapBtn);
+        grid.SetColumnSpan(relationSwapBtn, 2);
 
-        var deleteBtn = new FluentButton { Text = "Odstranit vztah (Del)", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 0, 0, 2) };
-        deleteBtn.Click += (_, _) => DeleteSelectedRelation();
-        grid.Controls.Add(deleteBtn);
-        grid.SetColumnSpan(deleteBtn, 2);
+        relationDeleteBtn = new FluentButton { Text = "Odstranit vztah (Del)", Dock = DockStyle.Fill, Height = 30, Margin = new(0, 0, 0, 2) };
+        relationDeleteBtn.Click += (_, _) => DeleteSelectedRelation();
+        grid.Controls.Add(relationDeleteBtn);
+        grid.SetColumnSpan(relationDeleteBtn, 2);
     }
 
     private void EditRelation(Func<Relation, Relation> edit)
     {
-        if (syncing || selectedRelation is not { } old || !Document.Relations.Contains(old)) return;
+        if (syncing) return;
+        if (selectedIncomingNode is Guid incId && Document.Layout == Structure.Process
+            && Document.Nodes.FirstOrDefault(n => n.Id == incId) is { ParentId: Guid pid } incNode
+            && scene.Boxes.TryGetValue(incId, out var incBox))
+        {
+            var asRel = new Relation(pid, incId)
+            {
+                Label = incNode.IncomingLabel,
+                Color = incNode.IncomingColor ?? incBox.ResolvedStyle.Line,
+                Thickness = incBox.ResolvedStyle.Thickness,
+                Stroke = incNode.IncomingStroke ?? Stroke.Solid,
+                Arrows = incNode.IncomingArrows ?? ArrowEnds.End,
+                Route = incNode.IncomingRoute ?? ConnectorRoute.Orthogonal,
+                StartSide = incNode.IncomingStartSide,
+                EndSide = incNode.IncomingEndSide,
+                BendOffset = incNode.IncomingBendOffset,
+                LabelOffset = incNode.IncomingLabelOffset
+            };
+            var nextRel = edit(asRel);
+            if (nextRel == asRel) return;
+            var nextNode = incNode with
+            {
+                IncomingLabel = nextRel.Label,
+                IncomingRoute = nextRel.Route,
+                IncomingStartSide = nextRel.StartSide,
+                IncomingEndSide = nextRel.EndSide,
+                IncomingBendOffset = nextRel.BendOffset,
+                IncomingLabelOffset = nextRel.LabelOffset,
+                IncomingColor = nextRel.Color != asRel.Color ? nextRel.Color : incNode.IncomingColor,
+                IncomingStroke = nextRel.Stroke != asRel.Stroke ? nextRel.Stroke : incNode.IncomingStroke,
+                IncomingArrows = nextRel.Arrows != asRel.Arrows ? nextRel.Arrows : incNode.IncomingArrows
+            };
+            if (nextRel.Thickness != asRel.Thickness)
+            {
+                nextNode = nextNode with
+                {
+                    LocalStyle = (nextNode.LocalStyle ?? new StyleOverride()) with { Thickness = nextRel.Thickness }
+                };
+            }
+            Apply(Document.Change([incId], _ => nextNode));
+            return;
+        }
+        if (selectedRelation is not { } old || !Document.Relations.Contains(old)) return;
         var updated = edit(old);
         if (updated == old) return;
         selectedRelation = updated;
@@ -816,6 +956,21 @@ internal sealed partial class Workspace
             if (graphicThickness.ContainsFocus) updated = updated with { Style = updated.Style with { Thickness = (int)graphicThickness.Input.Value } };
             if (updated != graphic) return map with { Graphics = map.Graphics.Select(g => g.Id == id ? updated : g).ToArray() };
         }
+        if (Document.Layout == Structure.Matrix && canvasAxisBoxes.Length == 4 && canvasAxisBoxes.Any(b => b.ContainsFocus))
+        {
+            var nextAxes = ReadMatrixAxesFromUi();
+            if (!(map.AxisLabels ?? []).SequenceEqual(nextAxes))
+                return map with { AxisLabels = nextAxes };
+        }
+        if (selectedIncomingNode is Guid incId && map.Layout == Structure.Process
+            && map.Nodes.FirstOrDefault(n => n.Id == incId) is { } incNode && relationLabel != null)
+        {
+            var updated = incNode;
+            if (relationLabel.ContainsFocus) updated = updated with { IncomingLabel = relationLabel.Text };
+            if (relationWidth.ContainsFocus)
+                updated = updated with { LocalStyle = (updated.LocalStyle ?? new StyleOverride()) with { Thickness = (int)relationWidth.Input.Value } };
+            if (!Equals(updated, incNode)) return map.Change([incId], _ => updated);
+        }
         if (selectedRelation is { } relation && map.Relations.Contains(relation) && relationLabel != null)
         {
             var updated = relation;
@@ -902,10 +1057,42 @@ internal sealed partial class Workspace
                 contentBoundNodeId = null;
                 contentTextDirty = false;
             }
+            else if (selectedIncomingNode is Guid incId && Document.Layout == Structure.Process
+                && Document.Nodes.FirstOrDefault(n => n.Id == incId) is { ParentId: Guid incParentId } incNode
+                && scene.Boxes.TryGetValue(incId, out var incBox))
+            {
+                ctxGraphic.Visible = false;
+                inspectorHeading.Text = "Spojnice";
+                ctxCanvas.Visible = false;
+                ctxNodes.Visible = false;
+                ctxRelation.Visible = true;
+                var fromNode = Document.Nodes.FirstOrDefault(n => n.Id == incParentId);
+                relationFromLabel.Text = SingleLine(fromNode?.Text ?? "—");
+                relationToLabel.Text = SingleLine(incNode.Text);
+                relationLabel.Text = incNode.IncomingLabel;
+                var route = incNode.IncomingRoute ?? ConnectorRoute.Orthogonal;
+                relationRoute.SelectedIndex = route switch
+                {
+                    ConnectorRoute.Straight => 0,
+                    ConnectorRoute.Orthogonal => 1,
+                    _ => 2
+                };
+                relationStartSide.SelectedIndex = (int)incNode.IncomingStartSide;
+                relationEndSide.SelectedIndex = (int)incNode.IncomingEndSide;
+                relationColor.Rgb = incNode.IncomingColor ?? incBox.ResolvedStyle.Line;
+                relationWidth.Input.Value = incBox.ResolvedStyle.Thickness;
+                relationStroke.SelectedIndex = (int)(incNode.IncomingStroke ?? Stroke.Solid);
+                relationArrows.SelectedIndex = (int)(incNode.IncomingArrows ?? ArrowEnds.End);
+                relationSwapBtn.Visible = false;
+                relationDeleteBtn.Text = "Odpojit krok (Del)";
+                Fill(relationPresetCombo, ["Použít preset…", .. AllRelationPresets().Select(p => p.Name)], 0);
+                contentBoundNodeId = null;
+                contentTextDirty = false;
+            }
             else if (selectedRelation is { } rel && Document.Relations.Contains(rel))
             {
                 ctxGraphic.Visible = false;
-                inspectorHeading.Text = "Vztah";
+                inspectorHeading.Text = "Spojnice";
                 ctxCanvas.Visible = false;
                 ctxNodes.Visible = false;
                 ctxRelation.Visible = true;
@@ -914,10 +1101,20 @@ internal sealed partial class Workspace
                 relationFromLabel.Text = SingleLine(fromNode?.Text ?? "—");
                 relationToLabel.Text = SingleLine(toNode?.Text ?? "—");
                 relationLabel.Text = rel.Label;
+                relationRoute.SelectedIndex = rel.Route switch
+                {
+                    ConnectorRoute.Straight => 0,
+                    ConnectorRoute.Orthogonal => 1,
+                    _ => 2
+                };
+                relationStartSide.SelectedIndex = (int)rel.StartSide;
+                relationEndSide.SelectedIndex = (int)rel.EndSide;
                 relationColor.Rgb = rel.Color;
                 relationWidth.Input.Value = rel.Thickness;
                 relationStroke.SelectedIndex = (int)rel.Stroke;
                 relationArrows.SelectedIndex = (int)rel.Arrows;
+                relationSwapBtn.Visible = true;
+                relationDeleteBtn.Text = "Odstranit vztah (Del)";
                 Fill(relationPresetCombo, ["Použít preset…", .. AllRelationPresets().Select(p => p.Name)], 0);
                 contentBoundNodeId = null;
                 contentTextDirty = false;
@@ -937,7 +1134,17 @@ internal sealed partial class Workspace
                     _ => 1
                 };
                 canvasGridToggle.Checked = showGrid;
+                canvasSnapToggle.Checked = snapToGrid;
                 canvasMinimapToggle.Checked = showMinimap;
+                canvasDirectionSection.Visible = Document.Layout == Structure.Process;
+                if (canvasDirectionSection.Visible)
+                    canvasDirectionCombo.SelectedIndex = Document.Direction == ProcessDirection.LeftRight ? 1 : 0;
+                canvasAxisSection.Visible = Document.Layout == Structure.Matrix;
+                if (canvasAxisSection.Visible && canvasAxisBoxes.Length == 4)
+                {
+                    for (int i = 0; i < 4; i++)
+                        canvasAxisBoxes[i].Text = Document.AxisLabels is { Length: 4 } ? Document.AxisLabels[i] : "";
+                }
                 canvasStatsLabel.Text = $"{Document.Name}  ·  {Document.Nodes.Length} uzlů  ·  {Document.Relations.Length} vztahů" +
                     (Document.Graphics.Length > 0 ? $"  ·  {Document.Graphics.Length} objektů" : "");
                 var allPalettes = AllPalettes().ToArray();
@@ -1078,6 +1285,20 @@ internal sealed partial class Workspace
         }
     }
 
+    private string[] ReadMatrixAxesFromUi()
+    {
+        var values = canvasAxisBoxes.Select(b => b.Text.Replace('\r', ' ').Replace('\n', ' ').Trim()).ToArray();
+        return values.All(string.IsNullOrEmpty) ? [] : values;
+    }
+
+    private void CommitMatrixAxes()
+    {
+        if (syncing || Document.Layout != Structure.Matrix || canvasAxisBoxes.Length != 4) return;
+        var nextAxes = ReadMatrixAxesFromUi();
+        if (!(Document.AxisLabels ?? []).SequenceEqual(nextAxes))
+            Apply(Document with { AxisLabels = nextAxes });
+    }
+
     private static string SingleLine(string text) => text.Replace('\r', ' ').Replace('\n', ' ').Trim();
 
     private void ApplyInspectorTheme(ControlTokens tokens, Color accent)
@@ -1089,6 +1310,7 @@ internal sealed partial class Workspace
         inspectorStack.BackColor = tokens.Panel;
         canvasStatsLabel.ForeColor = tokens.Muted;
         contentNote.ApplyTheme(tokens, accent, darkTheme);
+        nodeShapePicker?.ApplyTheme(darkTheme, accent);
         foreach (var h in sectionHeaders) h.ForeColor = tokens.Muted;
         foreach (var s in sectionSeparators) s.BackColor = tokens.Border;
         foreach (var n in themedNumbers) n.ApplyTheme(tokens, accent);

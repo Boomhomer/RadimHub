@@ -165,6 +165,29 @@ internal sealed partial record Library([property: JsonPropertyName("Entries")] L
         return bytes;
     }
 
+    internal static void MoveWithRetry(string source, string destination, bool overwrite, int maxAttempts = 6, int initialDelayMs = 25)
+    {
+        int delay = initialDelayMs;
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(source, destination, overwrite);
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && IsTransientFileAccess(ex))
+            {
+                Thread.Sleep(delay);
+                delay = Math.Min(delay * 2, 200);
+            }
+        }
+    }
+
+    private static bool IsTransientFileAccess(Exception ex) => ex is UnauthorizedAccessException
+        || (ex is IOException io && (io.HResult == unchecked((int)0x80070020)
+            || io.HResult == unchecked((int)0x80070021)
+            || io.HResult == unchecked((int)0x80070005)));
+
     public void Write(string path, string? staging = null, bool overwrite = true)
     {
         var bytes = SerializeValidatedBytes();
@@ -178,8 +201,8 @@ internal sealed partial record Library([property: JsonPropertyName("Entries")] L
             output.Write(bytes);
             output.Flush(true);
             output.Dispose();
-            File.Move(temp, path, overwrite);
+            MoveWithRetry(temp, path, overwrite);
         }
-        finally { output.Dispose(); File.Delete(temp); }
+        finally { output.Dispose(); if (File.Exists(temp)) File.Delete(temp); }
     }
 }

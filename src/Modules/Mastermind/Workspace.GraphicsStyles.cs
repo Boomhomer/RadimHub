@@ -53,7 +53,7 @@ internal sealed partial class Workspace
         floatingPalette.ShapeCycled += () =>
         {
             if (selected.Count == 0 || !scene.Boxes.TryGetValue(Primary, out var b)) return;
-            var next = (Shape)(((int)b.ResolvedStyle.Shape + 1) % 4);
+            var next = (Shape)(((int)b.ResolvedStyle.Shape + 1) % NodeShapes.All.Length);
             ApplyStyleOverrideToSelection(new StyleOverride { Shape = next });
         };
         floatingPalette.PresetMenuRequested += loc =>

@@ -7,66 +7,94 @@ namespace RadimHub.Mastermind;
 internal sealed class StructureGallery : Panel
 {
     private readonly StructureTile[] tiles;
-    private Structure current;
+    private readonly List<Label> groupHeaders = [];
+    private StructureVariant current;
     private bool dark;
     private Color accent = SystemColors.Highlight;
 
-    public StructureGallery(bool compact, Action<Structure> onSelect)
+    public StructureGallery(bool compact, Action<StructureVariant> onSelect)
     {
         AutoSize = true;
         // Galerie v inspektoru přepočítá na měřítko obrazovky Workspace, nabídka lišty v něm neleží a počítá si rozměry sama.
         int U(int size) => compact ? size : LogicalToDeviceUnits(size);
         Padding = new(compact ? 0 : U(10));
-        int cols = compact ? 2 : 3;
-        Structure[] order = StructureRules.All;
-        int rows = (order.Length + cols - 1) / cols;
-        var grid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Top, AutoSize = true, ColumnCount = cols, RowCount = rows
-        };
-        for (int c = 0; c < cols; c++)
-            grid.ColumnStyles.Add(new(SizeType.Percent, 100f / cols));
+        int cols = compact ? 2 : 4;
+        int tileW = compact ? 114 : U(124);
+        int tileH = compact ? 68 : U(74);
 
-        tiles = new StructureTile[order.Length];
-        int tileW = compact ? 118 : U(140);
-        int tileH = compact ? 74 : U(82);
-        // Dokovaný obsah svou šířku nehlásí a nabídka by se zúžila na okraje.
-        if (!compact) MinimumSize = new(cols * (tileW + 6) + Padding.Horizontal, 0);
-        for (int i = 0; i < order.Length; i++)
+        var stack = new Panel { Dock = DockStyle.Top, AutoSize = true };
+        var tileList = new List<StructureTile>();
+        var groups = StructureRules.GalleryOptions.GroupBy(o => o.Group).ToArray();
+
+        // Přidávat odspodu nahoru kvůli DockStyle.Top
+        for (int gIdx = groups.Length - 1; gIdx >= 0; gIdx--)
         {
-            var mode = order[i];
-            var tile = new StructureTile(mode, compact)
+            var group = groups[gIdx];
+            var items = group.ToArray();
+            int rows = (items.Length + cols - 1) / cols;
+            var grid = new TableLayoutPanel
             {
-                Size = new(tileW, tileH),
-                Dock = compact ? DockStyle.Fill : DockStyle.None,
-                Margin = new(3)
+                Dock = DockStyle.Top, AutoSize = true, ColumnCount = cols, RowCount = rows, Margin = new(0, 0, 0, compact ? 4 : U(6))
             };
-            tile.Click += (_, _) => onSelect(mode);
-            tiles[i] = tile;
-            grid.Controls.Add(tile, i % cols, i / cols);
+            for (int c = 0; c < cols; c++)
+                grid.ColumnStyles.Add(new(SizeType.Percent, 100f / cols));
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                var opt = items[i];
+                var tile = new StructureTile(opt, compact)
+                {
+                    Size = new(tileW, tileH),
+                    Dock = compact ? DockStyle.Fill : DockStyle.None,
+                    Margin = new(3)
+                };
+                tile.Click += (_, _) => onSelect(opt.Variant);
+                tileList.Add(tile);
+                grid.Controls.Add(tile, i % cols, i / cols);
+            }
+
+            var grpLabel = new Label
+            {
+                Text = group.Key,
+                Dock = DockStyle.Top,
+                Height = compact ? 20 : U(22),
+                Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+                TextAlign = ContentAlignment.BottomLeft,
+                Padding = new(3, compact ? 4 : U(4), 0, 2)
+            };
+            groupHeaders.Add(grpLabel);
+            stack.Controls.Add(grid);
+            stack.Controls.Add(grpLabel);
         }
+
+        tiles = [.. tileList];
 
         if (!compact)
         {
+            int popupW = cols * (tileW + 6) + Padding.Horizontal + U(16);
+            MinimumSize = new(popupW, 0);
             var header = new Label
             {
                 Text = "Struktura aktivního listu", Dock = DockStyle.Top, Height = U(24),
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new(4, 0, 0, 4)
             };
-            Controls.Add(grid);
+            var scroll = new Panel { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new(popupW - Padding.Horizontal, U(460)), AutoScroll = true };
+            PanelScroll.Attach(scroll);
+            scroll.Controls.Add(stack);
+            Controls.Add(scroll);
             Controls.Add(header);
         }
         else
         {
-            Controls.Add(grid);
+            Controls.Add(stack);
         }
     }
 
-    public void UpdateSelection(Structure mode)
+    public void UpdateSelection(StructureVariant variant)
     {
-        current = mode;
-        foreach (var tile in tiles) tile.Selected = tile.Mode == current;
+        current = variant;
+        foreach (var tile in tiles) tile.Selected = tile.Option.Variant == current;
     }
 
     public void ApplyTheme(bool isDark, Color accentColor)
@@ -76,19 +104,24 @@ internal sealed class StructureGallery : Panel
         var t = ControlTokens.For(dark);
         BackColor = t.Panel;
         ForeColor = t.Text;
-        foreach (Control c in Controls)
+        void ThemeTree(Control parent)
         {
-            c.BackColor = t.Panel;
-            c.ForeColor = t.Text;
+            foreach (Control c in parent.Controls)
+            {
+                if (c is StructureTile st) { st.ApplyTheme(dark, accent); continue; }
+                c.BackColor = t.Panel;
+                c.ForeColor = groupHeaders.Contains(c) ? t.Muted : t.Text;
+                ThemeTree(c);
+            }
         }
-        foreach (var tile in tiles) tile.ApplyTheme(dark, accent);
+        ThemeTree(this);
     }
 
     private sealed class StructureTile : FluentButton
     {
         private bool selected;
         private bool dark;
-        public Structure Mode { get; }
+        public StructureOption Option { get; }
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool Selected
@@ -97,11 +130,11 @@ internal sealed class StructureGallery : Panel
             set { if (selected != value) { selected = value; Invalidate(); } }
         }
 
-        public StructureTile(Structure mode, bool compact)
+        public StructureTile(StructureOption option, bool compact)
         {
-            Mode = mode;
-            Text = StructureRules.DisplayName(mode, compact);
-            AccessibleName = StructureRules.DisplayName(mode, compact: false);
+            Option = option;
+            Text = compact ? option.CompactName : option.CompactName;
+            AccessibleName = option.FullName;
         }
 
         public void ApplyTheme(bool isDark, Color accentColor)
@@ -129,18 +162,18 @@ internal sealed class StructureGallery : Panel
             using (var pen = new Pen(edge, selected || (Focused && ShowFocusCues) ? 1.8f : 1f))
                 g.DrawRoundedRectangle(pen, card, new Size(curve, curve));
 
-            int labelH = LogicalToDeviceUnits(24);
-            var preview = new RectangleF(card.Left + LogicalToDeviceUnits(8), card.Top + LogicalToDeviceUnits(7),
-                Math.Max(10, card.Width - LogicalToDeviceUnits(16)), Math.Max(10, card.Height - labelH - LogicalToDeviceUnits(10)));
-            DrawDiagramPreview(g, preview, Mode, t, Accent, selected);
+            int labelH = LogicalToDeviceUnits(22);
+            var preview = new RectangleF(card.Left + LogicalToDeviceUnits(7), card.Top + LogicalToDeviceUnits(6),
+                Math.Max(10, card.Width - LogicalToDeviceUnits(14)), Math.Max(10, card.Height - labelH - LogicalToDeviceUnits(8)));
+            DrawDiagramPreview(g, preview, Option.Variant, t, Accent, selected);
 
-            var labelRect = new Rectangle(card.Left + 4, card.Bottom - labelH, card.Width - 8, labelH - 2);
-            using var labelFont = new Font("Segoe UI", 8.5f, selected ? FontStyle.Bold : FontStyle.Regular);
+            var labelRect = new Rectangle(card.Left + 3, card.Bottom - labelH, card.Width - 6, labelH - 2);
+            using var labelFont = new Font("Segoe UI", 8.2f, selected ? FontStyle.Bold : FontStyle.Regular);
             TextRenderer.DrawText(g, Text, labelFont, labelRect, selected ? (dark ? Color.White : t.Text) : t.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 
-        private static void DrawDiagramPreview(Graphics g, RectangleF r, Structure mode, ControlTokens t, Color accent, bool active)
+        private static void DrawDiagramPreview(Graphics g, RectangleF r, StructureVariant variant, ControlTokens t, Color accent, bool active)
         {
             Color line = active ? UiChrome.Blend(t.Muted, accent, 55) : t.Muted;
             Color rootFill = active ? accent : UiChrome.Blend(t.Text, accent, 45);
@@ -156,14 +189,14 @@ internal sealed class StructureGallery : Panel
             void Box(float bx, float by, float bw, float bh, bool isRoot)
             {
                 var rect = Rectangle.Round(new RectangleF(bx - bw / 2f, by - bh / 2f, bw, bh));
-                int rad = isRoot ? Math.Min(rect.Height, 10) : 5;
+                int rad = isRoot ? Math.Min(rect.Height, 10) : 4;
                 g.FillRoundedRectangle(isRoot ? rootBrush : childBrush, rect, new Size(rad, rad));
                 if (!isRoot) g.DrawRoundedRectangle(childPen, rect, new Size(rad, rad));
             }
 
-            switch (mode)
+            switch (variant)
             {
-                case Structure.Mind:
+                case StructureVariant.Mind:
                     float rw = r.Width * .28f, rh = r.Height * .26f;
                     float nw = r.Width * .20f, nh = r.Height * .18f;
                     float lx = r.Left + nw / 2f + 2, rx = r.Right - nw / 2f - 2;
@@ -177,7 +210,7 @@ internal sealed class StructureGallery : Panel
                     Box(rx, ty, nw, nh, false); Box(rx, by, nw, nh, false);
                     break;
 
-                case Structure.Tree:
+                case StructureVariant.Tree:
                     float trw = r.Width * .26f, trh = r.Height * .24f;
                     float tnw = r.Width * .22f, tnh = r.Height * .17f;
                     float trx = r.Left + trw / 2f + 3;
@@ -197,7 +230,7 @@ internal sealed class StructureGallery : Panel
                     Box(leafX, y1, tnw * .85f, tnh, false); Box(leafX, y3, tnw * .85f, tnh, false);
                     break;
 
-                case Structure.Organization:
+                case StructureVariant.Organization:
                     float orw = r.Width * .32f, orh = r.Height * .24f;
                     float onw = r.Width * .24f, onh = r.Height * .22f;
                     float topY = r.Top + orh / 2f + 2;
@@ -213,7 +246,46 @@ internal sealed class StructureGallery : Panel
                     Box(x1, botY, onw, onh, false); Box(x2, botY, onw, onh, false); Box(x3, botY, onw, onh, false);
                     break;
 
-                case Structure.Timeline:
+                case StructureVariant.Radial:
+                    float rad = Math.Min(r.Width, r.Height) * .36f;
+                    using (var ringPen = new Pen(Color.FromArgb(80, line), 1f) { DashStyle = DashStyle.Dot })
+                        g.DrawEllipse(ringPen, cx - rad, cy - rad, rad * 2f, rad * 2f);
+                    float rnw = r.Width * .16f, rnh = r.Height * .16f;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        float ang = k * MathF.PI / 3f - MathF.PI / 6f;
+                        float px = cx + MathF.Cos(ang) * rad;
+                        float py = cy + MathF.Sin(ang) * rad;
+                        g.DrawLine(linePen, cx, cy, px, py);
+                        Box(px, py, rnw, rnh, false);
+                    }
+                    Box(cx, cy, r.Width * .22f, r.Height * .24f, true);
+                    break;
+
+                case StructureVariant.Flowchart:
+                    float fTop = r.Top + r.Height * .16f, fMid = cy, fBot = r.Bottom - r.Height * .16f;
+                    float fLeft = cx - r.Width * .10f, fRight = r.Right - r.Width * .18f;
+                    g.DrawLine(linePen, fLeft, fTop, fLeft, fBot);
+                    g.DrawLine(linePen, fLeft + r.Width * .12f, fMid, fRight, fMid);
+                    g.DrawLine(linePen, fRight, fMid, fRight, fBot);
+                    Box(fLeft, fTop, r.Width * .30f, r.Height * .20f, true);
+                    PointF[] diamond = [new(fLeft, fMid - r.Height * .15f), new(fLeft + r.Width * .15f, fMid),
+                        new(fLeft, fMid + r.Height * .15f), new(fLeft - r.Width * .15f, fMid)];
+                    g.FillPolygon(childBrush, diamond);
+                    g.DrawPolygon(childPen, diamond);
+                    Box(fLeft, fBot, r.Width * .26f, r.Height * .18f, false);
+                    Box(fRight, fBot, r.Width * .22f, r.Height * .18f, false);
+                    break;
+
+                case StructureVariant.ProcessRow:
+                    float pr1 = r.Left + r.Width * .17f, pr2 = cx, pr3 = r.Right - r.Width * .17f;
+                    g.DrawLine(linePen, pr1, cy, pr3, cy);
+                    Box(pr1, cy, r.Width * .24f, r.Height * .30f, true);
+                    Box(pr2, cy, r.Width * .24f, r.Height * .30f, false);
+                    Box(pr3, cy, r.Width * .24f, r.Height * .30f, false);
+                    break;
+
+                case StructureVariant.Timeline:
                     float tlw = r.Width * .22f, tlh = r.Height * .24f;
                     float tmnw = r.Width * .18f, tmnh = r.Height * .18f;
                     float tlx = r.Left + tlw / 2f + 2;
@@ -231,41 +303,35 @@ internal sealed class StructureGallery : Panel
                     Box(mx3, mtop, tmnw, tmnh, false);
                     break;
 
-                case Structure.Ishikawa:
-                    float ihw = r.Width * .24f, ihh = r.Height * .26f;
-                    float ihx = r.Right - ihw / 2f - 2;
-                    g.DrawLine(linePen, r.Left + 3, cy, ihx - ihw / 2f, cy);
-                    float rx1 = r.Left + r.Width * .36f, rx2 = r.Left + r.Width * .60f;
-                    float rt = r.Top + r.Height * .18f, rb = r.Top + r.Height * .82f;
-                    g.DrawLine(linePen, rx1 - r.Width * .12f, rt, rx1, cy);
-                    g.DrawLine(linePen, rx2 - r.Width * .12f, rt, rx2, cy);
-                    g.DrawLine(linePen, rx1 - r.Width * .12f, rb, rx1, cy);
-                    g.DrawLine(linePen, rx2 - r.Width * .12f, rb, rx2, cy);
-                    float inw = r.Width * .17f, inh = r.Height * .16f;
-                    Box(ihx, cy, ihw, ihh, true);
-                    Box(rx1 - r.Width * .12f, rt, inw, inh, false);
-                    Box(rx2 - r.Width * .12f, rt, inw, inh, false);
-                    Box(rx1 - r.Width * .12f, rb, inw, inh, false);
-                    Box(rx2 - r.Width * .12f, rb, inw, inh, false);
-                    break;
-
-                case Structure.Radial:
-                    float rad = Math.Min(r.Width, r.Height) * .36f;
-                    using (var ringPen = new Pen(Color.FromArgb(80, line), 1f) { DashStyle = DashStyle.Dot })
-                        g.DrawEllipse(ringPen, cx - rad, cy - rad, rad * 2f, rad * 2f);
-                    float rnw = r.Width * .16f, rnh = r.Height * .16f;
-                    for (int k = 0; k < 6; k++)
+                case StructureVariant.Cycle:
+                    float cr = Math.Min(r.Width, r.Height) * .35f;
+                    using (var arcPen = new Pen(rootFill, 1.8f))
+                        g.DrawEllipse(arcPen, cx - cr, cy - cr, cr * 2f, cr * 2f);
+                    float cnw = r.Width * .20f, cnh = r.Height * .18f;
+                    for (int k = 0; k < 4; k++)
                     {
-                        float ang = k * MathF.PI / 3f - MathF.PI / 6f;
-                        float px = cx + MathF.Cos(ang) * rad;
-                        float py = cy + MathF.Sin(ang) * rad;
-                        g.DrawLine(linePen, cx, cy, px, py);
-                        Box(px, py, rnw, rnh, false);
+                        float ang = k * MathF.PI / 2f - MathF.PI / 2f;
+                        Box(cx + MathF.Cos(ang) * cr, cy + MathF.Sin(ang) * cr, cnw, cnh, k == 0);
                     }
-                    Box(cx, cy, r.Width * .22f, r.Height * .24f, true);
                     break;
 
-                case Structure.Free:
+                case StructureVariant.Network:
+                    float nnw = r.Width * .22f, nnh = r.Height * .22f;
+                    var nA = new PointF(r.Left + r.Width * .22f, r.Top + r.Height * .28f);
+                    var nB = new PointF(r.Right - r.Width * .22f, r.Top + r.Height * .24f);
+                    var nC = new PointF(cx, r.Bottom - r.Height * .24f);
+                    var nD = new PointF(r.Right - r.Width * .18f, r.Bottom - r.Height * .28f);
+                    g.DrawLine(linePen, nA, nB);
+                    g.DrawLine(linePen, nA, nC);
+                    g.DrawLine(linePen, nB, nC);
+                    g.DrawLine(linePen, nB, nD);
+                    Box(nA.X, nA.Y, nnw, nnh, false);
+                    Box(nB.X, nB.Y, nnw, nnh, true);
+                    Box(nC.X, nC.Y, nnw, nnh, false);
+                    Box(nD.X, nD.Y, nnw * .85f, nnh, false);
+                    break;
+
+                case StructureVariant.Free:
                     using (var dotBrush = new SolidBrush(Color.FromArgb(95, t.Muted)))
                     {
                         for (float dx = r.Left + 6; dx < r.Right - 4; dx += 11)
@@ -284,6 +350,47 @@ internal sealed class StructureGallery : Panel
                     Box(pB.X, pB.Y, fnw, fnh, false);
                     Box(pC.X, pC.Y, fnw, fnh, false);
                     Box(pD.X, pD.Y, fnw, fnh, false);
+                    break;
+
+                case StructureVariant.Swot:
+                case StructureVariant.PriorityMatrix:
+                    bool withAxes = variant == StructureVariant.PriorityMatrix;
+                    float ox = withAxes ? r.Left + 8f : r.Left + 3f;
+                    float oy = withAxes ? r.Top + 7f : r.Top + 3f;
+                    float mw = (r.Right - ox - 5f) / 2f;
+                    float mh = (r.Bottom - oy - 5f) / 2f;
+                    if (withAxes)
+                    {
+                        g.DrawLine(linePen, ox - 4f, oy, ox - 4f, r.Bottom - 2f);
+                        g.DrawLine(linePen, ox, oy - 4f, r.Right - 2f, oy - 4f);
+                    }
+                    Color[] qCols = [Color.FromArgb(40, 22, 163, 74), Color.FromArgb(40, 220, 38, 38),
+                        Color.FromArgb(40, 37, 99, 235), Color.FromArgb(40, 217, 119, 6)];
+                    for (int qi = 0; qi < 4; qi++)
+                    {
+                        var qr = Rectangle.Round(new RectangleF(ox + (qi % 2) * (mw + 3f), oy + (qi / 2) * (mh + 3f), mw, mh));
+                        using var qb = new SolidBrush(qCols[qi]);
+                        g.FillRoundedRectangle(qb, qr, new Size(3, 3));
+                        g.DrawRoundedRectangle(childPen, qr, new Size(3, 3));
+                    }
+                    break;
+
+                case StructureVariant.Ishikawa:
+                    float ihw = r.Width * .24f, ihh = r.Height * .26f;
+                    float ihx = r.Right - ihw / 2f - 2;
+                    g.DrawLine(linePen, r.Left + 3, cy, ihx - ihw / 2f, cy);
+                    float rx1 = r.Left + r.Width * .36f, rx2 = r.Left + r.Width * .60f;
+                    float rt = r.Top + r.Height * .18f, rb = r.Top + r.Height * .82f;
+                    g.DrawLine(linePen, rx1 - r.Width * .12f, rt, rx1, cy);
+                    g.DrawLine(linePen, rx2 - r.Width * .12f, rt, rx2, cy);
+                    g.DrawLine(linePen, rx1 - r.Width * .12f, rb, rx1, cy);
+                    g.DrawLine(linePen, rx2 - r.Width * .12f, rb, rx2, cy);
+                    float inw = r.Width * .17f, inh = r.Height * .16f;
+                    Box(ihx, cy, ihw, ihh, true);
+                    Box(rx1 - r.Width * .12f, rt, inw, inh, false);
+                    Box(rx2 - r.Width * .12f, rt, inw, inh, false);
+                    Box(rx1 - r.Width * .12f, rb, inw, inh, false);
+                    Box(rx2 - r.Width * .12f, rb, inw, inh, false);
                     break;
             }
         }
