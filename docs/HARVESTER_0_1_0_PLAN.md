@@ -45,6 +45,8 @@ Vybrané jsou značky, které FileDownload v základní cestě načítá obyčej
 
 ## 3. Další verze
 
+> Od 31. 12. 2026 platí [návrh verzí 0.2.0 až 0.4.0](HARVESTER_0_2_0_PLAN.md), tabulka níže je původní.
+
 | Verze | Obsah |
 | --- | --- |
 | **0.2.0** | Zbytek velké bílé: Electrolux a AEG, Miele, Kluge, případně Beko. Electrolux a AEG dnes FileDownload stahuje jen přes Chromium (asi 390 MB), proto se nejdřív ověří, jestli to jde bez něj. Otevření INPUT.xlsx. |

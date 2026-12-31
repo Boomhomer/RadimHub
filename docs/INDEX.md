@@ -8,7 +8,7 @@ Aktualizace Harvester 0.1.0 · 31. 12. 2026. Aktuální vydání: **Shell 1.3.0*
 - [Pravidla práce agentů](../AGENTS.md) – závazná pravidla checkoutu, testů, předání, verzí a Git operací.
 - [Architektura aplikace](ARCHITECTURE.md), [verzování](MODULE_VERSIONING.md), [design modulů](MODULE_DESIGN_GUIDELINES.md).
 - [Backup V2](BACKUP_FORMAT_V2.md) a [schválené review B1–B8](BACKUP_FORMAT_V2_REVIEW.md).
-- [Harvester: plán a vydání 0.1.0](HARVESTER_0_1_0_PLAN.md), [původní roadmapa](HARVESTER_ROADMAP.md), [artwork](HARVESTER_ARTWORK.md), [architektura](HARVESTER_ARCHITECTURE.md), [rozhodnutí](HARVESTER_DECISIONS.md), [předání HV-01L](HARVESTER_HV01.md), [Migration Kit](../migration/harvester/README.md).
+- [Harvester: plán a vydání 0.1.0](HARVESTER_0_1_0_PLAN.md), [návrh 0.2.0 až 0.4.0](HARVESTER_0_2_0_PLAN.md), [původní roadmapa](HARVESTER_ROADMAP.md), [artwork](HARVESTER_ARTWORK.md), [architektura](HARVESTER_ARCHITECTURE.md), [rozhodnutí](HARVESTER_DECISIONS.md), [předání HV-01L](HARVESTER_HV01.md), [Migration Kit](../migration/harvester/README.md).
 
 ## Aktuální vývoj a autoritativní zdroje
 

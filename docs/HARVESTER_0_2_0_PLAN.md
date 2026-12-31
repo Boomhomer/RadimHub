@@ -1,0 +1,96 @@
+# Harvester 0.2.0 až 0.4.0 – výrobci a platformy
+
+**Stav:** návrh z 31. 12. 2026, čeká na schválení rozsahu 0.2.0. Nic z něj není naprogramované. Verze 0.3.0 a 0.4.0 se schválí samostatně.
+**Navazuje** na vydanou [verzi 0.1.0](HARVESTER_0_1_0_PLAN.md) a nahrazuje její § 3.
+
+## 1. Cíl
+
+Zadání Radima z 31. 12. 2026: umět přední výrobce velké bílé, malých domácích spotřebičů a černé techniky (televize a podobně) a všechny rozšířené platformy e-shopů, jako je Shoptet.
+
+Weby se nepřidávají po jednom naslepo. Harvester 0.1.0 už umí galerii najít sám, a to i na webu bez vlastního pravidla. Nejdřív se proto jednou vyzkouší všichni výrobci z § 3 a pravidlo se napíše jen tam, kde automatické hledání nestačí.
+
+## 2. Platformy
+
+Podíl mezi českými weby s nástrojem pro prodej podle [WMTips](https://www.wmtips.com/technologies/e-commerce/country/cz/) k 31. 12. 2026. [BuiltWith](https://trends.builtwith.com/shop/country/Czech-Republic) měří jinak a pořadí se liší, Shoptet je první v obou.
+
+| Platforma | Podíl | Dnes v Harvesteru | Návrh |
+| --- | --- | --- | --- |
+| Shoptet | 30,3 % | hledá se automaticky | 0.2.0 ověřit |
+| WooCommerce | 20 % | hledá se automaticky | 0.2.0 ověřit |
+| Webnode | 8,4 % | jen obecné hledání | 0.2.0 přidat |
+| PrestaShop | 7,7 % | hledá se automaticky | 0.2.0 ověřit |
+| Eshop-rychle | 6 % | jen obecné hledání | 0.2.0 přidat |
+| Upgates | 5,1 % | jen obecné hledání | 0.2.0 přidat |
+| Shopify | 4 % | hledá se automaticky | 0.2.0 ověřit |
+| Webareal | 2,1 % | jen obecné hledání | 0.2.0 přidat |
+| OpenCart | 2 % | jen obecné hledání | 0.2.0 přidat |
+| Magento | 0,9 % | hledá se automaticky | 0.2.0 ověřit |
+| Wix, Shopware, FastCentrik a další | do 2,1 % | jen obecné hledání | později podle potřeby |
+
+Pět platforem, které už Harvester pozná, má dohromady asi 63 %. S pěti přidanými to bude asi 86 %.
+
+**Ověřená platforma** znamená, že u tří různých obchodů našla celou galerii ve správném pořadí. Výsledek z ní se pak počítá jako podporovaný a nemá poznámku „nalezeno automaticky, zkontroluj“. Platí pro každý obchod na platformě, ne jen pro vyjmenované domény. Poznámka zůstane, když se galerie našla jen obecným hledáním.
+
+## 3. Výrobci
+
+Výběr značek vychází z nabídky českých prodejců, z toho, co už umí FileDownload, a z odhadu. Přesné podíly na trhu volně dostupné nejsou. Seznam může Radim kdykoliv změnit.
+
+| Skupina | Umí 0.1.0 | FileDownload umí, Harvester ne | Nové |
+| --- | --- | --- | --- |
+| **Velká bílá** (0.2.0) | Bosch, Siemens, Samsung, LG, Whirlpool, Indesit, Gorenje, Hisense, Haier, Hoover, Liebherr, Amica, Mora, Lord, Teka, ETA, Beko | Electrolux, AEG, Miele, Kluge | Candy, Philco*, Concept, Zanussi, Smeg, Elica, Guzzanti, Romo |
+| **Malé spotřebiče** (0.3.0) | ETA, Bosch | Philips, Tefal, Rowenta, De'Longhi, Braun, Nutribullet, Shark a Ninja, Roborock, Bissell, Domo, SodaStream, Remoska | Sencor, Krups, Kenwood, KitchenAid, Dyson, iRobot, Kärcher, Sage, Russell Hobbs, Tesla |
+| **Černá technika** (0.4.0) | Samsung, LG, Hisense (u televizí ověřit) | Sony, Panasonic, TCL, Philips, JBL, JVC, Xiaomi, Hyundai | Sharp, Thomson, Orava, Bose, Yamaha, Denon, Marantz |
+
+\* Philco našlo automatické hledání při zkouškách verze 0.1.0 správně, ověření zbývá jen u dalších produktů.
+
+Zjištěno z veřejných adres, bez otevření webů: české stránky Candy mají adresy ve tvaru, který používá Shopify, stejně tak Hyundai Electronics. Pravděpodobně je tedy najde už dnešní verze.
+
+## 4. Verze
+
+| Verze | Obsah | Náročnost |
+| --- | --- | --- |
+| **0.2.0** | Zkouška všech skupin najednou, platformy podle § 2, zbytek velké bílé. Z dalších skupin i značky, které zkouškou projdou bez úprav. | 5/10 |
+| **0.3.0** | Pravidla pro zbylé malé spotřebiče | 4/10 |
+| **0.4.0** | Pravidla pro zbylou černou techniku | 4/10 |
+| **Později** | Otevření souboru INPUT.xlsx, prodejci a velkoobchody z FileDownloadu, cloudová úložiště, zdroje s přihlášením, další platformy | – |
+
+Otevření INPUT.xlsx bylo původně v 0.2.0. Tabulka se dá vložit přes Ctrl+V, proto má přednost víc webů.
+
+## 5. Rozsah 0.2.0
+
+1. **Zkouška výrobců a platforem.** Seznam ukázkových produktů z § 2 a § 3, pro každou značku dva, pro každou platformu tři obchody. Spustí ji agent na Windows jedním příkazem, protože z cloudu se na tyto weby nedá připojit. Výsledkem je přehled „našlo se / neúplné / web odmítl“ a uložené stránky, které zůstanou jen v PC a v souborech projektu.
+2. **Platformy:** nové čtení pro Webnode, Eshop-rychle, Upgates, Webareal a OpenCart, oprava dosavadních pěti podle výsledků zkoušky.
+3. **Velká bílá:** vlastní pravidla jen pro značky, kde automatické hledání nenajde celou galerii.
+4. **Okno:** název platformy nebo značky u výsledku, bez nových tlačítek.
+5. **Kontrola podporovaných webů** v Nastavení se rozšíří o nové značky a o jeden ukázkový obchod pro každou platformu.
+
+**Mimo rozsah:** Chromium a obcházení ochrany webů. Electrolux a AEG dnes FileDownload načítá přes prohlížeč. Když web běžný požadavek odmítne, Harvester to napíše a produkt zůstane pro FileDownload. O prohlížeči (asi 390 MB) se rozhodne samostatně, až zkouška ukáže, kolika značek se to týká.
+
+**Společné části:** žádná změna se nečeká. Kdyby ji zkouška ukázala jako nutnou, vyžádá si souhlas. FileDownload se nemění a nic soukromého se z něj do veřejného repozitáře nepřenáší.
+
+## 6. Postup 0.2.0
+
+| Blok | Obsah | Kdo |
+| --- | --- | --- |
+| 1 | Seznam ukázek a příkaz zkoušky | cloud |
+| 2 | Spuštění zkoušky, předání výsledku a stránek | agent na Windows |
+| 3 | Platformy a pravidla podle výsledků | cloud |
+| 4 | Druhá zkouška, kontrola okna, regrese | agent na Windows |
+| 5 | Sloučení a vydání po samostatném souhlasu | agent na Windows |
+
+## 7. Ověření 0.2.0
+
+| Test | Rozsah |
+| --- | --- |
+| Automatické | Asi 20 nových testů bez internetu na vymyšlených stránkách: každá platforma, každé nové pravidlo, podobné produkty mimo galerii, označení ověřené platformy, odmítnutý web |
+| Beze změny | Všech 32 testů Harvesteru a uložené stránky značek z 0.1.0 dají stejné obrázky jako dosud |
+| Praxe na Windows | Zkouška z bloku 2 zopakovaná po úpravách, jedna běžná tabulka |
+| Vzhled | Seznam a Nastavení, světlý a tmavý motiv, 100 a 150 % |
+| Regrese | Jednou před vydáním podle AGENTS.md |
+
+**Hotovo, když**
+
+- každá platforma z § 2 označená „0.2.0“ najde celou galerii u tří obchodů, nebo je u ní napsané proč ne,
+- každá značka velké bílé z § 3 buď funguje, nebo Harvester jasně napíše důvod,
+- značky z 0.1.0 dávají stejné výsledky jako dosud,
+- přehled ze zkoušky určí obsah 0.3.0 a 0.4.0.
