@@ -1,6 +1,6 @@
 # Harvester 0.2.0 až 0.4.0 – výrobci a platformy
 
-**Stav:** rozsah a testy 0.2.0 schválil Radim 31. 12. 2026. Kód je hotový a zkontrolovaný na Windows, čeká na ověření opravy obrázků Electroluxu a AEG a na samostatný souhlas se sloučením a vydáním. Verze 0.3.0 a 0.4.0 se schválí samostatně.
+**Stav:** verze 0.2.0 vydaná 31. 12. 2026 a sloučená do `main`. Verze [0.2.1](HARVESTER_0_2_1_PLAN.md), 0.3.0 a 0.4.0 se schválí samostatně.
 **Navazuje** na vydanou [verzi 0.1.0](HARVESTER_0_1_0_PLAN.md) a nahrazuje její § 3.
 
 ## 1. Cíl
@@ -126,3 +126,18 @@ Otevření INPUT.xlsx bylo původně v 0.2.0. Tabulka se dá vložit přes Ctrl+
 **Zlepšené obecné hledání** (náhled vedle odkazu na plný obrázek, velikosti ve složkách a v dotazu) opravilo také SodaStream, Teslu, JVC, Yamahu, Rowentu, Krups a Marantz.
 
 **Pro 0.3.0 a 0.4.0:** Philips, iRobot, Xiaomi, Kärcher, Russell Hobbs, TCL, JBL a jedna Yamaha potřebují vlastní pravidla. Dyson, Shark a Ninja, KitchenAid a Thomson zatím nejdou načíst vůbec.
+
+## 9. Vydání 0.2.0 (31. 12. 2026)
+
+- Sloučení (PR #21, `20176b40`) i vydání schválil Radim 31. 12. 2026. Vydává se **Harvester 0.2.0**; Shell (`1.3.0`) a všechny ostatní moduly i knihovny zůstávají beze změny verze. `RadimHub.ImageDownloading` zatím číslo verze nemá, změna přesměrování s mezerou za názvem serveru (`%20`) je zapsána v [MODULE_VERSIONING](MODULE_VERSIONING.md).
+- **Ověření Electroluxu a AEG na živém webu:** `RadimHub.Harvester.Tests` prošly 46 z 46; zkouška `--zkouska artifacts/harvester-electrolux tests/RadimHub.Harvester.Tests/electrolux.txt` dokončila všechny 3 produkty ve stavu `Done` se stažením všech 39 obrázků na disk za 4 s (Electrolux `ew7f4692qc` 15 obrázků, AEG `lwr96944bc` 9 obrázků, AEG `lwr73964bc` 15 obrázků).
+- **Sestavení a ověření (Release, Windows, `082bf73`):** celé řešení `RadimHub.slnx` se sestavilo v Release bez varování (`0 upozornění`, `0 chyb`). Rozsah předvydávací regrese se řídil aktualizovaným `AGENTS.md` (`082bf73`, potvrzeno Radimem – dotčené sady místo plošné regrese, protože PR 21 mění jen Harvester a 5 řádků přesměrování v `RadimHub.ImageDownloading`):
+  - `RadimHub.Harvester.Tests`: 46 z 46 PASS
+  - `RadimHub.Tests -- --harvester`: 10 z 10 PASS
+  - `RadimHub.ImageDownloading.Tests --checks-only`: 8 z 8 PASS
+  - `RadimHub.ImageBatch.Tests`: 42 z 42 PASS
+  - `RadimHub.Tests -- --settings-composition`: 15 z 15 PASS
+  - `RadimHub.Tests -- --settings-modernization`: 9 z 9 PASS (changelogy a stránka O aplikaci, ověřeno i po úpravě dokumentace)
+  - `RadimHub.Tests -- --radimnexus`: 51 z 51 PASS
+  - `RadimHub.Tests -- --settings-xml-export`: 12 z 12 PASS
+- **Neověřeno / omezení:** plošná regrese nesouvisejících modulů nebyla spuštěna (podle `AGENTS.md` `082bf73` a potvrzení Radima); Shopify a Candy (HTTP 429) ani Elica (vyžaduje skutečný prohlížeč, řeší [plán 0.2.1](HARVESTER_0_2_1_PLAN.md)) nejsou ve 0.2.0 ověřené; přepnutí měřítka mezi více monitory zůstává neověřené jako v 0.1.0.

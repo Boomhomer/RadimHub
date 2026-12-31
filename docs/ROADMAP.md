@@ -2,13 +2,13 @@
 
 ## Aktuální stav 31. 12. 2026
 
-**V `main` a vydáno:** RadimNexus – Shell 1.3.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.3.0](MEMOIR_0_3_0_PLAN.md), [Mastermind 0.8.0](MASTERMIND_0_8_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md) a [Harvester 0.1.0](HARVESTER_0_1_0_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
+**V `main` a vydáno:** RadimNexus – Shell 1.3.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.3.0](MEMOIR_0_3_0_PLAN.md), [Mastermind 0.8.0](MASTERMIND_0_8_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md) a [Harvester 0.2.0](HARVESTER_0_2_0_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
 
 | Etapa | Stav | Další krok |
 | --- | --- | --- |
 | [Katalog ikon](ICON_CATALOG_PLAN.md) | IK-A až IK-D hotové, IK-C vydáno v Mastermindu 0.8.0 | Žádný povinný, další moduly převezmou ikony ve svých etapách |
 
-Ostatní etapy (Memoir 0.4.0 a další, Mastermind 0.9.0 a další, Harvester 0.2.0 a další) vyžadují samostatný souhlas.
+Ostatní etapy (Memoir 0.4.0 a další, Mastermind 0.9.0 a další, Harvester 0.2.1, 0.3.0 a další) vyžadují samostatný souhlas.
 
 ## Vydané etapy 17. až 19. 12. 2026
 
@@ -117,7 +117,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | **Vydáno 1.0.1 (25. 12. 2026, RH-048 + PLAT)** – ZIP/ZIP64 Store & Deflate + `StartTracked` a bezpečný shutdown, [AT-A](SINGULARITY_AT_A.md), [AT-B](SINGULARITY_AT_B.md), [AT-C & Release](SINGULARITY_AT_C.md), [PLAT](PLATFORM_MODERNIZATION.md) | **RELEASED 1.1.0** (27. 12. 2026, [nové rozložení](SINGULARITY_1_1_0_PLAN.md), ArchiveProcessing 1.0.0), sloučeno do `main`; další formáty odloženy |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
-| Harvester | **Vydáno 0.1.0 (31. 12. 2026, RH-078)** – EPREL, galerie značek velké bílé, automatické hledání galerie a kontrola webů (ImageProcessing 0.5.0, Shell 1.3.0), sloučeno do `main` ([plán a vydání](HARVESTER_0_1_0_PLAN.md)); [původní plán](HARVESTER_ROADMAP.md) je podklad | Další verze podle § 3 plánu, každá vyžaduje samostatný souhlas |
+| Harvester | **Vydáno 0.2.0 (31. 12. 2026, RH-078)** – platformy e-shopů a zbytek velké bílé (AEG, Concept, Electrolux, Guzzanti, Kluge, Miele, Philco, Smeg), vlastní jméno programu, rozšířená kontrola webů; navazuje na 0.1.0 (ImageProcessing 0.5.0, Shell 1.3.0), sloučeno do `main` ([plán a vydání 0.2.0](HARVESTER_0_2_0_PLAN.md), [0.1.0](HARVESTER_0_1_0_PLAN.md)); [původní plán](HARVESTER_ROADMAP.md) je podklad | Další verze ([0.2.1](HARVESTER_0_2_1_PLAN.md), 0.3.0 a 0.4.0) vyžadují samostatný souhlas |
 | Heritage (dříve Archivist) | **Vydáno 1.8.0 (30. 12. 2026)** – Karty, Lístky a Seznam jako tabulka s řazením v záhlaví (`Archivist.Data` 1.7.0), sloučeno do `main`. **Vydáno 1.7.0 (30. 12. 2026)** – dotaz po přetažení obrázků, založení vícestránkového dokumentu ze skenů a úprava stran přímo v editoru (`Archivist.Data` 1.6.0), sloučeno do `main`. **Vydáno 1.6.0 (28. 12. 2026)** – editace záznamu s velkým obrázkem, český a německý název a popis místa (`Archivist.Data` 1.5.0), sloučeno do `main`. **Vydáno 1.5.0 (25. 12. 2026)** – nezávislá záloha galerie (`HER-142-01`, R4 `version: 2`, bez vazby na Backup V2) a Continuous Gallery Viewer (`Archivist.Data` 1.4.0, Shell 1.0.1), sloučeno do `main` a publikováno ([plán a vydání 1.8](HERITAGE_1_8_0_PLAN.md), [plán a vydání 1.7](HERITAGE_1_7_0_PLAN.md), [plán a vydání 1.6](HERITAGE_1_6_0_PLAN.md), [plán a vydání 1.5](HERITAGE_1_5_0_PLAN.md), [PLAT](PLATFORM_MODERNIZATION.md), [plán a vydání 1.4](HERITAGE_1_4_0_PLAN.md), [1.3.0 – média R4 a WANTED](HERITAGE_1_3_0_PLAN.md), [vydání 1.2](HERITAGE_1_2_0_PLAN.md), [prezentační detail](HERITAGE_DETAIL_DESIGN.md), [UX modernizace 1.1](HERITAGE_1_1_UX_MODERNIZATION.md), [AR-09 1.0.0](ARCHIVIST_AR09.md), [plán a etapy](ARCHIVIST_ROADMAP.md)) | **Vydáno 1.7.0**, předtím 1.6.0 a 1.5.0 (`HER-142-01` i `Continuous Gallery Viewer` dokončeny a vydány; neprovedené testy 1.4/1.5 a historické otevřené body z 1.2 zůstávají evidované v příslušných plánech; další etapa nezahájena). |
 | Cookbook (dříve MyCookbook) | **Vydáno 0.1.0** se Shellem 1.2.0 a **0.2.0** (obě 27. 12. 2026, [plán a výsledky](COOKBOOK_0_1_0_PLAN.md)), sloučeno do `main` | Další nápady jsou v plánu (§ 3), další etapa nezahájena |
 
@@ -756,7 +756,7 @@ Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí
 
 ## RH-078 – Harvester
 
-**Vydáno 0.1.0 (31. 12. 2026)** jako samostatný modul po malých verzích, [rozsah a výsledky](HARVESTER_0_1_0_PLAN.md). Další verze, přední výrobci a platformy e-shopů, jsou v [návrhu 0.2.0 až 0.4.0](HARVESTER_0_2_0_PLAN.md), který čeká na schválení. Následující odstavec popisuje původní velký plán, který malé verze nahradily.
+**Vydáno 0.2.0 (31. 12. 2026)** – platformy e-shopů a zbytek velké bílé ([plán a vydání](HARVESTER_0_2_0_PLAN.md)); navazuje na [0.1.0](HARVESTER_0_1_0_PLAN.md) vydanou téhož dne jako samostatný modul po malých verzích. Další verze – [0.2.1 s vlastním prohlížečem](HARVESTER_0_2_1_PLAN.md) a 0.3.0–0.4.0 v [plánu výrobců a platforem](HARVESTER_0_2_0_PLAN.md) – vyžadují samostatný souhlas. Následující odstavec popisuje původní velký plán, který malé verze nahradily.
 
 Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podkladů z FileDownloadu, přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverzi a pojmenování SORT. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru je neurčena. HV-00A–J a HV-00T byly dokončeny na pracovní větvi feature/harvester. [Migration Kit](../migration/harvester/README.md) je založen na FileDownload f23e2f1 a commitu kitu 1866f30. [Nativní architektura HV-01](HARVESTER_ARCHITECTURE.md) a [rozhodnutí HV-D01–24](HARVESTER_DECISIONS.md) jsou schválené a návrhová etapa HV-01 je uzavřená. Zahájení HV-02 vyžaduje samostatný souhlas.
 

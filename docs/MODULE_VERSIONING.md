@@ -2,6 +2,11 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**31. 12. 2026 · [Harvester 0.2.0](HARVESTER_0_2_0_PLAN.md)**
+- **Harvester (`RadimHub.Harvester`)** 0.1.0 → **0.2.0** (MINOR: platformy e-shopů Shoptet, WooCommerce, Upgates, PrestaShop jako ověřené a nově Webnode, Eshop-rychle, Webareal, OpenCart; nové značky AEG, Concept, Electrolux, Guzzanti, Kluge, Miele, Philco a Smeg; název značky nebo platformy u výsledku; opakování dotazu pod vlastním jménem a rozšířená kontrola webů).
+- **`RadimHub.ImageDownloading`** (zatím bez čísla verze a changelogu): při přesměrování se obyčejná mezera za názvem serveru v hlavičce `Location` převádí na `%20` (kvůli obrázkům Smeg); ostatní bezpečnostní kontroly přesměrování zůstávají.
+- **Shell (`RadimHub.Shell`)** 1.3.0 a všechny ostatní moduly i knihovny zůstávají beze změny verze.
+
 **31. 12. 2026 · [Harvester 0.1.0](HARVESTER_0_1_0_PLAN.md)**
 - **Harvester (`RadimHub.Harvester`)** **0.1.0** (první vydání modulu pro stahování produktových podkladů).
 - **ImageProcessing (`RadimHub.ImageProcessing`)** 0.4.0 → **0.5.0** (MINOR: 16bitové PNG se převede na 8 bitů). Prism změnu přebírá bez vlastní nové verze.

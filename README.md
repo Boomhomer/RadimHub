@@ -20,7 +20,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Heritage | `Archivist` | 1.8.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.2.0 | PDF na obrázky, skládání do PDF a vytažení obrázků z PDF |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
-| Harvester | `Harvester` | 0.1.0 | Stahování produktových obrázků, energetických štítků a infolistů podle tabulky |
+| Harvester | `Harvester` | 0.2.0 | Stahování produktových obrázků, energetických štítků a infolistů podle tabulky |
 
 Karta AddressBook na Domů je zatím neaktivní, označená
 „Připravujeme“. Další plány uvádí [roadmapa](docs/ROADMAP.md), veškerou dokumentaci
