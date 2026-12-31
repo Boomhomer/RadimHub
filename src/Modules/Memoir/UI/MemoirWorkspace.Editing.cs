@@ -6,7 +6,7 @@ using RadimHub.Modules.Memoir.Data;
 namespace RadimHub.Modules.Memoir.UI;
 
 /// <summary>What the insert menu adds: a kind of note, or a form of the text.</summary>
-internal enum InsertKind { Text, Heading, Subheading, Bullets, Numbers, Checklist, Sticky }
+internal enum InsertKind { Text, Heading, Subheading, Bullets, Numbers, Checklist, Sticky, Image }
 
 /// <summary>Writing: the format bar at the selected text, inserting with a slash or the plus button, undo and links.</summary>
 internal sealed partial class MemoirWorkspace
@@ -141,8 +141,11 @@ internal sealed partial class MemoirWorkspace
         Item("MemoirInsertSubheading", "Podnadpis", "menší", InsertKind.Subheading);
         Item("MemoirInsertBullets", "Odrážky", null, InsertKind.Bullets);
         Item("MemoirInsertNumbers", "Číslovaný seznam", null, InsertKind.Numbers);
+        _insertMenu.Items.Add(new ToolStripSeparator());
         Item("MemoirInsertChecklist", "Checklist", "s počítadlem", InsertKind.Checklist);
         Item("MemoirInsertSticky", "Lístek", "barevná poznámka", InsertKind.Sticky);
+        _insertMenu.Items.Add(new ToolStripSeparator());
+        Item("MemoirInsertImage", "Obrázek", "nebo Ctrl+V", InsertKind.Image);
         _insertMenu.Opening += (_, e) => e.Cancel = ReadOnlyNow || _page is null;
         _insertMenu.Opened += (_, _) => _insertMenu.Items[0].Select();
     }
@@ -150,12 +153,12 @@ internal sealed partial class MemoirWorkspace
     private static MemoirIcon InsertIcon(InsertKind kind) => kind switch
     {
         InsertKind.Heading or InsertKind.Subheading => MemoirIcon.Heading, InsertKind.Bullets => MemoirIcon.Bullets, InsertKind.Numbers => MemoirIcon.Numbers,
-        InsertKind.Checklist => MemoirIcon.Check, InsertKind.Sticky => MemoirIcon.Sticky, _ => MemoirIcon.Text
+        InsertKind.Checklist => MemoirIcon.Check, InsertKind.Sticky => MemoirIcon.Sticky, InsertKind.Image => MemoirIcon.Image, _ => MemoirIcon.Text
     };
 
     private void ThemeInsertMenu()
     {
-        foreach (ToolStripMenuItem item in _insertMenu.Items)
+        foreach (ToolStripMenuItem item in _insertMenu.Items.OfType<ToolStripMenuItem>())
         {
             item.Image?.Dispose();
             var bitmap = new Bitmap(Px(16), Px(16));
@@ -188,9 +191,10 @@ internal sealed partial class MemoirWorkspace
             int caret = editor.SelectionStart;
             if (caret > 0 && editor.Text[caret - 1] == '/') { editor.Select(caret - 1, 1); editor.SelectedText = ""; }
         }
+        bool empty = slash is { Note: { Kind: NoteKind.Text, Pinned: false } } && slash.Editor.TextLength == 0 && slash.TitleBox.TextLength == 0;
+        if (kind == InsertKind.Image) { PickPictures(slash ?? _insertAfter, empty ? slash : null); return; }
         NoteKind? note = kind switch { InsertKind.Checklist => NoteKind.Checklist, InsertKind.Sticky => NoteKind.Sticky, _ => null };
         if (slash is not null && note is null) { Shape(slash, kind); slash.Editor.Focus(); return; }
-        bool empty = slash is { Note: { Kind: NoteKind.Text, Pinned: false } } && slash.Editor.TextLength == 0 && slash.TitleBox.TextLength == 0;
         AddNote(note ?? NoteKind.Text, slash ?? _insertAfter, kind, replace: empty ? slash : null);
     }
 

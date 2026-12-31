@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using RadimHub.Controls;
 
 namespace RadimHub.Modules.Memoir.UI;
 
@@ -44,7 +45,9 @@ internal sealed record MemoirPalette(bool Dark, Color Nav, Color Page, Color Lin
 }
 
 internal enum MemoirIcon { None, Search, Panel, Plus, Dots, Grip, ChevronRight, ChevronDown, Text, Sticky, Grid, Close, Notebook, Page, Check, Heading, Bullets, Numbers, AlignLeft, AlignCenter, AlignRight, Restart,
-    EdgeLeft, MiddleX, EdgeRight, EdgeTop, MiddleY, EdgeBottom, SpreadX, SpreadY, Minus, Fit }
+    EdgeLeft, MiddleX, EdgeRight, EdgeTop, MiddleY, EdgeBottom, SpreadX, SpreadY, Minus, Fit,
+    // From the shared catalogue.
+    Image, OpenOut, Save }
 
 /// <summary>The few line icons of the mockups, drawn in their 16 × 16 frame.</summary>
 internal static class MemoirIcons
@@ -52,6 +55,12 @@ internal static class MemoirIcons
     public static void Draw(Graphics g, MemoirIcon icon, RectangleF box, Color ink)
     {
         if (icon == MemoirIcon.None) return;
+        string? shared = icon switch { MemoirIcon.Image => "ui-image", MemoirIcon.OpenOut => "ui-open-link", MemoirIcon.Save => "ui-save", _ => null };
+        if (shared is not null)
+        {
+            CatalogIconRenderer.Draw(g, shared, box, new CatalogIconStyle(ink, Color.Transparent, ink.GetBrightness() > .5f) { Mono = true });
+            return;
+        }
         GraphicsState state = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TranslateTransform(box.X, box.Y);

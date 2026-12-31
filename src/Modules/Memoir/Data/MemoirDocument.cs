@@ -4,8 +4,27 @@ using System.Text.Json.Serialization;
 
 namespace RadimHub.Modules.Memoir.Data;
 
-/// <summary>A note on a page: a plain text block, a coloured sticky note or a checklist (schema 2).</summary>
-public enum NoteKind { Text, Sticky, Checklist }
+/// <summary>A note on a page: a plain text block, a coloured sticky note, a checklist (schema 2) or an image (schema 3).</summary>
+public enum NoteKind { Text, Sticky, Checklist, Image }
+
+/// <summary>The width of an image on a page; on a board the note has its own size.</summary>
+public enum MediaSize { Medium, Small, Full }
+
+/// <summary>
+/// What a note knows about its stored content (schema 3). The content itself lies in <see cref="MemoirMediaStore"/> under
+/// its SHA-256, so a copy of the note shares it and a note whose content is missing keeps everything else. Never changed in
+/// place: another size is another record, which makes every change one step of the history.
+/// </summary>
+/// <param name="Type">The format of the content as a file extension without the dot.</param>
+/// <param name="Width">The pixels of an image as it is shown, after its orientation.</param>
+public sealed record MemoirMedia(string Sha256, string Name, string Type, long Bytes, int Width, int Height,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] MediaSize Size = MediaSize.Medium)
+{
+    public const int MaxFileName = 200, MaxSide = 2560;
+    internal bool IsImage => Type is "png" or "jpg" && Width is >= 1 and <= MaxSide && Height is >= 1 and <= MaxSide;
+    internal bool IsValid => Sha256 is { Length: 64 } && Sha256.All(char.IsAsciiHexDigitLower) && !string.IsNullOrWhiteSpace(Name) && Name.Length <= MaxFileName &&
+        !string.IsNullOrEmpty(Type) && Bytes > 0 && Enum.IsDefined(Size);
+}
 
 /// <summary>How a page shows its notes: placed freely on a board, or flowing below each other as a page (schema 2).</summary>
 public enum PageMode { Board, Page }
@@ -44,6 +63,8 @@ public sealed class MemoirNote
     public bool Pinned { get; set; }
     /// <summary>The items of a checklist, null for every other kind. <see cref="Text"/> is derived from them for search.</summary>
     public List<MemoirItem>? Items { get; set; }
+    /// <summary>The content of an image, null for every other kind. The caption is the <see cref="Title"/>.</summary>
+    public MemoirMedia? Media { get; set; }
 
     /// <summary>The searchable text of a checklist: one item per line.</summary>
     internal static string ItemsText(IEnumerable<MemoirItem> items) => string.Join('\n', items.Select(item => item.Text));
@@ -81,13 +102,13 @@ public sealed class MemoirSchemaException(int schema)
 }
 
 /// <summary>
-/// The whole Memoir data: notebooks with pages with notes. Schema 2 (MEM-EW) adds page modes, subpages and checklists;
-/// schema 1 is read as well and becomes schema 2 with the next save, never by opening alone. Reading validates everything
+/// The whole Memoir data: notebooks with pages with notes. Schema 2 (MEM-EW) adds page modes, subpages and checklists,
+/// schema 3 (MEM-RC) images; the older ones are read as well and become schema 3 with the next save, never by opening alone. Reading validates everything
 /// and refuses an unknown schema; a refused file is never replaced (<see cref="MemoirStore"/>).
 /// </summary>
 public sealed class MemoirDocument
 {
-    public const int Schema = 2, OriginalSchema = 1;
+    public const int Schema = 3, OriginalSchema = 1;
     public const int MaxItems = 500, MaxItemText = 1000;
     public const int MaxName = 200, MaxRtf = 4_000_000, MinWidth = 140, MinHeight = 90, MaxSize = 4000, MaxPosition = 50_000;
     /// <summary>Sticky note colour keys in menu order.</summary>
@@ -128,8 +149,8 @@ public sealed class MemoirDocument
             ?? throw new InvalidDataException("Soubor poznámek je prázdný.");
         var document = new MemoirDocument { Notebooks = model.Notebooks ?? throw new InvalidDataException("Chybí seznam bloků.") };
         Validate(document);
-        if (version == OriginalSchema && UsesSchema2(document))
-            throw new InvalidDataException("Soubor poznámek schématu 1 obsahuje údaje schématu 2.");
+        if (version < 2 && UsesSchema2(document) || version < 3 && UsesSchema3(document))
+            throw new InvalidDataException($"Soubor poznámek schématu {version} obsahuje údaje novějšího schématu.");
         DeriveTexts(document);
         return document;
     }
@@ -137,12 +158,20 @@ public sealed class MemoirDocument
     private static bool UsesSchema2(MemoirDocument document) => document.Notebooks.SelectMany(notebook => notebook.Pages).Any(page =>
         page.Mode != PageMode.Board || page.ParentId is not null || page.Notes.Any(note => note.Kind == NoteKind.Checklist));
 
-    /// <summary>A checklist's text always follows its items, whatever the source said.</summary>
+    private static bool UsesSchema3(MemoirDocument document) => document.Notebooks.SelectMany(notebook => notebook.Pages)
+        .Any(page => page.Notes.Any(note => note.Kind > NoteKind.Checklist));
+
+    /// <summary>The searched text of a checklist follows its items and of an image its file name, whatever the source said.</summary>
     internal static void DeriveTexts(MemoirDocument document)
     {
         foreach (MemoirNote note in document.Notebooks.SelectMany(notebook => notebook.Pages).SelectMany(page => page.Notes))
             if (note.Items is { } items) note.Text = MemoirNote.ItemsText(items);
+            else if (note.Media is { } media) note.Text = media.Name;
     }
+
+    /// <summary>The stored contents the notes refer to.</summary>
+    internal HashSet<string> UsedContents() => [.. Notebooks.SelectMany(notebook => notebook.Pages).SelectMany(page => page.Notes)
+        .Where(note => note.Media is not null).Select(note => note.Media!.Sha256)];
 
     /// <summary>
     /// Refuses missing or duplicate IDs, empty names, unknown kinds, modes or colours, sizes outside the limits, invalid
@@ -179,6 +208,8 @@ public sealed class MemoirDocument
                         throw new InvalidDataException("Neplatná poloha nebo velikost poznámky.");
                     if (note.Kind == NoteKind.Checklist ? note.Items is null || note.Items.Count > MaxItems || note.Rtf.Length > 0 : note.Items is not null)
                         throw new InvalidDataException("Neplatný checklist.");
+                    if (note.Kind == NoteKind.Image ? note.Media is not { IsValid: true, IsImage: true } || note.Rtf.Length > 0 : note.Media is not null)
+                        throw new InvalidDataException("Neplatný obrázek.");
                     foreach (MemoirItem item in note.Items ?? [])
                     {
                         if (item?.Text is null || item.Text.Length > MaxItemText) throw new InvalidDataException("Neplatná položka checklistu.");

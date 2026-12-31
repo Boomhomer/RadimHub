@@ -52,6 +52,9 @@ internal class QuietButton : FluentButton
     /// <summary>The zoom of the note the button belongs to.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public float Zoom { get; set { if (field == value) return; field = value; Invalidate(); } } = 1;
+    /// <summary>The command does not apply now: its bar leaves it out.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool LeftOut { get; set { if (field == value) return; field = value; Visible = !value; } }
     /// <summary>The longest text the button shows; its width stays the same for a shorter one.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string? Longest { get; init; }
@@ -197,7 +200,7 @@ internal sealed class EmptyState : Control
 /// <summary>
 /// The handle of a note: dragging it moves or reorders the note, a plain click or the keyboard opens the note's menu.
 /// </summary>
-internal sealed class NoteHandle : QuietButton
+internal class NoteHandle : QuietButton
 {
     private Point _press;
     private bool _pressed, _moved;
@@ -351,9 +354,11 @@ internal sealed class FloatingBar : Control
         int x = Px(5) + (Caption.Length == 0 ? 0 : CaptionWidth + Px(9)), height = Px(40);
         for (int i = 0; i < _groups.Length; i++)
         {
-            if (i > 0) x += Px(9);
+            if (_groups[i].All(button => button.LeftOut)) continue;
+            if (x > Px(5)) x += Px(9);
             foreach (QuietButton button in _groups[i])
             {
+                if (button.LeftOut) continue;
                 int width = button.ContentWidth();
                 button.SetBounds(x, Px(5), width, height - Px(10));
                 x += width + Px(2);
@@ -374,9 +379,12 @@ internal sealed class FloatingBar : Control
         if (Caption.Length > 0)
             TextRenderer.DrawText(g, Caption, Font, new Rectangle(Px(14), 0, Width, Height), _palette.Muted, _palette.Popup,
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        for (int i = Caption.Length > 0 ? 0 : 1; i < _groups.Length; i++)
+        bool line = Caption.Length > 0;
+        foreach (QuietButton[] group in _groups)
         {
-            int x = _groups[i][0].Left - Px(6);
+            if (Array.Find(group, button => !button.LeftOut) is not { } first) continue;
+            if (!line) { line = true; continue; }
+            int x = first.Left - Px(6);
             g.DrawLine(pen, x, Px(11), x, Height - Px(11));
         }
     }

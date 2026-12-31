@@ -8,6 +8,7 @@ using RadimHub.Mastermind;
 using RadimHub.Archivist;
 using RadimHub.Modules.Archivist;
 using RadimHub.Modules.Cookbook;
+using RadimHub.Modules.Memoir.Data;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
@@ -99,6 +100,7 @@ internal sealed partial class RestorePage : V2Page
             item.CheckedChanged += (_, _) => InvalidateSelection();
             return item;
         }).ToArray();
+        LinkMemoir(_components);
         if (lab.Live)
         {
             // The combo stays the one source of the mode (hidden); the two choices only set it.
@@ -267,7 +269,8 @@ internal sealed partial class RestorePage : V2Page
 
     /// <summary>The selected components that replace their data as a whole, while merging is chosen; null when nothing is in the way.</summary>
     private string? ReplaceOnly => Mode != RestoreMode.Merge ? null
-        : new[] { (MastermindModule.Id, "Mastermindu"), (ArchivistModule.Id, "Heritage"), (CookbookModule.Id, "Cookbooku") }
+        : new[] { (MastermindModule.Id, "Mastermindu"), (ArchivistModule.Id, "Heritage"), (CookbookModule.Id, "Cookbooku"),
+            (MemoirMediaTransfer.ComponentId, "obrázků a souborů Memoiru") }
             .Where(module => Selection.Contains(module.Item1)).Select(module => module.Item2).ToArray() switch
         {
             [] => null,

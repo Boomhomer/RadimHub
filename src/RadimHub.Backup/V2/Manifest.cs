@@ -31,5 +31,5 @@ internal sealed record Budgets(int DataEntries, int DirectoryBytes, int Manifest
 {
     public const long GiB = 1L << 30;
     public static readonly Budgets Internal = new(10_000, 2 * 1024 * 1024, 4 * 1024 * 1024,
-        1024 * 1024, 10 * GiB, 10 * GiB);
+        8 * 1024 * 1024, 10 * GiB, 10 * GiB);
 }

@@ -176,7 +176,7 @@ internal sealed partial class MemoirWorkspace
         if (keys == Keys.Escape && _marquee is not null) { EndMarquee(apply: false); return true; }
         // The keyboard may be on the board, not in the note that the mouse holds.
         if (keys == Keys.Escape && _blocks.Find(block => block.Moving) is { } held) { held.CancelMove(); return true; }
-        bool board = _canvas.Focused || Selection.Any(block => block.MenuButton.Focused);
+        bool board = _canvas.Focused || Selection.Any(block => block.MenuButton.Focused || block.Picture?.Focused == true);
         if (!board && !_selectionBar.ContainsFocus) return false;
         if (keys == (Keys.Control | Keys.A)) { SelectNotes(_blocks); return true; }
         if (!Selection.Any() || _marquee is not null || _blocks.Any(block => block.Moving)) return false;

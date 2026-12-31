@@ -35,12 +35,15 @@ internal sealed class MemoirSession : IDisposable
     private readonly HashSet<MemoirPage> _touched = [];
     private readonly Dictionary<MemoirPage, MemoirHistory> _histories = [];
     private readonly bool _blocked;
+    private readonly Task _cleaning;
     private bool _dirty, _stopped, _notifying;
 
     internal MemoirSession(string dataDirectory, Func<IDisposable>? enterWriter)
     {
         _store = new MemoirStore(dataDirectory, enterWriter);
         _layout = new MemoirLayoutStore(dataDirectory, enterWriter);
+        Media = new MemoirMediaStore(dataDirectory, enterWriter);
+        Pictures = new PictureCache(Media.Read);
         View = _layout.Load();
         _doneLast.UnionWith(View.DoneLast ?? []);
         foreach ((Guid page, int percent) in View.Zoom ?? []) if (ZoomLevels.Contains(percent)) _zoom[page] = percent;
@@ -49,10 +52,20 @@ internal sealed class MemoirSession : IDisposable
         LoadError = load.Error;
         _blocked = !load.CanSave;
         _timer.Tick += (_, _) => Flush();
+        // Only notes that were read whole say which contents are unused.
+        HashSet<string>? used = _blocked || LoadError is not null ? null : Document.UsedContents();
+        _cleaning = Task.Run(() =>
+        {
+            MediaCopies.Clean();
+            if (used is not null) Media.Clean(used, DateTimeOffset.UtcNow);
+        });
     }
 
     internal MemoirDocument Document { get; }
     internal MemoirStore Store => _store;
+    /// <summary>The contents of the images and what of them is decoded, shared by the workspace and Home.</summary>
+    internal MemoirMediaStore Media { get; }
+    internal PictureCache Pictures { get; }
     /// <summary>How the notes are shown, stored apart from them; the workspace and Home share it.</summary>
     internal MemoirLayout View { get; private set; }
     /// <summary>Why the file could not be loaded for writing; shown by every view.</summary>
@@ -123,6 +136,7 @@ internal sealed class MemoirSession : IDisposable
             list.DoneLast = () => DoneLast(block.Note);
             list.Relayout();
         }
+        if (block.Picture is { } picture) picture.Source = Pictures;
         block.TextEdited += edited => Of(edited)?.Typed(edited.Note);
         block.TitleEdited += edited => Of(edited)?.Titled(edited.Note);
         block.ItemsEdited += (edited, before, typed) => Of(edited)?.ItemsChanged(edited.Note, before, typed);
@@ -213,7 +227,7 @@ internal sealed class MemoirSession : IDisposable
     {
         if (Frozen) throw new InvalidOperationException("Memoir je už zmrazený kvůli obnově.");
         if (!Flush() && _dirty) return null;
-        Frozen = true;
+        Frozen = Media.Paused = true;
         NotifyStatus();
         return new Freeze(this);
     }
@@ -222,7 +236,8 @@ internal sealed class MemoirSession : IDisposable
     internal void ReleaseFreeze()
     {
         if (!Frozen) return;
-        Frozen = false;
+        Frozen = Media.Paused = false;
+        Pictures.ForgetMissing(); // images first shown during the freeze
         NotifyStatus();
     }
 
@@ -261,5 +276,10 @@ internal sealed class MemoirSession : IDisposable
     /// <summary>Test seam: the store's simulated failure of the next write.</summary>
     internal Func<Exception?>? FailNextWrite { get => _store.FailNextWrite; set => _store.FailNextWrite = value; }
 
-    public void Dispose() => _timer.Dispose();
+    public void Dispose()
+    {
+        _timer.Dispose();
+        Pictures.Dispose();
+        _cleaning.Wait(TimeSpan.FromSeconds(5)); // nothing touches the files after the session
+    }
 }

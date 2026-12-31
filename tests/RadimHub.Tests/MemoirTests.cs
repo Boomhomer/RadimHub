@@ -33,6 +33,8 @@ internal static partial class RadimNexusTests
         RegisterMemoirEditor(run, screenshots);
         RegisterMemoirFixes(run, screenshots);
         RegisterMemoir030(run, screenshots);
+        RegisterMemoir040(run, screenshots);
+        BackupLab.RegisterMemoirMedia(run);
     }
 
     // ---- Data ------------------------------------------------------------------------------------------------------

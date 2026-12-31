@@ -37,16 +37,36 @@ public sealed record MemoirPortableNotebookV2(Guid Id, string Name, MemoirPortab
 /// <summary>Memoir in the backup, payload 2: payload 1 plus page modes, subpages and checklists.</summary>
 public sealed record MemoirPortableV2(int SchemaVersion, MemoirPortableNotebookV2[] Notebooks);
 
+/// <summary>The content of an image in the backup, payload 3; the bytes are in <see cref="MemoirMediaTransfer"/>.</summary>
+public sealed record MemoirPortableMedia(string Sha256, string Name, string Type, long Bytes, int Width, int Height, string Size);
+
+/// <summary>A note in the backup, payload 3: the fields of memoir.json schema 3 (MEM-RC).</summary>
+public sealed record MemoirPortableNoteV3(Guid Id, string Kind, string? Title, string Rtf, string Text, string? Color,
+    int X, int Y, int Width, int Height,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MemoirPortableItem[]? Items = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MemoirPortableMedia? Media = null);
+
+public sealed record MemoirPortablePageV3(Guid Id, string Title, DateTimeOffset Modified, MemoirPortableNoteV3[] Notes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ParentId = null);
+
+public sealed record MemoirPortableNotebookV3(Guid Id, string Name, MemoirPortablePageV3[] Pages);
+
+/// <summary>Memoir in the backup, payload 3: payload 2 plus images.</summary>
+public sealed record MemoirPortableV3(int SchemaVersion, MemoirPortableNotebookV3[] Notebooks);
+
 /// <summary>
 /// Backup and restore of Memoir without its UI (MEM-02C), like Calendar's: reading creates no folder or file, a missing
 /// file is an empty Memoir, a damaged, newer or redirected file refuses the selection and is never replaced. The Home board
-/// preference belongs to the Shell's appearance and travels with the Shell component. Payload 2 is always written; payload 1
-/// is read by its original contract and converted on the single path <see cref="Decode"/>, for the backup check and the restore.
+/// preference belongs to the Shell's appearance and travels with the Shell component. Payload 3 is always written; payloads 1
+/// and 2 are read by their original contracts and converted on the single path <see cref="Decode"/>, for the backup check and the
+/// restore. The payload holds no image data, so the notes stay in configuration backups and can be merged.
 /// </summary>
 public static class MemoirTransfer
 {
     public const string TargetId = "memoir.notes";
-    public const int PayloadVersion = 2, MinimumPayloadVersion = 1;
+    public const int PayloadVersion = 3, MinimumPayloadVersion = 1;
 
     private static readonly JsonSerializerOptions PayloadJson = new()
     {
@@ -57,7 +77,7 @@ public static class MemoirTransfer
 
     public static string FilePath(string directory) => Path.Combine(directory, MemoirStore.FileName);
 
-    public static BackupAdapter Backup(string directory) => BackupAdapter.Create<MemoirPortableV2>(BackupComponentIds.Memoir,
+    public static BackupAdapter Backup(string directory) => BackupAdapter.Create<MemoirPortableV3>(BackupComponentIds.Memoir,
         PayloadVersion, _ => ValueTask.FromResult(ToPortable(Read(directory))), portable => ToDocument(portable), MinimumPayloadVersion, Upgrade);
 
     public static IRestoreTarget Restore(string directory) => new MemoirRestoreTarget(directory);
@@ -73,38 +93,62 @@ public static class MemoirTransfer
 
     private static string KindName(NoteKind kind) => kind switch
     {
-        NoteKind.Sticky => "sticky", NoteKind.Checklist => "checklist", _ => "text"
+        NoteKind.Sticky => "sticky", NoteKind.Checklist => "checklist", NoteKind.Image => "image", _ => "text"
     };
 
-    public static MemoirPortableV2 ToPortable(MemoirDocument document) => new(MemoirDocument.Schema,
-        [.. document.Notebooks.Select(notebook => new MemoirPortableNotebookV2(notebook.Id, notebook.Name,
-            [.. notebook.Pages.Select(page => new MemoirPortablePageV2(page.Id, page.Title, page.Modified,
-                [.. page.Notes.Select(note => new MemoirPortableNoteV2(note.Id, KindName(note.Kind),
+    private static string SizeName(MediaSize size) => size switch { MediaSize.Small => "small", MediaSize.Full => "full", _ => "medium" };
+
+    public static MemoirPortableV3 ToPortable(MemoirDocument document) => new(MemoirDocument.Schema,
+        [.. document.Notebooks.Select(notebook => new MemoirPortableNotebookV3(notebook.Id, notebook.Name,
+            [.. notebook.Pages.Select(page => new MemoirPortablePageV3(page.Id, page.Title, page.Modified,
+                [.. page.Notes.Select(note => new MemoirPortableNoteV3(note.Id, KindName(note.Kind),
                     note.Title, note.Rtf, note.Text, note.Color, note.X, note.Y, note.Width, note.Height, note.Pinned,
-                    note.Items is { } items ? [.. items.Select(item => new MemoirPortableItem(item.Id, item.Text, item.Done))] : null))],
+                    note.Items is { } items ? [.. items.Select(item => new MemoirPortableItem(item.Id, item.Text, item.Done))] : null,
+                    note.Media is { } media ? new(media.Sha256, media.Name, media.Type, media.Bytes, media.Width, media.Height, SizeName(media.Size)) : null))],
                 page.Mode == PageMode.Page ? "page" : null, page.ParentId))]))]);
 
     /// <summary>
-    /// Converts payload 1 to payload 2. Payload 1 is first read strictly by its original contract, so new fields never pass
-    /// in it; its pages become topics shown as boards.
+    /// Converts payload 1 or 2 to payload 3. An old payload is first read strictly by its original contract, so new fields and
+    /// kinds never pass in it; the pages of payload 1 become topics shown as boards.
     /// </summary>
-    public static JsonElement Upgrade(int version, JsonElement payload)
+    public static JsonElement Upgrade(int version, JsonElement payload) => version switch
     {
-        if (version != 1) throw new InvalidDataException("Nepodporovaná verze zálohy Memoiru.");
+        1 => UpgradeSecond(UpgradeFirst(payload)),
+        2 => UpgradeSecond(payload),
+        _ => throw new InvalidDataException("Nepodporovaná verze zálohy Memoiru.")
+    };
+
+    private static JsonElement UpgradeSecond(JsonElement payload)
+    {
+        MemoirPortableV2 original = payload.Deserialize<MemoirPortableV2>(PayloadJson)
+            ?? throw new InvalidDataException("Záloha Memoiru neobsahuje data.");
+        if (original.SchemaVersion != 2) throw new InvalidDataException("Záloha Memoiru uvádí nepodporované schéma.");
+        if (original.Notebooks is null || original.Notebooks.Any(notebook => notebook?.Pages is null ||
+            notebook.Pages.Any(page => page?.Notes is null || page.Notes.Any(note => note?.Kind is not ("text" or "sticky" or "checklist")))))
+            throw new InvalidDataException(InvalidContent);
+        var upgraded = new MemoirPortableV3(MemoirDocument.Schema, [.. original.Notebooks.Select(notebook => new MemoirPortableNotebookV3(notebook.Id, notebook.Name,
+            [.. notebook.Pages.Select(page => new MemoirPortablePageV3(page.Id, page.Title, page.Modified,
+                [.. page.Notes.Select(note => new MemoirPortableNoteV3(note.Id, note.Kind, note.Title, note.Rtf, note.Text, note.Color,
+                    note.X, note.Y, note.Width, note.Height, note.Pinned, note.Items))], page.Mode, page.ParentId))]))]);
+        return JsonSerializer.SerializeToElement(upgraded, PayloadJson);
+    }
+
+    private static JsonElement UpgradeFirst(JsonElement payload)
+    {
         MemoirPortable original = payload.Deserialize<MemoirPortable>(PayloadJson)
             ?? throw new InvalidDataException("Záloha Memoiru neobsahuje data.");
         if (original.SchemaVersion != MemoirDocument.OriginalSchema) throw new InvalidDataException("Záloha Memoiru uvádí nepodporované schéma.");
         if (original.Notebooks is null || original.Notebooks.Any(notebook => notebook?.Pages is null ||
             notebook.Pages.Any(page => page?.Notes is null || page.Notes.Any(note => note?.Kind is not ("text" or "sticky")))))
             throw new InvalidDataException(InvalidContent);
-        var upgraded = new MemoirPortableV2(MemoirDocument.Schema, [.. original.Notebooks.Select(notebook => new MemoirPortableNotebookV2(notebook.Id, notebook.Name,
+        var upgraded = new MemoirPortableV2(2, [.. original.Notebooks.Select(notebook => new MemoirPortableNotebookV2(notebook.Id, notebook.Name,
             [.. notebook.Pages.Select(page => new MemoirPortablePageV2(page.Id, page.Title, page.Modified,
                 [.. page.Notes.Select(note => new MemoirPortableNoteV2(note.Id, note.Kind, note.Title, note.Rtf, note.Text, note.Color,
                     note.X, note.Y, note.Width, note.Height, note.Pinned))]))]))]);
         return JsonSerializer.SerializeToElement(upgraded, PayloadJson);
     }
 
-    /// <summary>The validated document of a payload 1 or 2; anything else is refused.</summary>
+    /// <summary>The validated document of a payload 1 to 3; anything else is refused.</summary>
     public static MemoirDocument Decode(int version, JsonElement payload)
     {
         JsonElement current = version switch
@@ -113,14 +157,14 @@ public static class MemoirTransfer
             >= MinimumPayloadVersion and < PayloadVersion => Upgrade(version, payload),
             _ => throw new InvalidDataException("Nepodporovaná verze zálohy Memoiru.")
         };
-        MemoirPortableV2 portable = current.Deserialize<MemoirPortableV2>(PayloadJson)
+        MemoirPortableV3 portable = current.Deserialize<MemoirPortableV3>(PayloadJson)
             ?? throw new InvalidDataException("Záloha Memoiru neobsahuje data.");
         return ToDocument(portable);
     }
 
     private const string InvalidContent = "Záloha Memoiru neobsahuje platný seznam bloků, stránek a poznámek.";
 
-    public static MemoirDocument ToDocument(MemoirPortableV2 portable)
+    public static MemoirDocument ToDocument(MemoirPortableV3 portable)
     {
         if (portable.SchemaVersion != MemoirDocument.Schema) throw new InvalidDataException("Záloha Memoiru uvádí nepodporované schéma.");
         if (portable.Notebooks is null || portable.Notebooks.Any(notebook => notebook?.Pages is null ||
@@ -144,9 +188,14 @@ public static class MemoirTransfer
                         Id = note.Id, Title = note.Title, Rtf = note.Rtf, Text = note.Text, Color = note.Color,
                         X = note.X, Y = note.Y, Width = note.Width, Height = note.Height, Pinned = note.Pinned,
                         Items = note.Items is { } items ? [.. items.Select(item => new MemoirItem { Id = item.Id, Text = item.Text, Done = item.Done })] : null,
+                        Media = note.Media is { } media ? new(media.Sha256, media.Name, media.Type, media.Bytes, media.Width, media.Height, media.Size switch
+                        {
+                            "small" => MediaSize.Small, "medium" => MediaSize.Medium, "full" => MediaSize.Full,
+                            _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámou velikost obrázku.")
+                        }) : null,
                         Kind = note.Kind switch
                         {
-                            "text" => NoteKind.Text, "sticky" => NoteKind.Sticky, "checklist" => NoteKind.Checklist,
+                            "text" => NoteKind.Text, "sticky" => NoteKind.Sticky, "checklist" => NoteKind.Checklist, "image" => NoteKind.Image,
                             _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý typ poznámky.")
                         }
                     })]

@@ -9,6 +9,7 @@ using RadimHub.Mastermind;
 using RadimHub.Modules.ArchiveTool;
 using RadimHub.Modules.Archivist;
 using RadimHub.Modules.Cookbook;
+using RadimHub.Modules.Memoir.Data;
 using RadimHub.Modules.Harvester;
 using RadimHub.Modules.PdfConverter;
 using RadimHub.Modules.XmlFeedExplorer;
@@ -25,7 +26,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
         BackupComponentIds.Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
         BackupComponentIds.XmlFeedExplorer => "Synapse", BackupComponentIds.Kalendar => "Calendar", BackupComponentIds.Memoir => "Memoir",
         MastermindModule.Id => "Mastermind", ArchiveToolModule.Id => "Singularity", ArchivistModule.Id => "Heritage", ScribeModule.Id => "Scribe",
-        CookbookModule.Id => "Cookbook", HarvesterModule.Id => "Harvester",
+        CookbookModule.Id => "Cookbook", MemoirMediaTransfer.ComponentId => "Memoir – obrázky a soubory", HarvesterModule.Id => "Harvester",
         _ => "Neznámá komponenta"
     };
     internal static string Describe(string id) => id switch
@@ -35,7 +36,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
         BackupComponentIds.Kalendar => "poznámky a rozložení", BackupComponentIds.Memoir => "bloky, stránky, poznámky a připnutí",
         MastermindModule.Id => "spravované mapy, knihovna a motivy", ArchiveToolModule.Id => "profily komprese a extrakce", ArchivistModule.Id => "katalogy bez obrázků",
         ScribeModule.Id => "profily převodu a výstupní složka", CookbookModule.Id => "recepty, suroviny, kolekce a fotografie",
-        HarvesterModule.Id => "seznam produktů a výstupní složka",
+        MemoirMediaTransfer.ComponentId => "obsah vložený do poznámek", HarvesterModule.Id => "seznam produktů a výstupní složka",
         _ => "rozsah nedoložen"
     };
     internal static string Warn(Warning w) => w is { ComponentId: BackupComponentIds.Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }
@@ -44,6 +45,18 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
     internal static string Summary(VerifiedBackup backup) =>
         string.Join(", ", backup.Components.Select(c => Caption(c.Id) + $" (v{c.PayloadVersion})")) +
         string.Concat(backup.Warnings.Select(w => Environment.NewLine + Warn(w)));
+
+    /// <summary>
+    /// MEM-RC: ticking the notes of Memoir ticks their images too and the other way round; the images are never chosen without
+    /// the notes. The notes alone stay possible.
+    /// </summary>
+    protected static void LinkMemoir(IEnumerable<FluentCheckBox> boxes)
+    {
+        FluentCheckBox? Find(string id) => boxes.FirstOrDefault(box => (string)box.Tag! == id);
+        if (Find(BackupComponentIds.Memoir) is not { } notes || Find(MemoirMediaTransfer.ComponentId) is not { } media) return;
+        notes.CheckedChanged += (_, _) => { if (!notes.Checked || media.Enabled) media.Checked = notes.Checked; };
+        media.CheckedChanged += (_, _) => { if (media.Checked && notes.Enabled) notes.Checked = true; };
+    }
 
     protected FluentCheckBox Option(string name, string text, bool initial = false)
     {
@@ -148,6 +161,7 @@ internal sealed class ManualPage : V2Page
             preset = false;
             Reset();
         };
+        LinkMemoir(_items);
         if (_custom is not null) _where.SelectedIndex = 1;
         _where.SelectedIndexChanged += (_, _) =>
         {
@@ -319,6 +333,8 @@ internal sealed class ManualPage : V2Page
             return catalogue + " Ostatní moduly můžete zálohovat bez Heritage.";
         if (ids.Contains(CookbookModule.Id) && await Task.Run(() => CookbookTransfer.Refusal(paths.ModuleDirectory(CookbookModule.Id))) is { } cookbook)
             return cookbook + " Ostatní moduly můžete zálohovat bez Cookbooku.";
+        if (ids.Contains(MemoirMediaTransfer.ComponentId) && await Task.Run(() => MemoirMediaTransfer.Refusal(paths.ModuleDirectory(BackupComponentIds.Memoir))) is { } media)
+            return media + " Samotné poznámky můžete zálohovat bez nich.";
         return null;
     }
 
