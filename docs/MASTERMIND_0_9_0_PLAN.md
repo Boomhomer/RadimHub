@@ -1,6 +1,6 @@
 # Mastermind 0.9.0: nové druhy diagramů
 
-**Stav: návrh ke schválení z 31. 12. 2026, nic není naprogramované.** Upřesňuje a zmenšuje [původní plán z 25. 12. 2026](#původní-plán-25-12-2026), který zůstává níže jako podklad pro 0.9.1 a 0.9.2. Kde se liší, platí po schválení tato část. Kde a kdy se začne programovat, určí Radim zvlášť.
+**Stav: schváleno Radimem 31. 12. 2026, nic není naprogramované.** Schválení platí pro rozsah 0.9.0, náhledy, testy bez plné regrese, akceptaci a rozdělení na tři vydání. Upřesňuje a zmenšuje [původní plán z 25. 12. 2026](#původní-plán-25-12-2026), který zůstává níže jako podklad pro 0.9.1 a 0.9.2. Kde se liší, platí tato část. Kde a kdy se začne programovat, určí Radim zvlášť.
 
 **Základ:** vydaný Mastermind 0.8.0. Návrh vychází ze čtení kódu v `main` afc1b6b, nic nebylo spuštěno. Značka **[O]** je ověřeno v kódu, **[P]** je předpoklad k ověření v bloku A.
 
@@ -23,7 +23,7 @@ Původní rozsah byl jedna velká etapa s náročností 8/10. Navrhuji tři men�
 | **0.9.1** | Osm motivů, osm palet, editor motivu s živým náhledem, čtyři šablony | 5/10 |
 | **0.9.2** | Vlastní SVG ikony a ilustrace, rozhodnutí o nových značkách na tématech | 6/10 |
 
-Důvod: 0.9.0 mění formát map a kreslení, 0.9.1 jen vzhled a 0.9.2 čte cizí soubory a možná přidá knihovnu. Každá část jde vyzkoušet a případně opravit samostatně. Schvaluje se teď jen 0.9.0 a toto rozdělení. 0.9.1 a 0.9.2 dostanou vlastní stručný plán.
+Důvod: 0.9.0 mění formát map a kreslení, 0.9.1 jen vzhled a 0.9.2 čte cizí soubory a možná přidá knihovnu. Každá část jde vyzkoušet a případně opravit samostatně. Schválené je jen 0.9.0 a toto rozdělení. 0.9.1 a 0.9.2 dostanou vlastní stručný plán.
 
 ## P3. Náhledy
 
@@ -102,7 +102,7 @@ Uložení knihovny map občas skončí odepřeným přístupem, když soubor kr�
 | Kompatibilita .xmind | odložená jako dosud |
 | BPMN a UML, simulace, obecný editor SVG | nedělá se, tak už původní plán |
 
-Memoir počítá s SVG obrázky „nejdřív po Mastermindu 0.9.0“. Po schválení rozdělení to znamená po **0.9.2**.
+Memoir počítá s SVG obrázky „nejdřív po Mastermindu 0.9.0“. Po rozdělení to znamená po **0.9.2**.
 
 ## P5. Data a zálohy
 
@@ -158,7 +158,7 @@ Schválením plánu Radim schvaluje rozsah, náhledy, testy a tyto podmínky. Za
 
 ## Stav předání 0.9.0
 
-- 31. 12. 2026: plán a náhledy připravené, čekají na schválení. Kód ani testy nezačaly.
+- 31. 12. 2026: plán a náhledy schválené. Kód ani testy nezačaly, začátek a místo programování určí Radim.
 
 ---
 
