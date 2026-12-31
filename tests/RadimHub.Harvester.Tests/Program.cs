@@ -9,6 +9,7 @@ internal static partial class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         if (args is ["--zkouska", ..]) return await Trial(args.Length > 1 ? args[1] : Path.Combine("artifacts", "harvester-zkouska"), args.Length > 2 ? args[2] : null);
+        if (args is ["--vyrobci", ..]) return await MakerTrial(args.Length > 1 ? args[1] : Path.Combine("artifacts", "harvester-vyrobci"), args.Length > 2 ? args[2] : null);
         int failures = 0;
         foreach (var (name, test) in new (string, Func<Task>)[]
         {
@@ -21,7 +22,7 @@ internal static partial class Program
             ("Vložení: prostý text, uvozovky, bez záhlaví", PasteText), ("Seznam: spojení řádků a různá čísla EPREL", Merge), ("Kontrola: stavy a nepodporované weby", Checks),
             ("Seznam: kopie se dá znovu vložit", CopyBack), ("Stažení: názvy podle tabulky při různé rychlosti", RunNames), ("Stažení: neúspěšný první odkaz a důvody", RunFirstFails),
             ("Stažení: menší verze a hlavičky obrázků", RunSmaller), ("Stažení: dokumenty EPREL", RunDocuments), ("Stažení: detekce je označená", RunDetected), ("Stažení: stejný záběr ve dvou velikostech zůstane jednou", RunCopies), ("Stažení: vyřazený produkt", RunDiscontinued), ("Kontrola webů: každý web, náhradní ukázky a příčiny", RunSiteCheck), ("Kontrola webů: ukázky z vlastních stažení", RunLearn),
-            ("Stažení: zrušení", RunCanceled)
+            ("Stažení: zrušení", RunCanceled), ("Zkouška výrobců: seznam a produkty z výpisu", MakerLists)
         })
         {
             try { await test(); Console.WriteLine("PASS " + name); }
@@ -164,6 +165,20 @@ internal static partial class Program
         Same(result.Images, root + "1.png/jcr%3Acontent/renditions/original", root + "2.png/jcr%3Acontent/renditions/original");
         Need(web.Requests[0] == "https://www.beko.com/be-nl/producten/koel/model" && web.Headers[0].Contains("Sec-Fetch-Mode: navigate", StringComparison.Ordinal) &&
             web.Headers[0].Contains("Chrome/", StringComparison.Ordinal) && web.Headers[0].Contains("Accept-Language: cs-CZ", StringComparison.Ordinal), web.Headers[0]);
+    }
+
+    private static Task MakerLists()
+    {
+        using var list = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("vyrobci.txt")!);
+        var samples = MakerSamples(list.ReadToEnd());
+        Need(samples.Select(sample => sample.Group).Distinct().Count() == 4 && samples.All(sample => sample.Name.Length > 0 && new Uri(sample.Address).Scheme == "https"), "The list is not readable.");
+        Need(samples.Select(sample => sample.Address).Distinct().Count() == samples.Count, "An address is in the list twice.");
+        Need(samples.Where(sample => sample.Group == "Platformy").GroupBy(sample => sample.Name).All(shops => shops.Count() == 3), "Every platform needs three shops.");
+        var links = ProductLinks(new("https://shop.example.com/vysavace/"), "<nav><a href='/menu'><img></a></nav><a href='/'><img></a><a href='/vysavace/'><img></a><a href='https://jinde.example.org/x'><img></a>" +
+            "<a href='/akce'><img></a><a href='/obrazek.jpg'><img></a><a href='/text'>text</a><a href='/produkt/lampa#foto'><img></a><a href='/produkt/lampa'><img></a>").Select(link => link.AbsoluteUri).ToArray();
+        Same(links, "https://shop.example.com/produkt/lampa", "https://shop.example.com/akce");
+        Need(LooksLikeProduct("<script type='application/ld+json'>{\"@type\": \"Product\"}</script>") && !LooksLikeProduct("<h1>Vysavače</h1>"), "A product page is not recognized.");
+        return Task.CompletedTask;
     }
 
     private static async Task DetectPlatforms()

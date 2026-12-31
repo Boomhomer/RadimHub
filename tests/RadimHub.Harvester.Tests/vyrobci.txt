@@ -1,0 +1,125 @@
+# Zkouška výrobců a platforem pro Harvester 0.2.0. Oddíl začíná ##, řádek je "Název | adresa".
+# Adresa za slovem "vypis" vede na výpis nebo úvodní stránku obchodu, zkouška si z ní vezme první produkty.
+
+## Velká bílá
+Electrolux | https://www.electrolux.cz/laundry/laundry/washing-machines/front-loader-washing-machine/ew7f4692qc/
+Electrolux | https://www.electrolux.cz/kitchen/cooking/ovens/pyrolytic-oven/eoe7p31x/
+AEG | https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr96944bc/
+AEG | https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr73964bc/
+Zanussi | vypis https://www.zanussi.cz/
+Miele | https://www.miele.cz/product/12740340/pracka-s-prednim-plnenim-w1-wwd380-wcs-pwashasteama9kg
+Miele | https://www.miele.cz/product/12173850/plne-vestavna-mycka-nadobi-g-5150-scvi-active-nerezova-ocel
+Kluge | https://klugepolska.pl/produkty/kluge-kld9500blg/
+Kluge | https://klugepolska.pl/produkty/kluge-kcw3602b/
+Candy | https://www.candy-home.com/cs_CZ/products/31021071-tcas-276tm6-s
+Candy | https://www.candy-home.com/cs_CZ/products/36901641-cpy5mbg
+Philco | https://www.philco.cz/predem-plnena-pracka/pld-1473
+Philco | https://www.philco.cz/vrchem-plnena-pracka/pld-127-d-qtl
+Concept | https://www.my-concept.cz/vestavna-trouba-s-pyrolyzou-etv8360bc-black_d152207.html
+Concept | https://www.my-concept.cz/vestavna-trouba-etv6060_d139077.html
+Smeg | https://www.smeg.com/cz/produkt/FAB28RWH6
+Smeg | https://www.smeg.com/cz/produkt/FAB28LPB6
+Elica | https://www.elica.com/CZ-cs/varne-desky/varne-desky-s-odsavacem-par/nikolatesla-one
+Elica | https://www.elica.com/CZ-cs/varne-desky/varne-desky-s-odsavacem-par/nikolatesla-libra
+Guzzanti | https://www.guzzanti.cz/vinoteky/115-vinoteka-guzzanti-gz-22
+Guzzanti | https://www.guzzanti.cz/vinoteky/volne-stojici-vinoteky/1006-vinoteka-guzzanti-gz-12b
+
+## Malé spotřebiče
+Philips | https://www.home-appliances.philips/cz/cs/p/HD9285_90
+Philips | https://www.home-appliances.philips/cz/cs/p/NA231_00
+Tefal | https://www.tefal.cz/p/zehlicka-na-vlasy-rowenta-wet-dry-pro-sf5010f0/1830008408
+Tefal | https://www.tefal.cz/p/vysavac-rowenta-silence-force/2211401016
+Rowenta | https://www.rowenta.cz/%C3%9Aklid-dom%C3%A1cnosti/X-Force-Flex-15-60-Auto-Aqua-4v1-230AW-RH99G1/p/2211401227
+Krups | https://www.krups.cz/Je-%C4%8Das-na-k%C3%A1vu/Automatick%C3%A9-k%C3%A1vovary/Automatick%C3%BD-k%C3%A1vovar-KRUPS-Essential-EA815070/p/8000035172
+Krups | https://www.krups.cz/Je-%C4%8Das-na-k%C3%A1vu/Automatick%C3%A9-k%C3%A1vovary/Automatick%C3%BD-k%C3%A1vovar-KRUPS-Evidence-Hot-%26-Cold-EA898GF0-tmav%C4%9B-%C5%A1ed%C3%BD/p/8010001375
+De'Longhi | https://www.delonghi.com/cs-cz/p/autentica-automaticky-kavovar-etam29.510.b-autentica/ETAM29.510.B.html?pid=0132220005
+Braun | https://www.braunhousehold.com/cs-cz/p/multiquick-2-tycovy-mixer-multiquick-2-mq20236mwh/MQ20236MWH.html?pid=0X22111491
+Braun | https://www.braunhousehold.com/cs-cz/ty%C4%8Dov%C3%BD-mixer-multiquick-5-vario-mq-5237-bk/p/MQ5237BK
+Kenwood | https://www.kenwoodworld.com/cs-cz/titanium-chef-patissier-xl-kwl90-124si/p/KWL90.124SI
+Sencor | https://www.sencor.cz/konvice/swk-1752co
+Sencor | https://www.sencor.cz/rychlovarna-konvice/swk-0610bk
+KitchenAid | https://www.kitchenaid.cz/kitchenaid-robot-artisan-5ksm185
+KitchenAid | https://www.kitchenaid.cz/kitchenaid-keramicka-misa-4-83l
+Dyson | https://www.dyson.cz/v15-detect-absolute-2026
+Dyson | https://www.dyson.cz/airwrap-origin-nickel-copper
+iRobot | vypis https://www.irobot.cz/obchod/
+Roborock | https://cz.roborock.com/products/roborock-qrevo-edge-2-flow
+Roborock | https://roborock.cz/collections/tycove-vysavace/products/roborock-h60-hub-ultra-black
+Kärcher | https://www.karcher.com/cz/dum-a-zahrada/okenni-vysavace/wv-2-universal-extra-black-16337210.html
+Kärcher | https://www.karcher.com/cz/dum-a-zahrada/okenni-vysavace/wv-5-ultra-care-16337140.html
+Sage | https://www.sageappliances.com/pl-pl/product/bes876
+Sage | https://www.sageappliances.com/en-gb/product/bes875
+Russell Hobbs | https://cz.russellhobbs.com/product/topinkovac-colours-plus-2-red-26554-56
+Russell Hobbs | https://cz.russellhobbs.com/product/topinkova-honeycomb-black
+Tesla | https://eshop.tesla-electronics.eu/tesla-aircook-q45-pro-multifunkcni-digitalni-horkovzdusna-friteza
+Tesla | https://eshop.tesla-electronics.eu/tesla-aircook-dualheat-qd65-xxl-multifunkcni-dualni-digitalni-horkovzdusna-friteza
+Shark a Ninja | https://www.sharkninja.cz/ninja-crispi-4-v-1-horkovzdusna-friteza-se-sklenenymi-nadobami/FN101EUYL.html
+Shark a Ninja | https://ninjahome.cz/products/ninja-sp101eu-minigrill-airfryer
+Domo | https://www.domo-elektro.cz/p/domo-do310kp-dvouplotynkovy-varic-elektricky
+Domo | https://www.domo-elektro.cz/p/domo-do9276c-sendvicovac-gril-vaflovac-3v1-zeleny-domo
+SodaStream | vypis https://www.sodastream.cz/
+Nutribullet | vypis https://www.nutribullet.com/
+
+## Černá technika
+Samsung TV | https://www.samsung.com/cz/tvs/qled-tv/qn90f-65-inch-neo-qled-4k-mini-led-smart-tv-qe65qn90fatxxh/
+LG TV | https://www.lg.com/cz/tv-a-soundbars/oled-evo/oled65c64la/
+Hisense TV | https://cz.hisense.com/produkty/tv/uled-miniled-tv/TV-SET-55U7Q-PRO-HSN/p/000000000020016204
+Sony | https://www.sony.cz/electronics/sluchatka-s-paskem/wh-1000xm5
+Sony | https://www.sony.cz/bravia/products/bravia-6
+Panasonic | https://www.panasonic.com/cz/consumer/televizory/oled-4k-tv/tx-65mz800e.html
+Panasonic | https://www.panasonic.com/cz/consumer/televizory/oled-4k-tv/tx-55mz800e.html
+TCL | https://www.tcl.com/cz/cs/tvs/55q7c
+TCL | https://www.tcl.com/cz/cs/tvs/55c6k-pro
+Philips TV | https://www.philips.cz/c-p/48OLED820_12/oled-4k-televizor-ambilight
+Philips TV | https://www.philips.cz/c-p/55OLED850_12/oled-4k-ambilight-tv
+Sharp | https://www.sharpconsumer.com/tv/55gp6260e/
+Sharp | https://www.sharpconsumer.com/tv/43gr8465e/
+Thomson | https://shop.tv.mythomson.com/products/google-tv-miniled
+Thomson | https://shop.tv.mythomson.com/products/google-tv-fhd
+Orava | https://www.orava.eu/cz/cs/40-full-hd-led-televizor-lt-1023-led-a181tc
+Orava | https://www.orava.eu/en/32-hd-ready-smart-tv-with-wifi-lt-848-led-e181sb
+Hyundai | https://www.hyundai-electronics.cz/products/televize-hyundai-uly-50ts643-smart-hyuuly50ts643smart
+Hyundai | https://www.hyundai-electronics.cz/products/radioprijimac-s-dab-hyundai-pr-650-btdab-cerny-hyupr650btdab
+JBL | https://www.jbl.cz/jbl-bar-1000
+JBL | https://www.jbl.cz/jbl-bar50-multibeam
+JVC | https://www.jvcaudio.cz/jvc-th-e754b/
+JVC | https://www.jvcaudio.cz/jvc-th-e324b/
+Xiaomi | https://www.mi.com/cz/product/xiaomi-robot-vacuum-h50/
+Xiaomi | https://www.mi.com/cz/product/xiaomi-robot-vacuum-x20-plus/
+Bose | https://www.bose.com/p/headphones/bose-quietcomfort-sc-headphones/QCSC-HEADPHONEARN.html
+Yamaha | https://europe.yamaha.com/en/audio/home-audio/products/sound-bar/sr-b40a/
+Yamaha | https://europe.yamaha.com/en/audio/home-audio/products/sound-bar/truexbar40a/
+Denon | https://www.denon.com/en-gb/product/av-receivers/avc-x3800h/AVCX3800HGB.html
+Marantz | https://www.marantz.com/en/product/av-receivers/cinema-50/CINEMA50.html
+
+## Platformy
+Shoptet | https://shop.remoska.eu/remoska-dua/remoska-d51f-10-2l-dua-glass/
+Shoptet | https://www.swissten.eu/en/wireless-chargers/swissten-bezdratova-nabijecka-3v1/
+Shoptet | https://www.bissell.cz/spotclean-c9-select-3989n/
+WooCommerce | https://cleanit.cz/produkt/clean-it-stlaceny-plyn-600ml/
+WooCommerce | vypis https://www.elektroefekt.cz/vysavace/
+WooCommerce | vypis https://amazfit.cz/obchod/
+Webnode | vypis https://www.lagrace.cz/bundy/
+Webnode | vypis https://www.vanili.cz/
+Webnode | vypis https://www.equifarm.cz/
+PrestaShop | vypis https://www.guzzanti.cz/
+PrestaShop | vypis https://enrike.lt/
+PrestaShop | vypis https://kohersen.pl/
+Eshop-rychle | https://www.kavamonro.cz/kenya-kabara-karani-bloom-aa-kava-arabica1
+Eshop-rychle | https://www.netoxickadomacnost.cz/natuty-univerzalni-cistici-prostredek4
+Eshop-rychle | https://www.shrimp.cz/kokosova-vystelka-do-kosiku-25x25-cm
+Upgates | https://www.krbylevne.cz/p/haas-sohn-krbova-kamna-nivala-s-vymenikem-antracit-seda-dlazba
+Upgates | vypis https://www.dokonalakava.cz/
+Upgates | vypis https://www.goodie.cz/
+Shopify | https://lamax-electronics.com/en/products/lamax-highcomfort-anc
+Shopify | https://cz.roborock.com/products/roborock-f25-lt
+Shopify | https://ninjahome.cz/products/ninja-af500euwh-foodi-flexdrawer-dual-airfryer-10-4l
+Webareal | https://www.komin-levne.cz/Saunova-kamna-na-drevo-HARVIA-M3-d33281.htm
+Webareal | https://kamnarna.cz/Barva-na-kamna-cerna-d574.htm
+Webareal | vypis https://www.kvalitni-povleceni.cz/
+OpenCart | vypis https://demo.opencart.com/
+OpenCart | vypis https://www.autokarma.ro/
+OpenCart | vypis https://ager.ua/
+Magento | https://www.domo-elektro.be/en/do1013sv-49-charging-station
+Magento | vypis https://eigre.si/
+Magento | https://amica-group.cz/kombinovany-sporak-shm-51071-w
