@@ -143,7 +143,7 @@ internal static class HarvesterWindowTests
         using var session = new Session(temp.Root);
         var home = All(session.Form).OfType<HubHome>().Single();
         var card = home.Cards.Single(c => c.Module.Id == HarvesterModule.Id);
-        Check(card.Module is { Name: "Harvester", Version: "0.2.0" } && home.PlannedCards.All(c => c.Module.Id != HarvesterModule.Id), "module info");
+        Check(card.Module is { Name: "Harvester", Version: "0.2.1" } && home.PlannedCards.All(c => c.Module.Id != HarvesterModule.Id), "module info");
         Check(card.VisualProfile.Artwork == ModuleArtwork.Crate && card.VisualProfile.Accent == Color.FromArgb(0xE3, 0xCF, 0x1F) && card.VisualProfile.LightAccent == Color.FromArgb(0x75, 0x69, 0x00), "identity");
         var view = Open(session);
         Check(Primary(view) == "Vložit tabulku" && Named<Label>(view, "HarvesterEmpty").Visible && !Named<FluentButton>(view, "HarvesterStep2").Enabled && !Named<FluentButton>(view, "HarvesterClear").Visible, "empty state");

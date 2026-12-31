@@ -1,6 +1,6 @@
 # Harvester 0.2.1 – vlastní prohlížeč
 
-**Stav:** rozsah a testy schválil Radim 31. 12. 2026 s prohlížečem z Windows (WebView2). Zkouška z bloku 1 proběhla, WebView2 stačí (§ 6). Sloučení a vydání potřebují samostatný souhlas.
+**Stav:** rozsah a testy schválil Radim 31. 12. 2026 s prohlížečem z Windows (WebView2). Bloky 1 a 2 jsou hotové (§ 6 a 7), čeká se na kontrolu na Windows. Sloučení a vydání potřebují samostatný souhlas.
 **Navazuje** na [verzi 0.2.0](HARVESTER_0_2_0_PLAN.md) a upřesňuje rozhodnutí HV-D09 v [HARVESTER_DECISIONS.md](HARVESTER_DECISIONS.md).
 
 ## 1. Cíl
@@ -62,3 +62,13 @@ WebView2 159, okno mimo obrazovku, prázdný profil, bez maskování a bez zása
 | KitchenAid, Thomson | server neodpověděl ani v běžném okně, zkoušené adresy asi nejsou v provozu |
 
 Prohlížeč je potřeba jen pro stránku. Obrázky ze všech tří webů šly stáhnout i společným stahováním, brát je z prohlížeče proto není nutné a bod 4 rozsahu se zjednoduší. Zavírání prohlížeče u Dysonu je potřeba ve 0.2.1 dořešit.
+
+## 7. Provedení bloku 2 (31. 12. 2026)
+
+- Prohlížeč se spustí po odpovědi HTTP 202, 403 nebo 406, nebo když běžná stránka galerii nemá. Po HTTP 429, 404 a poruše webu se nespouští. Známá značka se do prohlížeče posílá jen po odmítnutí, změněná stránka se tak dál hlásí jako nález v kontrole webů.
+- Běží na vlastním vlákně, jedna stránka najednou, nejdéle 35 sekund. Když se proces do 5 sekund po konci práce nezavře, Harvester ukončí jen tento svůj proces a smaže profil. To řeší nález u Dysonu.
+- Obrázky stahuje dál jen společné stahování. Vzít je z prohlížeče nebylo potřeba, proto to verze neumí.
+- Adresy v místní síti blokuje podle stejného pravidla jako společné stahování. Projekt `RadimHub.ImageDownloading` k tomu jen zpřístupnil toto pravidlo Harvesteru, jeho chování se nemění.
+- **Známé omezení:** kontrola adres se týká stránek a jejich souborů, spojení WebSocket nehlídá.
+- Zkušební projekt z bloku 1 je odstraněný, nahradily ho testy `--harvester-browser`.
+- **Ověřeno v cloudu:** Harvester.Tests 49 z 49, projekty pro Windows se sestaví bez varování. **Neověřeno:** sedm testů `--harvester-browser` a živé weby, prohlížeč v cloudu neběží.

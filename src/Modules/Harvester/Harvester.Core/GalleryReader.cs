@@ -10,12 +10,14 @@ public sealed record GalleryResult(string? Site, string Method, IReadOnlyList<st
     public bool Detected { get; init; }
     /// <summary>Brand or shop platform the gallery comes from, shown with the result.</summary>
     public string? Source { get => field ?? Site; init; }
+    /// <summary>The page was opened in the browser.</summary>
+    public bool Browser { get; init; }
     /// <summary>Headers that opened the page, needed for its pictures too.</summary>
     internal IReadOnlyDictionary<string, string>? ImageHeaders { get; init; }
 }
 
 /// <summary>Loads a product page and returns the addresses of its pictures in gallery order.</summary>
-public sealed class GalleryReader(DocumentDownloader downloader)
+public sealed class GalleryReader(DocumentDownloader downloader, IPageBrowser? browser = null)
 {
     /// <summary>The same browser identification that FileDownload sends. Several brands refuse unknown programs.</summary>
     public static DownloadNetworkOptions Network { get; } = new(AllowPublicHttp: true)
@@ -34,6 +36,7 @@ public sealed class GalleryReader(DocumentDownloader downloader)
     {
         if (Sites.Find(page) is not { } site) return new(null, "", [], "Web zatím není podporovaný");
         var errors = new List<string>();
+        bool refused = false;
         foreach (bool data in site.DataFirst ? new[] { true, false } : [false, true])
         {
             if (data && (site.DataAddress == null || site.ReadData == null)) continue;
@@ -41,6 +44,22 @@ public sealed class GalleryReader(DocumentDownloader downloader)
                 : await PageAsync(site, page, cancellation).ConfigureAwait(false);
             if (images.Count > 0) return new(site.Name, data ? "data produktu" : "stránka", images, null);
             errors.Add((data ? "Data produktu: " : "Stránka: ") + error);
+            refused |= !data && Refused(error);
+        }
+        // A changed page of a known brand means a rule to correct, so only a refusal leads to the browser.
+        if (refused && browser != null)
+        {
+            var target = Secure(site.Address?.Invoke(page) ?? page);
+            var (address, html, error) = await browser.OpenAsync(target, (at, text) => Read(at, text).Count, cancellation).ConfigureAwait(false);
+            if (html != null && address != null)
+            {
+                Loaded?.Invoke(address, html);
+                if (Read(address, html) is { Count: > 0 } images) return new(site.Name, InBrowser, images, null) { Browser = true };
+                error = Leaves(site, address, html) ? Gone : NotFound;
+            }
+            errors.Add("Prohlížeč: " + error);
+
+            IReadOnlyList<string> Read(Uri at, string text) => site.ReadPage(site.IsProduct(at) ? at : page, text);
         }
         return new(site.Name, "", [], string.Join("; ", errors));
     }
@@ -56,15 +75,30 @@ public sealed class GalleryReader(DocumentDownloader downloader)
             if (again.Html != null || again.Error == Picture) ((address, html, error), headers) = (again, OwnName);
         }
         if (error == Picture) return new(null, "obrázek", [page.AbsoluteUri.Split('#')[0]], null) { ImageHeaders = headers };
-        if (html == null) return new(null, "", [], "Stránka: " + error);
+        if (html == null) return Refused(error) && browser != null ? await BrowseAsync(page, "Stránka: " + error, cancellation).ConfigureAwait(false) : new(null, "", [], "Stránka: " + error);
         var found = DetectedGallery.None;
         if (GalleryDetection.DataAddress(address, html) is { } data)
             await DataAsync(data, root => (found = GalleryDetection.FromData(address, root)).Images, cancellation).ConfigureAwait(false);
         if (found.Images.Count == 0) found = GalleryDetection.FromPage(address, html);
+        if (found.Images.Count == 0 && browser != null) return await BrowseAsync(page, null, cancellation).ConfigureAwait(false);
         return new(null, found.Method, found.Images, found.Images.Count > 0 ? null : NotFoundHere) { Detected = !found.Verified, Source = found.Platform, ImageHeaders = headers };
     }
 
-    private const string Picture = "obrázek";
+    /// <summary>The page as the browser draws it. The refusal is the reason of the ordinary request, null when that page only had no gallery.</summary>
+    private async Task<GalleryResult> BrowseAsync(Uri page, string? refusal, CancellationToken cancellation)
+    {
+        var (address, html, error) = await browser!.OpenAsync(Secure(page), (at, text) => GalleryDetection.FromPage(at, text).Images.Count, cancellation).ConfigureAwait(false);
+        if (html == null || address == null) return new(null, "", [], refusal == null ? NotFoundHere : refusal + "; Prohlížeč: " + error);
+        Loaded?.Invoke(address, html);
+        var found = GalleryDetection.FromPage(address, html);
+        return found.Images.Count == 0 ? new(null, "", [], NotFoundHere) { Browser = true } :
+            new(null, InBrowser, found.Images, null) { Browser = true, Detected = !found.Verified, Source = found.Platform };
+    }
+
+    /// <summary>Answers of webs that want a real browser. Too many requests (HTTP 429) and faults of the web are not among them.</summary>
+    private static bool Refused(string? error) => error is "HTTP 202" or "HTTP 403" or "HTTP 406";
+
+    private const string Picture = "obrázek", InBrowser = "stránka v prohlížeči";
     internal const string NotFound = "galerie se nenašla", NotFoundHere = "Galerie se na stránce nenašla", Gone = "produkt už na webu není, adresa vede na jinou stránku";
 
     private async Task<(IReadOnlyList<string>, string?)> PageAsync(SiteRule site, Uri page, CancellationToken cancellation)
@@ -74,17 +108,21 @@ public sealed class GalleryReader(DocumentDownloader downloader)
         // A redirect can lead to another address form of the same product, the original one then identifies it.
         var images = site.ReadPage(site.IsProduct(address) ? address : page, html);
         if (images.Count > 0) return (images, null);
-        // Shops lead the address of a discontinued product to a list of others.
-        bool list = !site.IsProduct(address) || Canonical(address, html) is { } canonical && canonical.IdnHost == address.IdnHost && !site.IsProduct(canonical);
-        return (images, list ? Gone : NotFound);
+        return (images, Leaves(site, address, html) ? Gone : NotFound);
     }
+
+    /// <summary>Shops lead the address of a discontinued product to a list of others.</summary>
+    private static bool Leaves(SiteRule site, Uri address, string html) =>
+        !site.IsProduct(address) || Canonical(address, html) is { } canonical && canonical.IdnHost == address.IdnHost && !site.IsProduct(canonical);
+
+    /// <summary>The request never carries the fragment, and brand shops are read over https even for an old http link.</summary>
+    private static Uri Secure(Uri page) => new UriBuilder(page) { Fragment = "", Scheme = "https", Port = page.IsDefaultPort ? -1 : page.Port }.Uri;
 
     private static Uri? Canonical(Uri page, string html) => Html.Parse(html).QuerySelector("link[rel=canonical]")?.GetAttribute("href") is { } link ? Addresses.Resolve(page, link) : null;
 
     private async Task<(Uri Address, string? Html, string? Error)> LoadAsync(Uri page, IReadOnlyDictionary<string, string>? headers, CancellationToken cancellation)
     {
-        // The request never carries the fragment, and brand shops are read over https even for an old http link.
-        string address = new UriBuilder(page) { Fragment = "", Scheme = "https", Port = page.IsDefaultPort ? -1 : page.Port }.Uri.AbsoluteUri;
+        string address = Secure(page).AbsoluteUri;
         var result = await downloader.DownloadAsync(new(address) { Accept = "text/html,application/xhtml+xml,*/*;q=0.8", Headers = headers }, cancellation).ConfigureAwait(false);
         if (!result.Succeeded) return (page, null, result.Diagnostic);
         if (result.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true) return (page, null, Picture);

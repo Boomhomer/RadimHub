@@ -1,10 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <RootNamespace>RadimHub.Modules.Harvester</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Tests" />
+    <!-- The build part would add the unused WPF library to every project that refers to this one. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" PrivateAssets="build;buildTransitive;contentfiles;analyzers" />
+    <None Update="ThirdPartyNotices/WebView2/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../Harvester.Core/RadimHub.Harvester.Core.csproj" />
     <ProjectReference Include="../../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
     <ProjectReference Include="../../../RadimHub.Storage/RadimHub.Storage.csproj" />
@@ -13,4 +16,9 @@
     <ProjectReference Include="../../../Shared/Controls/RadimHub.Controls.csproj" />
     <Compile Include="../../../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
   </ItemGroup>
+  <Target Name="WithoutWpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
 </Project>

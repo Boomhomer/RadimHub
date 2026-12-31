@@ -19,7 +19,7 @@ internal static partial class Program
             ("Hisense: data, největší velikost, jen správný produkt", HisenseBoth), ("Haier, Hoover: bez rozměru", HaierPage), ("Liebherr: originály", LiebherrPage),
             ("Amica, Mora, Lord, Teka, ETA", SmallBrands), ("Beko: originály a hlavičky", BekoPage), ("Detekce: platformy", DetectPlatforms),
             ("Electrolux, AEG: vlastní jméno a galerie", ElectroluxPage), ("Odmítnutý web: druhý pokus vlastním jménem", OwnNameRetry), ("Detekce: Upgates", DetectUpgates), ("Detekce: Eshop-rychle a Webareal", DetectWebareal), ("Detekce: OpenCart a starší PrestaShop", DetectOpenCart),
-            ("Detekce: PrestaShop bez opakování", DetectPrestaShop), ("Detekce: Webnode, nový i starší", DetectWebnode), ("Detekce: Shopify ze stránky", DetectShopifyPage), ("Miele: vlastní jméno", MielePage), ("Smeg: přesměrování s mezerou, nejasné adresy se odmítnou", SpaceRedirect),
+            ("Detekce: PrestaShop bez opakování", DetectPrestaShop), ("Detekce: Webnode, nový i starší", DetectWebnode), ("Detekce: Shopify ze stránky", DetectShopifyPage), ("Miele: vlastní jméno", MielePage), ("Prohlížeč: jen po odmítnutí nebo bez galerie", BrowserFallback), ("Prohlížeč: pravidlo značky", BrowserBrand), ("Prohlížeč: důvody a výsledek", BrowserReasons), ("Smeg: přesměrování s mezerou, nejasné adresy se odmítnou", SpaceRedirect),
             ("Detekce: ověřené platformy", DetectVerified), ("Detekce: náhledy vedle odkazů na plné obrázky", DetectPreviews), ("Detekce: velikosti ve složkách a dotazu", DetectSizes),
             ("Detekce: galerie bez souvisejících produktů", DetectLinked), ("EPREL: čísla a adresy", EprelNumbers), ("Čtení stránky: chyba, http, neznámý web", Reading),
             ("Detekce: zobrazené obrázky v největší velikosti", DetectShown), ("Hlavičky: přihlašovací se odmítnou", PrivateHeaders), ("Vložení: skryté odkazy, nuly, slepené adresy", PasteHtml),
@@ -317,6 +317,76 @@ internal static partial class Program
         var result = await Reader(web).ReadAsync(new("https://www.miele.cz/product/12740340/pracka-w1"));
         Same(result.Images, "https://media.miele.com/dam/1/a.png", "https://media.miele.com/dam/2/b.png");
         Need(result.Site == "Miele" && web.Headers[0].Contains("RadimHub-Harvester/", StringComparison.Ordinal), web.Headers[0]);
+    }
+
+    private const string Drawn = "<main><div class='product-gallery'><a href='/foto/a-1200.jpg'><img src='/foto/a.jpg'></a><a href='/foto/b-1200.jpg'><img src='/foto/b.jpg'></a></div></main>";
+
+    private sealed class FakeBrowser(string? html, string? error = null) : IPageBrowser
+    {
+        public List<string> Opened { get; } = [];
+        public Task<BrowserPage> OpenAsync(Uri page, Func<Uri, string, int> count, CancellationToken cancellation)
+        {
+            Opened.Add(page.AbsoluteUri);
+            return Task.FromResult(new BrowserPage(html == null ? null : page, html, error));
+        }
+    }
+
+    private static async Task BrowserFallback()
+    {
+        const string page = "https://obchod.example.com/p/varna-deska";
+        async Task<(GalleryResult Result, int Opened)> Try(HttpStatusCode status, string body)
+        {
+            using var web = new Web(_ => { var answer = Text(body); answer.StatusCode = status; return answer; });
+            using var documents = new DocumentDownloader(GalleryReader.Network with { Retries = 0 }, web);
+            var browser = new FakeBrowser(Drawn);
+            var result = await new GalleryReader(documents, browser).DetectAsync(new(page + "#popis"));
+            Need(browser.Opened.All(address => address == page), string.Join(' ', browser.Opened));
+            return (result, browser.Opened.Count);
+        }
+        foreach (var status in new[] { HttpStatusCode.Accepted, HttpStatusCode.Forbidden, HttpStatusCode.NotAcceptable })
+        {
+            var (result, opened) = await Try(status, "ověření");
+            Need(opened == 1 && result is { Browser: true, Detected: true, Images.Count: 2 }, $"{status}: {opened}, {result.Images.Count}, {result.Error}");
+        }
+        var scripted = await Try(HttpStatusCode.OK, "<html><body><div id='app'></div></body></html>");
+        Need(scripted is { Opened: 1, Result: { Browser: true, Images.Count: 2 } }, "Gallery drawn by a script");
+        var ordinary = await Try(HttpStatusCode.OK, Drawn);
+        Need(ordinary is { Opened: 0, Result: { Browser: false, Images.Count: 2 } }, "An ordinary page needs no browser");
+        foreach (var status in new[] { HttpStatusCode.TooManyRequests, HttpStatusCode.NotFound, HttpStatusCode.ServiceUnavailable })
+            Need(await Try(status, "") is { Opened: 0, Result.Images.Count: 0 }, status + " must not lead to the browser");
+    }
+
+    private static async Task BrowserBrand()
+    {
+        const string page = "https://www.philco.cz/vrchem-plnena-pracka/pld-127-d-qtl";
+        foreach (bool refuse in new[] { true, false })
+        {
+            using var web = new Web(_ => { var answer = Text("<html><body>nic</body></html>"); if (refuse) answer.StatusCode = HttpStatusCode.Forbidden; return answer; });
+            using var documents = new DocumentDownloader(GalleryReader.Network with { Retries = 0 }, web);
+            var browser = new FakeBrowser(Drawn);
+            var result = await new GalleryReader(documents, browser).ReadAsync(new(page));
+            // Without a refusal the changed page has to be reported, not hidden by the browser.
+            Need(refuse ? result is { Site: "Philco", Browser: true, Detected: false, Images.Count: 2 } : !result.Succeeded && browser.Opened.Count == 0, $"{refuse}: {result.Images.Count} {result.Error}");
+        }
+    }
+
+    private static async Task BrowserReasons()
+    {
+        async Task<ProductResult> Run(IPageBrowser? browser)
+        {
+            using var web = new Web(_ => { var answer = Text("ověření"); answer.StatusCode = HttpStatusCode.Accepted; return answer; });
+            using var documents = new DocumentDownloader(GalleryReader.Network with { Retries = 0 }, web);
+            var harvest = new Harvest(documents, (requests, _, _, _) => Task.FromResult<IReadOnlyList<ImageDownloadResult>>([.. requests.Select(request => new ImageDownloadResult(request.Id, request.Identifiers, null, request.Role, 0, request.Url, DownloadState.Completed, null, null, 1, null, null, 1, TimeSpan.Zero, default!, null, null))]), browser);
+            return (await harvest.RunAsync(ProductList.Add([], PastedTable.Read(null, "SORT_KOD\tURL1\nA\thttps://obchod.example.com/p/deska")), "x")).Products[0];
+        }
+        var good = await Run(new FakeBrowser(Drawn));
+        Need(good.State == ProductState.Done && good.Text.Contains("2 obrázky · přes prohlížeč", StringComparison.Ordinal) && good.Text.Contains("zkontroluj", StringComparison.Ordinal), good.Text);
+        foreach (var (browser, reason) in new (IPageBrowser?, string)[] { (null, "web chce ověřit prohlížeč"), (new FakeBrowser(null, Harvest.BrowserMissing), "chybí WebView2"),
+            (new FakeBrowser(null, Harvest.BrowserFailed + ": x"), "nepodařilo spustit"), (new FakeBrowser(null, "HTTP 403"), "odmítl i prohlížeč"), (new FakeBrowser("<html></html>"), "Galerie se na stránce nenašla") })
+        {
+            var failed = await Run(browser);
+            Need(failed.State == ProductState.Failed && failed.Text.Contains(reason, StringComparison.Ordinal), failed.Text);
+        }
     }
 
     private static async Task SpaceRedirect()
