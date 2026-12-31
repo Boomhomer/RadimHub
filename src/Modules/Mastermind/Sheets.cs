@@ -11,6 +11,11 @@ internal sealed record Relation(Guid From, Guid To)
     public int Thickness { get; init; } = 2;
     public Stroke Stroke { get; init; } = Stroke.Dashed;
     public ArrowEnds Arrows { get; init; } = ArrowEnds.End;
+    public ConnectorRoute Route { get; init; } = ConnectorRoute.Curve;
+    public AnchorSide StartSide { get; init; } = AnchorSide.Auto;
+    public AnchorSide EndSide { get; init; } = AnchorSide.Auto;
+    public float BendOffset { get; init; }
+    public Position LabelOffset { get; init; }
 }
 internal sealed record Sheet(Guid SheetId, Guid RootId, Node[] Nodes, string Name, int Order,
     Structure Layout, int Background, Relation[] Relations, MapTheme? Theme = null)
@@ -18,6 +23,8 @@ internal sealed record Sheet(Guid SheetId, Guid RootId, Node[] Nodes, string Nam
     public GraphicObject[] Graphics { get; init; } = [];
     public ViewMode ViewMode { get; init; } = ViewMode.Standard;
     public SheetStyleRules? StyleRules { get; init; }
+    public ProcessDirection Direction { get; init; }
+    public string[] AxisLabels { get; init; } = [];
 }
 
 internal sealed partial record Map
@@ -31,7 +38,11 @@ internal sealed partial record Map
     public Sheet[] Others { get; init; } = [];
 
     [JsonIgnore]
-    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme) { Graphics = Graphics, ViewMode = ViewMode, StyleRules = StyleRules };
+    public Sheet Active => new(SheetId, RootId, Nodes, Name, Order, Layout, Background, Relations, Theme)
+    {
+        Graphics = Graphics, ViewMode = ViewMode, StyleRules = StyleRules,
+        Direction = Direction, AxisLabels = AxisLabels
+    };
     [JsonIgnore]
     public IEnumerable<Sheet> Sheets => Others.Append(Active).OrderBy(s => s.Order);
 
@@ -42,6 +53,7 @@ internal sealed partial record Map
         return this with { SheetId = id, Name = sheet.Name, Order = sheet.Order, RootId = sheet.RootId,
             Nodes = sheet.Nodes, Relations = sheet.Relations, Graphics = sheet.Graphics, Layout = sheet.Layout, Background = sheet.Background, Theme = sheet.Theme,
             ViewMode = sheet.ViewMode, StyleRules = sheet.StyleRules,
+            Direction = sheet.Direction, AxisLabels = sheet.AxisLabels,
             Others = Sheets.Where(s => s.SheetId != id).ToArray() };
     }
 
@@ -68,7 +80,9 @@ internal sealed partial record Map
 
     public Map ReverseRelation(Relation relation) => this with
     {
-        Relations = Relations.Select(r => r == relation ? r with { From = r.To, To = r.From } : r).ToArray()
+        Relations = Relations.Select(r => r == relation
+            ? r with { From = r.To, To = r.From, StartSide = r.EndSide, EndSide = r.StartSide, BendOffset = -r.BendOffset }
+            : r).ToArray()
     };
 
     public IEnumerable<(Guid Sheet, Node Node)> Find(string query) => Sheets.SelectMany(s =>

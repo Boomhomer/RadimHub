@@ -12,6 +12,18 @@ internal sealed partial class Workspace
     private bool pan, dragging, spaceDown, spacePanned;
     private Map? preview;
     private bool draggingCallout;
+    private bool draggingRelationBend, draggingRelationLabel;
+    private bool draggingIncomingBend, draggingIncomingLabel;
+    private Guid? dragIncomingNodeId;
+    private float dragRelInitialBend;
+    private Position dragRelInitialLabelOffset;
+    private SKPoint dragRelInitialWorld;
+    private ConnectorPath dragRelPath;
+    private Relation? dragRelOriginal;
+    private bool draggingNewConnector;
+    private Guid connectorDragSourceId;
+    private AnchorSide connectorDragStartSide;
+    private SKPoint connectorDragStartWorld, connectorDragCurrentWorld;
     private bool marquee, marqueeSubtract;
     private Point marqueeEnd;
     private Guid[] marqueeOriginal = [];
@@ -54,15 +66,17 @@ internal sealed partial class Workspace
         canvas.Invalidate();
     }
 
-    private void SelectNodes(params Guid[] ids)
+    internal void SelectNodes(params Guid[] ids)
     {
         CommitInspectorContent();
         selectedRelation = null;
+        selectedIncomingNode = null;
         selectedGraphic = null;
         selected.Clear();
         selected.UnionWith(ids);
         SyncInspector();
         UpdateStatus();
+        UpdateAlignmentBar();
         canvas.Invalidate();
     }
 
@@ -70,17 +84,32 @@ internal sealed partial class Workspace
     {
         CommitInspectorContent();
         selected.Clear();
+        selectedIncomingNode = null;
         selectedGraphic = null;
         selectedRelation = relation;
         SyncInspector();
         UpdateStatus();
+        UpdateAlignmentBar();
+        canvas.Invalidate();
+    }
+
+    internal void SelectIncomingEdge(Guid? childId)
+    {
+        CommitInspectorContent();
+        selected.Clear();
+        selectedRelation = null;
+        selectedGraphic = null;
+        selectedIncomingNode = childId;
+        SyncInspector();
+        UpdateStatus();
+        UpdateAlignmentBar();
         canvas.Invalidate();
     }
 
     private void ReverseSelectedRelation()
     {
         if (selectedRelation is not { } rel || !Document.Relations.Contains(rel)) return;
-        var reversed = rel with { From = rel.To, To = rel.From };
+        var reversed = rel with { From = rel.To, To = rel.From, StartSide = rel.EndSide, EndSide = rel.StartSide, BendOffset = -rel.BendOffset };
         if (Apply(Document.ReverseRelation(rel)))
         {
             selectedRelation = reversed;
@@ -89,11 +118,118 @@ internal sealed partial class Workspace
         }
     }
 
+    private void ReorderSelectedSibling(int delta)
+    {
+        if (selected.Count != 1) return;
+        var next = Document.ReorderSibling(Primary, delta);
+        if (!ReferenceEquals(next, Document)) Apply(next);
+    }
+
     private void DeleteSelectedRelation()
     {
+        if (selectedIncomingNode is Guid incId && Document.Layout == Structure.Process)
+        {
+            selectedIncomingNode = null;
+            int nextTop = Document.Next(null);
+            Apply(Document.Change([incId], n => n with { ParentId = null, Order = nextTop }));
+            return;
+        }
         if (selectedRelation is not { } rel || !Document.Relations.Contains(rel)) return;
         selectedRelation = null;
         Apply(Document.RemoveRelation(rel));
+    }
+
+    private bool TryHitEdgeDot(SKPoint worldPoint, out Guid sourceId, out AnchorSide side, out SKPoint dotWorld)
+    {
+        sourceId = Guid.Empty;
+        side = AnchorSide.Auto;
+        dotWorld = default;
+        if (Document.Layout is not (Structure.Process or Structure.Network or Structure.Free) || selected.Count != 1)
+            return false;
+        var pid = Primary;
+        if (!scene.Boxes.TryGetValue(pid, out var box)) return false;
+        float r = 10f / Math.Max(.45f, view.Scale);
+        float rSq = r * r;
+        foreach (var s in new[] { AnchorSide.Top, AnchorSide.Right, AnchorSide.Bottom, AnchorSide.Left })
+        {
+            var pt = NodeShapes.SidePoint(box.Bounds, box.ResolvedStyle.Shape, s);
+            float dx = worldPoint.X - pt.X, dy = worldPoint.Y - pt.Y;
+            if (dx * dx + dy * dy <= rSq)
+            {
+                sourceId = pid;
+                side = s;
+                dotWorld = pt;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    internal void CompleteConnectorDrag(Guid sourceId, AnchorSide startSide, SKPoint dropWorld)
+    {
+        var targetBox = scene.Hit(dropWorld);
+        if (targetBox != null && targetBox.Node.Id != sourceId)
+        {
+            var target = targetBox.Node;
+            if (target.ParentId == null && target.Id != Document.RootId && !Document.Branches([target.Id]).Contains(sourceId))
+            {
+                try { Apply(Document.Attach([target.Id], sourceId)); }
+                catch (InvalidDataException ex) { Warn(ex.Message); }
+                return;
+            }
+            var existingForward = Document.Relations.FirstOrDefault(r => r.From == sourceId && r.To == target.Id);
+            if (existingForward != null)
+            {
+                SelectRelation(existingForward);
+                return;
+            }
+            var existingReverse = Document.Relations.FirstOrDefault(r => r.From == target.Id && r.To == sourceId);
+            if (existingReverse != null)
+            {
+                var both = existingReverse with { Arrows = ArrowEnds.Both };
+                if (Apply(Document with { Relations = Document.Relations.Select(r => r == existingReverse ? both : r).ToArray() }))
+                    SelectRelation(both);
+                return;
+            }
+            var created = new Relation(sourceId, target.Id)
+            {
+                Route = Document.Layout == Structure.Process ? ConnectorRoute.Orthogonal : ConnectorRoute.Curve,
+                Stroke = Document.Layout is Structure.Process or Structure.Network ? Stroke.Solid : Stroke.Dashed,
+                Color = Document.Layout is Structure.Process or Structure.Network ? 0x475569 : 0xbb5481,
+                StartSide = Document.Layout == Structure.Process ? AnchorSide.Auto : startSide,
+                Arrows = ArrowEnds.End
+            };
+            if (Apply(Document with { Relations = [.. Document.Relations, created] }))
+                SelectRelation(created);
+            return;
+        }
+        // Puštění do prázdna založí nový uzel a rovnou ho připojí (1 krok Zpět).
+        var pos = new Position(dropWorld.X, dropWorld.Y);
+        if (Document.Layout == Structure.Network)
+        {
+            var withNode = Document.Add(null, pos, out var newId);
+            var rel = new Relation(sourceId, newId)
+            {
+                Route = ConnectorRoute.Curve,
+                Stroke = Stroke.Solid,
+                Color = 0x475569,
+                Arrows = ArrowEnds.End
+            };
+            if (Apply(withNode with { Relations = [.. withNode.Relations, rel] }) && scene.Boxes.ContainsKey(newId))
+            {
+                SelectNodes(newId);
+                Edit();
+            }
+        }
+        else
+        {
+            var next = Document.Add(sourceId, pos, out var newId);
+            if (Apply(next) && scene.Boxes.ContainsKey(newId))
+            {
+                SelectNodes(newId);
+                Edit();
+            }
+        }
     }
 
     private void Add(Guid? parent, Point? at = null)
@@ -259,8 +395,78 @@ internal sealed partial class Workspace
                     HitFoldBadge(b, point));
                 if (foldBox != null) { SelectNodes(foldBox.Node.Id); Fold(); return; }
             }
+            if (e.Button == MouseButtons.Left && TryHitEdgeDot(point, out var dotSrc, out var dotSide, out var dotPt))
+            {
+                draggingNewConnector = true;
+                connectorDragSourceId = dotSrc;
+                connectorDragStartSide = dotSide;
+                connectorDragStartWorld = dotPt;
+                connectorDragCurrentWorld = point;
+                start = e.Location;
+                canvas.Capture = true;
+                canvas.Cursor = Cursors.Cross;
+                return;
+            }
+            if (e.Button == MouseButtons.Left && selectedIncomingNode is Guid activeInc && scene.TryProcessEdge(activeInc, out var activePEdge))
+            {
+                float handleTol = 10f / Math.Max(.4f, view.Scale);
+                var incNode = Document.Nodes.FirstOrDefault(n => n.Id == activeInc);
+                if (incNode != null && scene.HitProcessEdgeBendHandle(activeInc, point, handleTol))
+                {
+                    draggingIncomingBend = true;
+                    dragIncomingNodeId = activeInc;
+                    dragRelInitialBend = incNode.IncomingBendOffset;
+                    dragRelInitialWorld = point;
+                    dragRelPath = activePEdge.Path;
+                    start = e.Location;
+                    canvas.Capture = true;
+                    return;
+                }
+                if (incNode != null && scene.HitProcessEdgeLabel(activeInc, point))
+                {
+                    draggingIncomingLabel = true;
+                    dragIncomingNodeId = activeInc;
+                    dragRelInitialLabelOffset = incNode.IncomingLabelOffset == default && !activePEdge.LabelBounds.IsEmpty
+                        ? new Position(activePEdge.LabelBounds.MidX - activePEdge.Path.MidPoint.X, activePEdge.LabelBounds.MidY - activePEdge.Path.MidPoint.Y)
+                        : incNode.IncomingLabelOffset;
+                    dragRelInitialWorld = point;
+                    dragRelPath = activePEdge.Path;
+                    start = e.Location;
+                    canvas.Capture = true;
+                    return;
+                }
+            }
+            if (e.Button == MouseButtons.Left && selectedRelation is { } activeRel && Document.Relations.Contains(activeRel))
+            {
+                float handleTol = 10f / Math.Max(.4f, view.Scale);
+                if (scene.HitRelationBendHandle(activeRel, point, handleTol) && scene.TryRelationPath(activeRel, out var rPath))
+                {
+                    draggingRelationBend = true;
+                    dragRelOriginal = activeRel;
+                    dragRelInitialBend = activeRel.BendOffset;
+                    dragRelInitialWorld = point;
+                    dragRelPath = rPath;
+                    start = e.Location;
+                    canvas.Capture = true;
+                    return;
+                }
+                if (scene.HitRelationLabel(activeRel, point) && scene.TryRelationPath(activeRel, out var lPath))
+                {
+                    draggingRelationLabel = true;
+                    dragRelOriginal = activeRel;
+                    dragRelInitialLabelOffset = activeRel.LabelOffset == default && scene.TryRelationLabel(activeRel, out var lr)
+                        ? new Position(lr.MidX - lPath.MidPoint.X, lr.MidY - lPath.MidPoint.Y)
+                        : activeRel.LabelOffset;
+                    dragRelInitialWorld = point;
+                    dragRelPath = lPath;
+                    start = e.Location;
+                    canvas.Capture = true;
+                    return;
+                }
+            }
             var hitRel = box == null ? scene.HitRelation(Document, point, 8f / Math.Max(.3f, view.Scale)) : null;
-            if (e.Button == MouseButtons.Left && box == null && hitRel == null && ModifierKeys.HasFlag(Keys.Shift))
+            var hitInc = box == null && hitRel == null ? scene.HitProcessEdge(point, 8f / Math.Max(.3f, view.Scale)) : null;
+            if (e.Button == MouseButtons.Left && box == null && hitRel == null && hitInc == null && ModifierKeys.HasFlag(Keys.Shift))
             {
                 start = marqueeEnd = e.Location;
                 marqueeOriginal = selected.ToArray();
@@ -274,6 +480,7 @@ internal sealed partial class Workspace
             if (e.Button == MouseButtons.Right)
             {
                 if (hitRel != null) { SelectRelation(hitRel); Context(e.Location); return; }
+                if (hitInc is Guid rightInc) { SelectIncomingEdge(rightInc); Context(e.Location); return; }
                 if (box == null) SelectNodes();
                 else if (!selected.Contains(box.Node.Id)) SelectNodes(box.Node.Id);
                 Context(e.Location);
@@ -282,6 +489,11 @@ internal sealed partial class Workspace
             if (e.Button == MouseButtons.Left && hitRel != null)
             {
                 SelectRelation(hitRel);
+                return;
+            }
+            if (e.Button == MouseButtons.Left && hitInc is Guid leftInc)
+            {
+                SelectIncomingEdge(leftInc);
                 return;
             }
             start = last = e.Location;
@@ -306,6 +518,78 @@ internal sealed partial class Workspace
         canvas.MouseMove += (_, e) =>
         {
             if (marquee) { UpdateMarquee(e.Location); return; }
+            if (draggingNewConnector)
+            {
+                connectorDragCurrentWorld = view.World(e.Location);
+                var hoverBox = scene.Hit(connectorDragCurrentWorld);
+                dropTargetNode = hoverBox != null && hoverBox.Node.Id != connectorDragSourceId ? hoverBox.Node.Id : null;
+                canvas.Invalidate();
+                return;
+            }
+            if (draggingIncomingBend && dragIncomingNodeId is Guid bendIncId)
+            {
+                if (preview == null && Math.Abs(start.X - e.X) + Math.Abs(start.Y - e.Y) < 3) return;
+                var cur = view.World(e.Location);
+                float dx = cur.X - dragRelInitialWorld.X, dy = cur.Y - dragRelInitialWorld.Y;
+                float delta = dragRelPath.HorizontalBend ? dx : dy;
+                if (dragRelPath.Route == ConnectorRoute.Curve && dragRelPath.Points.Length >= 2)
+                {
+                    var p0 = dragRelPath.Points[0];
+                    var p2 = dragRelPath.Points[^1];
+                    float vx = p2.X - p0.X, vy = p2.Y - p0.Y;
+                    float len = MathF.Max(1f, MathF.Sqrt(vx * vx + vy * vy));
+                    delta = ((-vy / len) * dx + (vx / len) * dy) * 2f;
+                }
+                float nextBend = Math.Clamp(dragRelInitialBend + delta, -5000f, 5000f);
+                preview = Document.Change([bendIncId], n => n with { IncomingBendOffset = nextBend });
+                canvas.Invalidate();
+                return;
+            }
+            if (draggingIncomingLabel && dragIncomingNodeId is Guid lblIncId)
+            {
+                if (preview == null && Math.Abs(start.X - e.X) + Math.Abs(start.Y - e.Y) < 3) return;
+                var cur = view.World(e.Location);
+                float dx = cur.X - dragRelInitialWorld.X, dy = cur.Y - dragRelInitialWorld.Y;
+                var nextOff = dragRelInitialLabelOffset.Move(dx, dy);
+                preview = Document.Change([lblIncId], n => n with { IncomingLabelOffset = nextOff });
+                canvas.Invalidate();
+                return;
+            }
+            if (draggingRelationBend && dragRelOriginal is { } bendRel)
+            {
+                if (preview == null && Math.Abs(start.X - e.X) + Math.Abs(start.Y - e.Y) < 3) return;
+                var cur = view.World(e.Location);
+                float dx = cur.X - dragRelInitialWorld.X, dy = cur.Y - dragRelInitialWorld.Y;
+                float delta;
+                if (bendRel.Route == ConnectorRoute.Curve && dragRelPath.Points.Length >= 2)
+                {
+                    var p0 = dragRelPath.Points[0];
+                    var p2 = dragRelPath.Points[^1];
+                    float vx = p2.X - p0.X, vy = p2.Y - p0.Y;
+                    float len = MathF.Max(1f, MathF.Sqrt(vx * vx + vy * vy));
+                    delta = ((-vy / len) * dx + (vx / len) * dy) * 2f;
+                }
+                else
+                {
+                    delta = dragRelPath.HorizontalBend ? dx : dy;
+                }
+                var updated = bendRel with { BendOffset = Math.Clamp(dragRelInitialBend + delta, -5000f, 5000f) };
+                preview = Document with { Relations = Document.Relations.Select(r => r == bendRel ? updated : r).ToArray() };
+                selectedRelation = updated;
+                canvas.Invalidate();
+                return;
+            }
+            if (draggingRelationLabel && dragRelOriginal is { } lblRel)
+            {
+                if (preview == null && Math.Abs(start.X - e.X) + Math.Abs(start.Y - e.Y) < 3) return;
+                var cur = view.World(e.Location);
+                float dx = cur.X - dragRelInitialWorld.X, dy = cur.Y - dragRelInitialWorld.Y;
+                var updated = lblRel with { LabelOffset = dragRelInitialLabelOffset.Move(dx, dy) };
+                preview = Document with { Relations = Document.Relations.Select(r => r == lblRel ? updated : r).ToArray() };
+                selectedRelation = updated;
+                canvas.Invalidate();
+                return;
+            }
             if (draggingCallout && selectedGraphic is Guid graphicId)
             {
                 if (preview == null && Math.Abs(start.X - e.X) + Math.Abs(start.Y - e.Y) < 4) return;
@@ -331,12 +615,16 @@ internal sealed partial class Workspace
             }
             else if (dragging && Math.Abs(start.X-e.X) + Math.Abs(start.Y-e.Y) >= 5)
             {
-                preview = Document.Move(selected, (e.X-start.X)/view.Scale, (e.Y-start.Y)/view.Scale);
-                var target = scene.Hit(view.World(e.Location));
-                dropTargetNode = target != null && !selected.Contains(target.Node.Id)
+                bool useSnap = snapToGrid && !ModifierKeys.HasFlag(Keys.Alt);
+                preview = Document.MoveSnapped(selected, (e.X-start.X)/view.Scale, (e.Y-start.Y)/view.Scale, Primary, useSnap);
+                var dropWorld = view.World(e.Location);
+                Guid? candTarget = Document.Layout == Structure.Matrix
+                    ? scene.HitMatrixQuadrant(dropWorld)
+                    : scene.Hit(dropWorld)?.Node.Id;
+                dropTargetNode = candTarget is Guid tid && !selected.Contains(tid)
                     && !Document.Tops(selected).Contains(Document.RootId)
-                    && !Document.Branches(selected).Contains(target.Node.Id)
-                    ? target.Node.Id : null;
+                    && !Document.Branches(selected).Contains(tid)
+                    ? tid : null;
                 canvas.Invalidate();
             }
         };
@@ -353,6 +641,39 @@ internal sealed partial class Workspace
         canvas.MouseUp += (_, e) =>
         {
             if (marquee && e.Button == MouseButtons.Left) { UpdateMarquee(e.Location); EndMarquee(false); return; }
+            if (draggingNewConnector)
+            {
+                var src = connectorDragSourceId;
+                var side = connectorDragStartSide;
+                var movedPx = Math.Abs(start.X - e.X) + Math.Abs(start.Y - e.Y);
+                var dropWorld = view.World(e.Location);
+                ResetDrag();
+                canvas.Capture = false;
+                if (movedPx >= 10) CompleteConnectorDrag(src, side, dropWorld);
+                return;
+            }
+            if (draggingIncomingBend || draggingIncomingLabel)
+            {
+                var incMove = preview;
+                ResetDrag();
+                canvas.Capture = false;
+                if (incMove != null) Apply(incMove);
+                return;
+            }
+            if (draggingRelationBend || draggingRelationLabel)
+            {
+                var relMove = preview;
+                var updatedRel = selectedRelation;
+                var origRel = dragRelOriginal;
+                ResetDrag();
+                canvas.Capture = false;
+                if (relMove != null)
+                {
+                    selectedRelation = updatedRel;
+                    if (!Apply(relMove)) selectedRelation = origRel;
+                }
+                return;
+            }
             if (draggingCallout)
             {
                 var calloutMove = preview;
@@ -365,11 +686,14 @@ internal sealed partial class Workspace
             ResetDrag();
             if (move == null) return;
             autoFit = false;
-            var target = scene.Hit(view.World(e.Location));
-            if (target == null || selected.Contains(target.Node.Id)) Apply(move);
+            var upDropWorld = view.World(e.Location);
+            Guid? targetId = Document.Layout == Structure.Matrix
+                ? scene.HitMatrixQuadrant(upDropWorld)
+                : scene.Hit(upDropWorld)?.Node.Id;
+            if (targetId is not Guid tid || selected.Contains(tid)) Apply(move);
             else
             {
-                try { Apply(Document.Attach(selected, target.Node.Id)); }
+                try { Apply(Document.Attach(selected, tid)); }
                 catch (InvalidDataException ex) { Warn(ex.Message); }
             }
         };
@@ -395,14 +719,28 @@ internal sealed partial class Workspace
         var hitGraphic = topGraphic ?? borderGraphic;
         Relation? nextRel = box == null && foldHit == null && hitGraphic == null
             ? scene.HitRelation(Document, point, 8f / Math.Max(.3f, view.Scale)) : null;
-        if (hitGraphic is Guid gid && scene.GraphicVisuals.TryGetValue(gid, out var graphicVisual))
+        Guid? nextInc = box == null && foldHit == null && hitGraphic == null && nextRel == null
+            ? scene.HitProcessEdge(point, 8f / Math.Max(.3f, view.Scale)) : null;
+        if (TryHitEdgeDot(point, out _, out _, out _))
+        {
+            canvas.Cursor = Cursors.Cross;
+        }
+        else if ((selectedRelation is { } selRel && Document.Relations.Contains(selRel)
+            && (scene.HitRelationBendHandle(selRel, point, 10f / Math.Max(.4f, view.Scale)) || scene.HitRelationLabel(selRel, point)))
+            || (selectedIncomingNode is Guid selInc && scene.ProcessEdges.ContainsKey(selInc)
+            && (scene.HitProcessEdgeBendHandle(selInc, point, 10f / Math.Max(.4f, view.Scale)) || scene.HitProcessEdgeLabel(selInc, point))))
+        {
+            canvas.Cursor = Cursors.SizeAll;
+        }
+        else if (hitGraphic is Guid gid && scene.GraphicVisuals.TryGetValue(gid, out var graphicVisual))
             canvas.Cursor = graphicVisual.Object.Kind == GraphicKind.Callout ? Cursors.SizeAll : Cursors.Hand;
         else
-            canvas.Cursor = foldHit != null || nextRel != null ? Cursors.Hand : Cursors.Default;
-        if (nextNode != hoveredNode || nextRel != hoveredRelation)
+            canvas.Cursor = foldHit != null || nextRel != null || nextInc != null ? Cursors.Hand : Cursors.Default;
+        if (nextNode != hoveredNode || nextRel != hoveredRelation || nextInc != hoveredIncomingNode)
         {
             hoveredNode = nextNode;
             hoveredRelation = nextRel;
+            hoveredIncomingNode = nextInc;
             canvas.Invalidate();
         }
     }
@@ -536,7 +874,10 @@ internal sealed partial class Workspace
 
     private void ResetDrag()
     {
-        dragging = pan = draggingCallout = false;
+        dragging = pan = draggingCallout = draggingRelationBend = draggingRelationLabel
+            = draggingIncomingBend = draggingIncomingLabel = draggingNewConnector = false;
+        dragRelOriginal = null;
+        dragIncomingNodeId = null;
         dropTargetNode = null;
         canvas.Cursor = Cursors.Default;
         if (preview != null) { preview = null; canvas.Invalidate(); }
@@ -546,6 +887,12 @@ internal sealed partial class Workspace
     {
         menu.Items.Clear();
         void Item(string text, Action action) => menu.Items.Add(text, null, (_, _) => action());
+        if (selectedIncomingNode != null)
+        {
+            Item("Odpojit krok    Del", DeleteSelectedRelation);
+            menu.Show(canvas, p);
+            return;
+        }
         if (selectedRelation != null)
         {
             Item("Prohodit směr vztahu", ReverseSelectedRelation);
@@ -605,7 +952,7 @@ internal sealed partial class Workspace
         {
             MessageBox.Show(this,
                 "Dokument: Ctrl+N nový, Ctrl+O otevřít, Ctrl+S uložit, Ctrl+Shift+S uložit jako, Ctrl+PageDown a Ctrl+PageUp další a předchozí mapa, Ctrl+F4 zavřít mapu.\n\n" +
-                "Témata a objekty: Tab nebo Insert podtéma, Enter sourozenec, F2 upravit text, Delete odstranit, mezerník sbalit nebo rozbalit, šipky a Home navigace.\n\n" +
+                "Témata a objekty: Tab nebo Insert podtéma, Enter sourozenec, Alt+šipky přesun pořadí, F2 upravit text, Delete odstranit, mezerník sbalit nebo rozbalit, šipky a Home navigace.\n\n" +
                 "Výběr a schránka: Ctrl+klik přepne výběr, Shift+tažení přidá, Ctrl+Shift+tažení odebere, Ctrl+A vybere vše; Ctrl+C kopíruje, Ctrl+X vyjme, Ctrl+V vloží, Ctrl+D duplikuje.\n\n" +
                 "Zobrazení: kolečko nebo Ctrl+kolečko přiblíží, Ctrl++ / Ctrl+- přiblíží/oddálí, Ctrl+0 přizpůsobí, Ctrl+1 nastaví 100 %, Space+tažení posune plátno, Ctrl+F hledá, Ctrl+B knihovna, Ctrl+I inspektor, Ctrl+G mřížka, F11 nebo Ctrl+Shift+F soustředění.\n\n" +
                 "Historie a nápověda: Ctrl+Z zpět, Ctrl+Y nebo Ctrl+Shift+Z znovu, Escape zruší probíhající akci, F1 zobrazí tento přehled.",
@@ -613,7 +960,8 @@ internal sealed partial class Workspace
             return true;
         }
         if (key == Keys.Escape && marquee) { EndMarquee(true); return true; }
-        if (key == Keys.Escape && (dragging || pan || draggingCallout)) { ResetDrag(); canvas.Capture = false; return true; }
+        if (key == Keys.Escape && (dragging || pan || draggingCallout || draggingRelationBend || draggingRelationLabel
+            || draggingIncomingBend || draggingIncomingLabel || draggingNewConnector)) { ResetDrag(); canvas.Capture = false; return true; }
         if (editing != null && key is Keys.Enter or Keys.Escape)
         {
             Finish(key == Keys.Escape);
@@ -696,6 +1044,12 @@ internal sealed partial class Workspace
                 if (view.Scale < Dpi * 0.75f) SetZoom(Dpi);
                 else CenterOn(Document.RootId);
                 break;
+            case Keys.Alt | Keys.Up when canvas.Focused:
+            case Keys.Alt | Keys.Left when canvas.Focused:
+                ReorderSelectedSibling(-1); break;
+            case Keys.Alt | Keys.Down when canvas.Focused:
+            case Keys.Alt | Keys.Right when canvas.Focused:
+                ReorderSelectedSibling(1); break;
             case Keys.Up when canvas.Focused: NavigateDirection(0, -1); break;
             case Keys.Down when canvas.Focused: NavigateDirection(0, 1); break;
             case Keys.Left when canvas.Focused: NavigateDirection(-1, 0); break;
@@ -706,7 +1060,7 @@ internal sealed partial class Workspace
                 break;
             case Keys.Space when canvas.Focused: break;
             case Keys.Delete when canvas.Focused:
-                if (selectedRelation != null) DeleteSelectedRelation();
+                if (selectedRelation != null || selectedIncomingNode != null) DeleteSelectedRelation();
                 else if (selectedGraphic != null) DeleteGraphic();
                 else Apply(Document.Delete(selected));
                 break;

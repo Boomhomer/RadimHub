@@ -230,6 +230,13 @@ internal sealed partial class Workspace
         canvas.Focus();
     }
 
+    internal void SwitchStructureVariant(StructureVariant variant)
+    {
+        Finish();
+        Apply(StructureRules.SwitchToVariant(Document, variant), true);
+        canvas.Focus();
+    }
+
     private void ShowThemePicker()
     {
         if (themePopup != null)
@@ -331,7 +338,7 @@ internal sealed partial class Workspace
         redoButton.Enabled = history.CanRedo;
         relationButton.Enabled = selected.Count == 2;
         addSubtopicButton.Enabled = selected.Count > 0;
-        structureButton.SetLabel(ShortStructureName(Document.Layout));
+        structureButton.SetLabel(StructureRules.ShortNameFor(Document));
         viewModeButton.SetLabel(ViewModeRules.DisplayName(Document.ViewMode));
         libraryToggle.Active = IsLibraryShown;
         inspectorToggle.Active = IsInspectorShown;

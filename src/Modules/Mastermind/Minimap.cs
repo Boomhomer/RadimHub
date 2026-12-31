@@ -186,9 +186,16 @@ internal sealed class MinimapControl : Control
                 g.DrawLine(edgePen, p1.X, p1.Y, p2.X, p2.Y);
             }
 
+            foreach (var q in scene.MatrixQuadrants)
+            {
+                var qr = transform.WorldRectToMini(q.CardBounds);
+                g.DrawRectangle(edgePen, qr.Left, qr.Top, MathF.Max(2f, qr.Width), MathF.Max(2f, qr.Height));
+            }
+
             foreach (var box in scene.Boxes.Values)
             {
                 if (box.Node.ParentId is not Guid pid || !scene.Boxes.TryGetValue(pid, out var parent)) continue;
+                if (scene.MatrixSuppressedParentEdges.Contains(box.Node.Id) || scene.CycleSuppressedParentEdges.Contains(box.Node.Id)) continue;
                 var p1 = transform.WorldToMini(new SKPoint(parent.Center.X, parent.Center.Y));
                 var p2 = transform.WorldToMini(new SKPoint(box.Center.X, box.Center.Y));
                 g.DrawLine(edgePen, p1.X, p1.Y, p2.X, p2.Y);

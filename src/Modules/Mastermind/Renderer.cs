@@ -2,6 +2,8 @@ using SkiaSharp;
 
 namespace RadimHub.Mastermind;
 
+internal sealed record ConnectorDragPreview(SKPoint StartWorld, SKPoint CurrentWorld);
+
 internal sealed record EditorOverlay(
     HashSet<Guid> Selection,
     Guid? PrimaryNode,
@@ -10,7 +12,11 @@ internal sealed record EditorOverlay(
     Relation? SelectedRelation,
     Relation? HoveredRelation,
     bool ShowGrid,
-    SKRect VisibleWorldBounds);
+    SKRect VisibleWorldBounds,
+    Guid? SelectedIncomingNode = null,
+    Guid? HoveredIncomingNode = null,
+    ConnectorDragPreview? ConnectorDrag = null,
+    bool ShowEdgeDots = false);
 
 internal static partial class Renderer
 {
@@ -68,6 +74,73 @@ internal static partial class Renderer
         using var paint = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
         foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Boundary))
             DrawGraphicFill(canvas, visual, paint);
+
+        // Karty kvadrantů a popisky os Matice 2x2 (SWOT / Priority)
+        if (scene.MatrixQuadrants.Count > 0)
+        {
+            bool darkBg = IsDarkColor(map.Background);
+            foreach (var q in scene.MatrixQuadrants)
+            {
+                bool isDrop = overlay?.DropTargetNode == q.HeaderNodeId;
+                paint.Style = SKPaintStyle.Fill;
+                paint.PathEffect = null;
+                paint.Color = ColorOf(q.AccentRgb, isDrop ? (darkBg ? 26 : 16) : (darkBg ? 14 : 8));
+                canvas.DrawRoundRect(q.CardBounds, 12f, 12f, paint);
+
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = isDrop ? ColorOf(0x16a085) : ColorOf(q.AccentRgb, darkBg ? 65 : 48);
+                paint.StrokeWidth = isDrop ? 2.4f : 1.5f;
+                canvas.DrawRoundRect(q.CardBounds, 12f, 12f, paint);
+            }
+        }
+        if (scene.MatrixAxes.Count > 0)
+        {
+            bool darkBg = IsDarkColor(map.Background);
+            using var axisFont = new SKFont(Box.TypefaceFor("Segoe UI", bold: true), 13f) { Subpixel = true, LinearMetrics = true };
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(LegibleOn(darkBg ? 0x94a3b8 : 0x475569, map.Background, 4.0));
+            foreach (var ax in scene.MatrixAxes)
+            {
+                if (ax.Vertical)
+                {
+                    canvas.Save();
+                    canvas.Translate(ax.Anchor.X, ax.Anchor.Y);
+                    canvas.RotateDegrees(-90f);
+                    float ty = -(axisFont.Metrics.Ascent + axisFont.Metrics.Descent) * 0.5f;
+                    canvas.DrawText(ax.Text, 0f, ty, SKTextAlign.Center, axisFont, paint);
+                    canvas.Restore();
+                }
+                else
+                {
+                    float ty = ax.Anchor.Y - (axisFont.Metrics.Ascent + axisFont.Metrics.Descent) * 0.5f;
+                    canvas.DrawText(ax.Text, ax.Anchor.X, ty, SKTextAlign.Center, axisFont, paint);
+                }
+            }
+        }
+
+        // Obloukové směrové šipky Cyklu (po směru hodin)
+        if (scene.CycleArcs.Count > 0)
+        {
+            foreach (var arc in scene.CycleArcs)
+            {
+                var oval = new SKRect(arc.Center.X - arc.Radius, arc.Center.Y - arc.Radius,
+                    arc.Center.X + arc.Radius, arc.Center.Y + arc.Radius);
+                using var arcPath = new SKPath();
+                arcPath.AddArc(oval, arc.StartAngleRad * 180f / MathF.PI, arc.SweepAngleRad * 180f / MathF.PI);
+                var arcColor = ColorOf(LegibleOn(arc.ColorRgb, map.Background, 3.0));
+                paint.Style = SKPaintStyle.Stroke;
+                paint.PathEffect = null;
+                paint.Color = arcColor;
+                paint.StrokeWidth = 3f;
+                canvas.DrawPath(arcPath, paint);
+
+                float endAng = arc.StartAngleRad + arc.SweepAngleRad;
+                var tip = new SKPoint(arc.Center.X + MathF.Cos(endAng) * arc.Radius, arc.Center.Y + MathF.Sin(endAng) * arc.Radius);
+                float prevAng = endAng - MathF.Min(0.12f, arc.SweepAngleRad * 0.5f);
+                var fromPt = new SKPoint(arc.Center.X + MathF.Cos(prevAng) * arc.Radius, arc.Center.Y + MathF.Sin(prevAng) * arc.Radius);
+                DrawRelationArrow(canvas, paint, fromPt, tip, arcColor, 11f, 3f);
+            }
+        }
 
         if (scene.Rings.Count > 0)
         {
@@ -141,6 +214,9 @@ internal static partial class Renderer
         foreach (var b in scene.Boxes.Values)
         {
             if (b.Node.ParentId is not Guid id) continue;
+            if (scene.ProcessEdges.ContainsKey(b.Node.Id)) continue;
+            if (scene.MatrixSuppressedParentEdges.Contains(b.Node.Id)) continue;
+            if (scene.CycleSuppressedParentEdges.Contains(b.Node.Id)) continue;
             var a = scene.Boxes[id];
             var style = b.ResolvedStyle;
             paint.Style = SKPaintStyle.Stroke;
@@ -223,7 +299,7 @@ internal static partial class Renderer
                 canvas.DrawPath(path, paint);
                 continue;
             }
-            bool vertical = map.Layout == Structure.Organization || map.Layout == Structure.Free &&
+            bool vertical = map.Layout == Structure.Organization || StructureRules.UsesManualPositions(map.Layout) &&
                 Math.Abs(a.Center.Y - b.Center.Y) > Math.Abs(a.Center.X - b.Center.X);
             var from = Geometry.Anchor(a, b, vertical);
             var to = Geometry.Anchor(b, a, vertical);
@@ -257,14 +333,65 @@ internal static partial class Renderer
             canvas.DrawPath(path, paint);
         }
 
+        foreach (var pedge in scene.ProcessEdges.Values)
+        {
+            var conn = pedge.Path;
+            if (conn.Points.Length < 2) continue;
+            var p = conn.Points[0];
+            var q = conn.Points[^1];
+            bool isSelected = overlay?.SelectedIncomingNode == pedge.ChildId;
+            bool isHovered = overlay?.HoveredIncomingNode == pedge.ChildId;
+            using var path = new SKPath();
+            ConnectorGeometry.BuildSkPath(path, conn);
+
+            if (isSelected)
+            {
+                paint.Style = SKPaintStyle.Stroke;
+                paint.PathEffect = null;
+                paint.Color = new SKColor(0x39, 0x77, 0xf2, 80);
+                paint.StrokeWidth = 7f / Math.Max(.4f, scale);
+                canvas.DrawPath(path, paint);
+            }
+            paint.Style = SKPaintStyle.Stroke;
+            paint.Color = isSelected ? ColorOf(0x3977f2) : isHovered ? ColorOf(0x2563eb) : ColorOf(LegibleOn(pedge.Color, map.Background, 3.0));
+            paint.StrokeWidth = pedge.Thickness;
+            using var edgeDash = pedge.Stroke == Stroke.Solid ? null : SKPathEffect.CreateDash(pedge.Stroke == Stroke.Dashed ? [6, 6] : [1, 5], 0);
+            paint.PathEffect = edgeDash;
+            canvas.DrawPath(path, paint);
+            paint.PathEffect = null;
+
+            float arrowSize = Math.Max(7f, 5f + pedge.Thickness * 1.5f) + (isSelected ? 2f : 0f);
+            float arrowWidth = Math.Max(2f, pedge.Thickness);
+            if (pedge.Arrows is ArrowEnds.End or ArrowEnds.Both) DrawRelationArrow(canvas, paint, conn.EndTangentFrom, q, paint.Color, arrowSize, arrowWidth);
+            if (pedge.Arrows is ArrowEnds.Start or ArrowEnds.Both) DrawRelationArrow(canvas, paint, conn.StartTangentFrom, p, paint.Color, arrowSize, arrowWidth);
+
+            if (isSelected)
+            {
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = ColorOf(0x3977f2);
+                float dot = 4.5f / Math.Max(.5f, scale);
+                canvas.DrawCircle(p, dot, paint);
+                canvas.DrawCircle(q, dot, paint);
+                float handleR = 5.5f / Math.Max(.5f, scale);
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = SKColors.White;
+                canvas.DrawCircle(conn.BendHandle, handleR, paint);
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = ColorOf(0x3977f2);
+                paint.StrokeWidth = 2f / Math.Max(.5f, scale);
+                canvas.DrawCircle(conn.BendHandle, handleR, paint);
+            }
+        }
+
         foreach (var edge in map.Relations)
         {
-            if (!scene.TryRelationCurve(edge, out var p, out var ctrl, out var q)) continue;
+            if (!scene.TryRelationPath(edge, out var conn) || conn.Points.Length < 2) continue;
+            var p = conn.Points[0];
+            var q = conn.Points[^1];
             bool isSelected = overlay?.SelectedRelation == edge;
             bool isHovered = overlay?.HoveredRelation == edge;
             using var curve = new SKPath();
-            curve.MoveTo(p);
-            curve.QuadTo(ctrl.X, ctrl.Y, q.X, q.Y);
+            ConnectorGeometry.BuildSkPath(curve, conn);
 
             if (isSelected)
             {
@@ -285,8 +412,8 @@ internal static partial class Renderer
             // Subtle directional arrowhead at target endpoint
             float arrowSize = Math.Max(7f, 5f + edge.Thickness * 1.5f) + (isSelected ? 2f : 0f);
             float arrowWidth = Math.Max(2f, edge.Thickness);
-            if (edge.Arrows is ArrowEnds.End or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, q, paint.Color, arrowSize, arrowWidth);
-            if (edge.Arrows is ArrowEnds.Start or ArrowEnds.Both) DrawRelationArrow(canvas, paint, ctrl, p, paint.Color, arrowSize, arrowWidth);
+            if (edge.Arrows is ArrowEnds.End or ArrowEnds.Both) DrawRelationArrow(canvas, paint, conn.EndTangentFrom, q, paint.Color, arrowSize, arrowWidth);
+            if (edge.Arrows is ArrowEnds.Start or ArrowEnds.Both) DrawRelationArrow(canvas, paint, conn.StartTangentFrom, p, paint.Color, arrowSize, arrowWidth);
 
             if (isSelected)
             {
@@ -295,6 +422,15 @@ internal static partial class Renderer
                 float dot = 4.5f / Math.Max(.5f, scale);
                 canvas.DrawCircle(p, dot, paint);
                 canvas.DrawCircle(q, dot, paint);
+                // Uchyt pro ruční posun ohybu spojnice
+                float handleR = 5.5f / Math.Max(.5f, scale);
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = SKColors.White;
+                canvas.DrawCircle(conn.BendHandle, handleR, paint);
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = ColorOf(0x3977f2);
+                paint.StrokeWidth = 2f / Math.Max(.5f, scale);
+                canvas.DrawCircle(conn.BendHandle, handleR, paint);
             }
         }
         paint.PathEffect = null;
@@ -308,11 +444,7 @@ internal static partial class Renderer
             var n = box.Node;
             var s = box.ResolvedStyle;
             var r = box.Bounds;
-            void ShapeAt(SKRect rect)
-            {
-                if (s.Shape == Shape.Ellipse) canvas.DrawOval(rect, paint);
-                else canvas.DrawRoundRect(rect, box.Radius, box.Radius, paint);
-            }
+            void ShapeAt(SKRect rect) => NodeShapes.Draw(canvas, s.Shape, rect, box.Radius, paint);
             paint.Style = SKPaintStyle.Fill;
             paint.Color = ColorOf(s.Fill, s.Opacity);
             ShapeAt(r);
@@ -324,9 +456,15 @@ internal static partial class Renderer
                 paint.StrokeWidth = s.Weight;
                 paint.Color = ColorOf(s.Border);
                 paint.PathEffect = dash;
-                if (dash == null) ShapeAt(r);
-                else DrawOutline(canvas, paint, path => { if (s.Shape == Shape.Ellipse) path.AddOval(r); else AddCard(path, r, box.Radius); });
+                ShapeAt(r);
                 paint.PathEffect = null;
+            }
+            if (s.Shape == Shape.Database)
+            {
+                paint.Style = SKPaintStyle.Stroke;
+                paint.StrokeWidth = MathF.Max(1f, s.Weight);
+                paint.Color = s.Weight > 0 ? ColorOf(s.Border) : ColorOf(LegibleOn(s.Ink, s.Fill, 2.5), 45);
+                NodeShapes.DrawInteriorDetail(canvas, s.Shape, r, paint);
             }
 
             bool isSelected = activeSelection.Contains(n.Id);
@@ -376,7 +514,7 @@ internal static partial class Renderer
             using var font = Box.FontFor(s);
             var card = box.Card;
             float totalContentH = card.TopExtraHeight + box.Lines.Length * box.LineHeight + card.BottomExtraHeight;
-            float top = r.MidY - totalContentH / 2f;
+            float top = r.MidY - totalContentH / 2f + NodeShapes.VerticalContentShift(s.Shape, r);
             if (card.ShowPicture && n.Picture != null)
             {
                 using var image = SKImage.FromEncodedData(n.Picture.Preview);
@@ -409,8 +547,7 @@ internal static partial class Renderer
                 top += 26f;
             }
             float y = top + box.LineHeight / 2f - (font.Metrics.Ascent + font.Metrics.Descent) / 2f;
-            float inset = s.Padding + 4 + s.Weight / 2f + (s.Shape == Shape.Capsule ? r.Height * .325f :
-                s.Shape == Shape.Ellipse ? r.Width * .1479f : 0);
+            float inset = s.Padding + 4 + s.Weight / 2f + NodeShapes.HorizontalInset(s.Shape, r);
             float x = s.Align switch { Alignment.Left => r.Left + inset, Alignment.Right => r.Right - inset, _ => r.MidX };
             foreach (var line in box.Lines)
             {
@@ -444,6 +581,30 @@ internal static partial class Renderer
             DrawGraphic(canvas, visual, paint, map.Layout);
         foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Callout))
             DrawGraphic(canvas, visual, paint, map.Layout);
+        foreach (var pedge in scene.ProcessEdges.Values)
+        {
+            if (pedge.LabelBounds.IsEmpty || string.IsNullOrEmpty(pedge.Label)) continue;
+            var label = pedge.LabelBounds;
+            bool isSelected = overlay?.SelectedIncomingNode == pedge.ChildId;
+            int labelRgb = isSelected ? LegibleOn(0x3977f2, map.Background, 4.5) : LegibleOn(pedge.Color, map.Background, 4.5);
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(map.Background);
+            canvas.DrawRoundRect(label, 4, 4, paint);
+            paint.Style = SKPaintStyle.Stroke;
+            paint.Color = isSelected ? ColorOf(labelRgb) : ColorOf(labelRgb, 60);
+            paint.StrokeWidth = isSelected ? 1.8f : 1f;
+            canvas.DrawRoundRect(label, 4, 4, paint);
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(labelRgb);
+            using var font = Box.FontFor(new Style { Size = 14 });
+            var lines = pedge.Label.ReplaceLineEndings("\n").Split('\n');
+            float y = label.Top + 4 - font.Metrics.Ascent;
+            foreach (var line in lines)
+            {
+                canvas.DrawText(line, label.MidX, y, SKTextAlign.Center, font, paint);
+                y += font.Spacing;
+            }
+        }
         foreach (var edge in map.Relations)
         {
             if (!scene.TryRelationLabel(edge, out var label)) continue;
@@ -467,10 +628,58 @@ internal static partial class Renderer
                 y += font.Spacing;
             }
         }
+
+        // Body pro tažení nové spojnice z okrajů vybraného uzlu (Vývojový, Síť, Volné)
+        if (overlay is { ShowEdgeDots: true, PrimaryNode: Guid dotId } && overlay.Selection.Count == 1
+            && scene.Boxes.TryGetValue(dotId, out var dotBox))
+        {
+            float inv = 1f / Math.Max(.45f, scale);
+            float dotR = 4.6f * inv;
+            foreach (var side in new[] { AnchorSide.Top, AnchorSide.Right, AnchorSide.Bottom, AnchorSide.Left })
+            {
+                var pt = NodeShapes.SidePoint(dotBox.Bounds, dotBox.ResolvedStyle.Shape, side);
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = SKColors.White;
+                canvas.DrawCircle(pt, dotR, paint);
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = ColorOf(0x2f6feb);
+                paint.StrokeWidth = 1.8f * inv;
+                canvas.DrawCircle(pt, dotR, paint);
+            }
+        }
+
+        // Náhled tažené nové spojnice (přerušovaná modrá šipka)
+        if (overlay?.ConnectorDrag is { } drag)
+        {
+            float inv = 1f / Math.Max(.45f, scale);
+            paint.Style = SKPaintStyle.Stroke;
+            paint.Color = ColorOf(0x2f6feb);
+            paint.StrokeWidth = 2.2f * inv;
+            using var dragDash = SKPathEffect.CreateDash([6f * inv, 4f * inv], 0);
+            paint.PathEffect = dragDash;
+            canvas.DrawLine(drag.StartWorld, drag.CurrentWorld, paint);
+            paint.PathEffect = null;
+            DrawRelationArrow(canvas, paint, drag.StartWorld, drag.CurrentWorld, ColorOf(0x2f6feb), 10f * inv, 2.2f * inv);
+        }
     }
 
     internal static SKPoint FoldBadgeCenter(Map map, Geometry scene, Box box)
     {
+        if (map.Layout == Structure.Process)
+            return map.Direction == ProcessDirection.TopDown
+                ? new(box.Bounds.MidX, box.Bounds.Bottom)
+                : new(box.Bounds.Right, box.Bounds.MidY);
+        if (map.Layout == Structure.Matrix)
+            return new(box.Bounds.Right, box.Bounds.MidY);
+        if (map.Layout == Structure.Cycle && box.Node.Id != map.RootId && scene.RadialAngles.TryGetValue(box.Node.Id, out float cAng))
+        {
+            float cos = MathF.Cos(cAng), sin = MathF.Sin(cAng);
+            float hw = box.Bounds.Width * 0.5f, hh = box.Bounds.Height * 0.5f;
+            float tx = MathF.Abs(cos) > 1e-4f ? hw / MathF.Abs(cos) : float.PositiveInfinity;
+            float ty = MathF.Abs(sin) > 1e-4f ? hh / MathF.Abs(sin) : float.PositiveInfinity;
+            float t = MathF.Min(tx, ty);
+            return new(box.Bounds.MidX + cos * t, box.Bounds.MidY + sin * t);
+        }
         if (map.Layout == Structure.Timeline)
         {
             if (box.Node.Id == map.RootId) return new(box.Bounds.Right, box.Bounds.MidY);

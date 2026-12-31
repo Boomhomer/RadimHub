@@ -7,9 +7,11 @@ internal sealed partial class Workspace
         CommitInspectorContent();
         selected.Clear();
         selectedRelation = null;
+        selectedIncomingNode = null;
         selectedGraphic = id;
         SyncInspector();
         UpdateStatus();
+        UpdateAlignmentBar();
         canvas.Invalidate();
     }
 

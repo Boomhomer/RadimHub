@@ -32,13 +32,16 @@ internal sealed partial class Workspace : UserControl
     private readonly Viewport view = new();
     private readonly HashSet<Guid> selected = [];
     private Relation? selectedRelation;
+    private Guid? selectedIncomingNode;
     private Guid? selectedGraphic;
     private Guid? hoveredNode;
     private Guid? dropTargetNode;
     private Relation? hoveredRelation;
+    private Guid? hoveredIncomingNode;
     internal Map Document => active.Document;
     private Geometry scene;
-    private bool syncing, autoFit = true, darkTheme, showGrid = true, showMinimap = true, focusMode;
+    private bool syncing, autoFit = true, darkTheme, showGrid = true, showMinimap = true, snapToGrid, focusMode;
+    private AlignmentBar? alignmentBar;
     private bool searchBarVisible = false;
     private PopupHost? structurePopup = null;
     private PopupHost? themePopup = null;
@@ -99,6 +102,7 @@ internal sealed partial class Workspace : UserControl
         BuildToolbar();
         BuildDocumentTabs();
         BuildCanvasChrome();
+        BuildAlignmentBar();
         BuildLibrary(left);
         BuildInspector();
         BuildGalleries();
@@ -118,6 +122,7 @@ internal sealed partial class Workspace : UserControl
             }
             lastCanvasSize = canvas.ClientSize;
             UpdateCanvasChromeStatus();
+            UpdateAlignmentBar();
         };
         Resize += (_, _) =>
         {
@@ -338,10 +343,10 @@ internal sealed partial class Workspace : UserControl
 
     private void BuildGalleries()
     {
-        popupStructureGallery = new StructureGallery(compact: false, mode =>
+        popupStructureGallery = new StructureGallery(compact: false, variant =>
         {
             structurePopup?.Close();
-            SwitchStructure(mode);
+            SwitchStructureVariant(variant);
         });
         structurePopup = new PopupHost(popupStructureGallery);
 
@@ -352,7 +357,7 @@ internal sealed partial class Workspace : UserControl
         themePopup = new PopupHost(popupThemeGallery);
 
         inspectorStructureSlot.Controls.Clear();
-        inspectorStructureGallery = new StructureGallery(compact: true, SwitchStructure) { Dock = DockStyle.Top };
+        inspectorStructureGallery = new StructureGallery(compact: true, SwitchStructureVariant) { Dock = DockStyle.Top };
         inspectorStructureSlot.Controls.Add(inspectorStructureGallery);
 
         inspectorThemeSlot.Controls.Clear();
@@ -370,7 +375,7 @@ internal sealed partial class Workspace : UserControl
         if (searchBarVisible) { searchInput.Focus(); searchInput.SelectAll(); }
         else OpenSearchBar();
     }
-    private void RefreshStructurePopup() => popupStructureGallery?.UpdateSelection(Document.Layout);
+    private void RefreshStructurePopup() => popupStructureGallery?.UpdateSelection(StructureRules.ActiveVariant(Document));
     private void RefreshThemePopup() => popupThemeGallery?.RefreshItems(library.Themes, Document.Theme);
     private void RefreshThemeGalleries()
     {
@@ -379,7 +384,7 @@ internal sealed partial class Workspace : UserControl
     }
     private void RefreshInspectorGalleries()
     {
-        inspectorStructureGallery?.UpdateSelection(Document.Layout);
+        inspectorStructureGallery?.UpdateSelection(StructureRules.ActiveVariant(Document));
         inspectorThemeGallery?.RefreshItems(library.Themes, Document.Theme);
     }
 
@@ -402,6 +407,7 @@ internal sealed partial class Workspace : UserControl
         popupThemeGallery?.ApplyTheme(dark, accent);
         inspectorThemeGallery?.ApplyTheme(dark, accent);
         floatingPalette?.ApplyTheme(dark, accent);
+        alignmentBar?.ApplyTheme(dark, accent);
         SyncInspector();
         SyncToolbarState();
     }
@@ -435,6 +441,12 @@ internal sealed partial class Workspace : UserControl
             var topLeft = view.World(Point.Empty);
             var bottomRight = view.World(new Point(canvas.Width, canvas.Height));
             var visibleWorld = new SKRect(topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y);
+            bool showEdgeDots = !focusMode
+                && Document.Layout is Structure.Process or Structure.Network or Structure.Free
+                && selected.Count == 1 && !dragging && !pan && !marquee && !draggingNewConnector;
+            var dragPreview = draggingNewConnector
+                ? new ConnectorDragPreview(connectorDragStartWorld, connectorDragCurrentWorld)
+                : null;
             var overlay = new EditorOverlay(
                 selected,
                 selected.Count > 0 ? Primary : null,
@@ -443,7 +455,11 @@ internal sealed partial class Workspace : UserControl
                 selectedRelation,
                 hoveredRelation,
                 showGrid,
-                visibleWorld);
+                visibleWorld,
+                selectedIncomingNode,
+                hoveredIncomingNode,
+                dragPreview,
+                showEdgeDots);
             var paintScene = preview == null ? scene : new Geometry(preview);
             Renderer.Draw(c, preview ?? Document, paintScene, selected, view.Scale, overlay);
             if (selectedGraphic is Guid graphic && paintScene.GraphicVisuals.TryGetValue(graphic, out var visual))
@@ -546,18 +562,62 @@ internal sealed partial class Workspace : UserControl
         selected.RemoveWhere(id => !scene.Boxes.ContainsKey(id));
         if (selectedRelation != null && !Document.Relations.Contains(selectedRelation))
             selectedRelation = null;
+        if (selectedIncomingNode is Guid incId && !scene.ProcessEdges.ContainsKey(incId))
+            selectedIncomingNode = null;
         if (selectedGraphic is Guid graphic && !scene.GraphicVisuals.ContainsKey(graphic)) selectedGraphic = null;
         if (hoveredNode != null && !scene.Boxes.ContainsKey(hoveredNode.Value))
             hoveredNode = null;
         if (hoveredRelation != null && !Document.Relations.Contains(hoveredRelation))
             hoveredRelation = null;
+        if (hoveredIncomingNode is Guid hInc && !scene.ProcessEdges.ContainsKey(hInc))
+            hoveredIncomingNode = null;
         if (fit || autoFit) Fit();
         RefreshSheetBar();
         SyncInspector();
         UpdateStatus();
         UpdateMinimap();
+        UpdateAlignmentBar();
         canvas.Invalidate();
         ScheduleRecovery();
+    }
+
+    private void BuildAlignmentBar()
+    {
+        alignmentBar = new AlignmentBar(tips);
+        alignmentBar.AlignRequested += kind =>
+        {
+            if (selected.Count < 2) return;
+            var next = Document.AlignNodes(selected, kind, scene);
+            if (!ReferenceEquals(next, Document)) Apply(next);
+        };
+        alignmentBar.DistributeRequested += kind =>
+        {
+            if (selected.Count < 3) return;
+            var next = Document.DistributeNodes(selected, kind, scene);
+            if (!ReferenceEquals(next, Document)) Apply(next);
+        };
+        alignmentBar.SnapToggled += () => SetSnapToGrid(!snapToGrid);
+        canvas.Controls.Add(alignmentBar);
+    }
+
+    internal void SetSnapToGrid(bool enabled)
+    {
+        if (snapToGrid == enabled) return;
+        snapToGrid = enabled;
+        UpdateAlignmentBar();
+        SyncInspector();
+    }
+
+    private void UpdateAlignmentBar()
+    {
+        if (alignmentBar == null) return;
+        bool visible = !focusMode && StructureRules.UsesManualPositions(Document.Layout) && selected.Count >= 2
+            && canvas.ClientSize.Width >= alignmentBar.Width + 16;
+        alignmentBar.Visible = visible;
+        if (!visible) return;
+        alignmentBar.UpdateState(selected.Count, snapToGrid);
+        alignmentBar.Location = new Point(Math.Max(8, (canvas.ClientSize.Width - alignmentBar.Width) / 2), LogicalToDeviceUnits(10));
+        alignmentBar.BringToFront();
     }
 
     private void UpdateStatus()

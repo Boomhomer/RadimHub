@@ -266,12 +266,14 @@ internal static class StyleResolver
             // chain[0] = node, chain[^1] = root (or free-topic root)
             int depth = chain[^1].Id == sheet.RootId ? chain.Count - 1 : chain.Count;
 
-            // 1. Theme base by depth
-            Style resolved = node.Id == sheet.RootId
-                ? theme.Root
-                : depth == 1
-                    ? theme.Main
-                    : theme.Topic;
+            // 1. Theme base by depth (v Síti se kořen kreslí jako běžný uzel)
+            Style resolved = sheet.Layout == Structure.Network
+                ? theme.Topic
+                : node.Id == sheet.RootId
+                    ? theme.Root
+                    : depth == 1
+                        ? theme.Main
+                        : theme.Topic;
 
             // 2. Palette rule for main branches & subtopics
             if (palette != null && palette.Colors.Length > 0 && chain[^1].Id == sheet.RootId && chain.Count >= 2)

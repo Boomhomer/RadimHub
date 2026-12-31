@@ -1,6 +1,6 @@
 # Mastermind 0.9.0: nové druhy diagramů
 
-**Stav: schváleno Radimem 31. 12. 2026, nic není naprogramované.** Schválení platí pro rozsah 0.9.0, náhledy, testy bez plné regrese, akceptaci a rozdělení na tři vydání. Upřesňuje a zmenšuje [původní plán z 25. 12. 2026](#původní-plán-25-12-2026), který zůstává níže jako podklad pro 0.9.1 a 0.9.2. Kde se liší, platí tato část. Kde a kdy se začne programovat, určí Radim zvlášť.
+**Stav: dokončeno a sloučeno do `main` 31. 12. 2026 jako Mastermind `0.9.0`.** Schválení platí pro rozsah 0.9.0, náhledy, testy bez plné regrese, akceptaci a rozdělení na tři vydání. Upřesňuje a zmenšuje [původní plán z 25. 12. 2026](#původní-plán-25-12-2026), který zůstává níže jako podklad pro 0.9.1 a 0.9.2. Kde se liší, platí tato část.
 
 **Základ:** vydaný Mastermind 0.8.0. Návrh vychází ze čtení kódu v `main` afc1b6b, nic nebylo spuštěno. Značka **[O]** je ověřeno v kódu, **[P]** je předpoklad k ověření v bloku A.
 
@@ -158,7 +158,17 @@ Schválením plánu Radim schvaluje rozsah, náhledy, testy a tyto podmínky. Za
 
 ## Stav předání 0.9.0
 
-- 31. 12. 2026: plán a náhledy schválené. Kód ani testy nezačaly, začátek a místo programování určí Radim.
+- 31. 12. 2026: plán a náhledy schválené.
+- 31. 12. 2026: implementace bloků A–D dokončena na větvi `feature/mastermind-0.9.0`, verze Mastermindu zvýšena na `0.9.0` a sloučeno do `main` (se souhlasem Radima; společné části, Shell `1.4.0` ani ostrý profil beze změny):
+  - **Blok A:** formát `.mmind` verze 7 (s odmítnutím prvků v7 v souborech v1–v6 a zpětným načtením v1–v6), 5 nových tvarů (`Rozhodnutí`, `Data`, `Příprava`, `Databáze`, `Dokument`) + vizuální 3×3 výběr tvarů (`ShapePicker`), vedení spojnic (`Přímá`, `Lomená`, `Oblouk`), strany kotev, ruční úchyt ohybu, posun popisku, rychlé volby `Ano`/`Ne`, tlačítko `Vrátit automatické vedení`, řazení sourozenců (`Alt+šipky`) napříč všemi strukturami a opakování zápisu knihovny při přechodné chybě přístupu.
+  - **Blok B:** `Vývojový diagram` (`Process/TopDown`) a `Procesní řada` (`Process/LeftRight`) s vrstveným DAG rozložením, zpětnými šipkami po straně, jednotným výběrem a inspektorem `Spojnice` pro vstupní šipky kroků i vztahy, mazáním kroku uprostřed se spojením sousedů, `Síť` (volné uzly, kořen jako běžný uzel, převzetí kořene při smazání), tažení nové spojnice z okrajových bodů vybraného uzlu (puštění do prázdna založí nový uzel) a plovoucí lišta zarovnání/rozložení + přichytávání k mřížce (`Alt` potlačí, výchozí vypnuto).
+  - **Blok C:** `Matice 2×2` (`SWOT` a `Matice priorit` se 4 editovatelnými popisky os v inspektoru, přesun položek tažením do obdélníku pole, další pole v řadách po dvou, ohraničení/souhrny uložené ale nevykreslované, komentáře zachované), `Cyklus` (hlavní témata v kruhu po směru hodin se směrovými šipkami, podtémata vně kruhu), galerie struktur ve 4 skupinách (13 voleb), 8 nových šablon (celkem 16 továrních šablon), výměnný JSON v2 (v1 se čte dál, Markdown/OPML hlásí vynechané vztahy a popisky vstupních šipek).
+  - **Blok D a ověření (Release, 0 varování, 0 chyb):**
+    - `--mastermind-090`: **4/4 PASS** (Bloky A–D, PNG/PDF/SVG exporty a `PrintLayout` všech 6 nových diagramů, 200uzlové mapy, **bajtová shoda PNG 7/7 starých struktur proti vydanému 0.8.0 v `artifacts/current`**).
+    - Všech 9 dosavadních sad Mastermindu (`--mastermind-ds` 6/6, `--mastermind-nc` 6/6, `--mastermind-gs` 5/5, `--mastermind-gs-rf` 4/4, `--mastermind-dm` 9/9, `--mastermind-dx` 8/8, `--mastermind-gs-storage` 1/1, `--mastermind` 4/4, `--mastermind-backup` 1/1): **44/44 PASS** (celkem **48/48 PASS**).
+    - Izolovaný kandidát připraven v `artifacts/candidates/mastermind/app` (s izolovanými daty v `artifacts/candidates/mastermind/data`, ostrý profil nedotčen).
+    - Vizuální kontrola skutečného okna (světlo/tma, malé okno 840×600) odpovídá návrhům `1-proces.png` až `5-cyklus.png`.
+    - **Ruční kontrola na Windows (P8):** 150 % DPI a fyzický tisk do `Microsoft Print to PDF` necháno k ověření v izolovaném kandidátu.
 
 ---
 

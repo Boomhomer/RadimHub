@@ -212,7 +212,7 @@ internal static class MastermindExchangeTests
         }
         JsonObject First(JsonObject j) => j["sheets"]![0]!["topics"]![0]!.AsObject();
         Bad(j => j["format"] = "jiný", "není výměnný JSON");
-        Bad(j => j["version"] = 2, "verzi");
+        Bad(j => j["version"] = 3, "verzi");
         Bad(j => j["sheets"] = new JsonArray(), "žádný list");
         Bad(j => j["cizí"] = 1, "neznámou položku");
         Bad(j => First(j)["children"]![0]!["id"] = "t1", "opakuje");
@@ -223,7 +223,7 @@ internal static class MastermindExchangeTests
         Bad(j => First(j)["target"] = new JsonObject { ["topic"] = "t99" }, "neexistující téma");
         Bad(j => First(j)["children"]!.AsArray().Add(null), "prázdnou položku");
         Reject(() => Exchange.Parse(Encoding.UTF8.GetBytes(good[..^20]), ExchangeFormat.Json, "x"));
-        Reject(() => Exchange.Parse(Encoding.UTF8.GetBytes(good.Replace("\"version\": 1", "\"version\": 1, \"version\": 1")), ExchangeFormat.Json, "x"));
+        Reject(() => Exchange.Parse(Encoding.UTF8.GetBytes(good.Replace("\"version\": 2", "\"version\": 2, \"version\": 2")), ExchangeFormat.Json, "x"));
         Reject(() => Exchange.Parse("[]"u8.ToArray(), ExchangeFormat.Json, "x"));
         var soft = JsonNode.Parse(good)!.AsObject();
         First(soft)["icon"] = "neznámá";

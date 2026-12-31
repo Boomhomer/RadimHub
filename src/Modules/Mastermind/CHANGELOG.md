@@ -1,5 +1,18 @@
 # Mastermind
 
+## 0.9.0 – 2026-12-31
+
+Etapa **Nové druhy diagramů**:
+
+- **Šest nových diagramů:** Vývojový diagram (shora dolů), Procesní řada (zleva doprava), Síť (volné uzly bez povinného středu, kořen jako běžný uzel), Matice 2×2 (SWOT a Matice priorit se 4 popisky os a přesouváním položek mezi poli) a Cyklus (kroky v kruhu po směru hodin se směrovými šipkami a podtématy vně kruhu).
+- **Nová galerie struktur:** 13 voleb rozdělených do skupin Mapy, Postup a čas, Souvislosti a Rozbor. Přepnutí hotové mapy je jeden krok Zpět a zachová všechna data i ruční pozice.
+- **Pět nových tvarů a vizuální výběr:** Rozhodnutí, Data, Příprava, Databáze a Dokument se vybírají z 3×3 obrázkové mřížky v inspektoru a platí ve všech strukturách.
+- **Spojnice, kroky a pořadí:** tažení nové spojnice z okrajových bodů vybraného uzlu (puštění do prázdna založí nový uzel), vedení Přímá / Lomená / Oblouk, volba strany začátku a konce, ruční úchyt ohybu a posun popisku, rychlé volby Ano / Ne, jednotný inspektor Spojnice pro vstupní šipky postupu i vztahy, mazání kroku uprostřed postupu se spojením sousedů a řazení sourozenců klávesami `Alt+šipky` napříč všemi strukturami.
+- **Zarovnání a mřížka:** plovoucí lišta pro zarovnání (6 směrů), rozložení (vodorovně / svisle) a přichytávání k mřížce (výchozí vypnuto, `Alt` při tažení potlačí) v Síti a Volném rozložení.
+- **Osm nových šablon:** Procesní diagram, Rozhodovací strom, Zákaznická cesta, SWOT, Eisenhowerova matice, PDCA, Síť závislostí a Architektura aplikace (celkem 16 továrních šablon).
+- **Formát `.mmind` v7 a výměnný JSON v2:** staré mapy v1–v6 se otevírají beze změny vzhledu (ověřena bajtová shoda PNG všech 7 starých struktur proti 0.8.0), v7 soubor verze 0.8.0 neotevře. JSON v2 přenáší nové struktury, směr, popisky os, popisek vstupní šipky a vedení vztahů; JSON v1 se čte dál.
+- **Oprava zápisu knihovny:** opakování přesunu souboru při přechodném zámku (`UnauthorizedAccessException` / sdílení souboru).
+
 ## 0.8.0 – 2026-12-30
 
 Etapa **Data Exchange & Print (MM-DX)**:

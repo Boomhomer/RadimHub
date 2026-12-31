@@ -24,14 +24,14 @@ internal static class ClipboardContent
         var ids = source.Branches(tops);
         var fragment = Map.New() with { DocumentId = source.DocumentId };
         var sourceGeometry = new Geometry(source, true);
-        var root = fragment.Nodes[0] with { Manual = source.Layout == Structure.Free ? new Position(0, 0) : null };
+        var root = fragment.Nodes[0] with { Manual = StructureRules.UsesManualPositions(source.Layout) ? new Position(0, 0) : null };
         var topOrder = tops.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
         var nodes = source.Nodes.Where(n => ids.Contains(n.Id)).Select(n =>
         {
             var positioned = n with { Manual = n.Manual ?? sourceGeometry.Boxes[n.Id].Center };
             return topOrder.TryGetValue(n.Id, out var i) ? positioned with { ParentId = root.Id, Order = i } : positioned;
         }).ToArray();
-        var result = (fragment with { Layout = source.Layout == Structure.Free ? Structure.Free : Structure.Tree, Nodes = [root, .. nodes],
+        var result = (fragment with { Layout = StructureRules.UsesManualPositions(source.Layout) ? Structure.Free : Structure.Tree, Nodes = [root, .. nodes],
             Relations = source.Relations.Where(r => ids.Contains(r.From) && ids.Contains(r.To)).ToArray(),
             Graphics = source.Graphics.Where(g => g.Members.All(ids.Contains)).ToArray() }).PruneGraphics();
         result.Validate();
@@ -50,15 +50,16 @@ internal static class ClipboardContent
         var topNodes = original.Where(n => n.ParentId == fragment.RootId).OrderBy(n => n.Order).ToArray();
         var topOrders = topNodes.ToDictionary(n => n.Id, _ => nextOrder++);
         var firstTop = topNodes[0];
-        var parentCenter = target.Layout == Structure.Free ? new Geometry(target, true).Boxes[parent].Center : default;
-        float shiftX = target.Layout == Structure.Free ? parentCenter.X + 180 - firstTop.Manual!.Value.X : 0;
-        float shiftY = target.Layout == Structure.Free ? parentCenter.Y - firstTop.Manual!.Value.Y : 0;
+        bool manualTarget = StructureRules.UsesManualPositions(target.Layout);
+        var parentCenter = manualTarget ? new Geometry(target, true).Boxes[parent].Center : default;
+        float shiftX = manualTarget ? parentCenter.X + 180 - firstTop.Manual!.Value.X : 0;
+        float shiftY = manualTarget ? parentCenter.Y - firstTop.Manual!.Value.Y : 0;
         var nodes = original.Select(n =>
         {
             bool top = n.ParentId == fragment.RootId;
             return n with { Id = identities[n.Id], ParentId = top ? parent : identities[n.ParentId!.Value],
                 Order = top ? topOrders[n.Id] : n.Order,
-                Manual = target.Layout == Structure.Free ? n.Manual!.Value.Move(shiftX, shiftY) : n.Manual,
+                Manual = manualTarget ? n.Manual!.Value.Move(shiftX, shiftY) : n.Manual,
                 InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, target.SheetId),
                 Attachments = n.Attachments.Select(a => a with { Id = Guid.NewGuid() }).ToArray() };
         }).ToArray();
@@ -83,7 +84,7 @@ internal static class ClipboardContent
         {
             Id = identities[n.Id],
             ParentId = topSet.Contains(n.Id) ? n.ParentId : identities[n.ParentId!.Value],
-            Manual = source.Layout == Structure.Free ? n.Manual!.Value.Move(40, 40) : n.Manual,
+            Manual = StructureRules.UsesManualPositions(source.Layout) ? n.Manual!.Value.Move(40, 40) : n.Manual,
             InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, source.SheetId),
             Attachments = n.Attachments.Select(a => a with { Id = Guid.NewGuid() }).ToArray()
         }).ToArray();

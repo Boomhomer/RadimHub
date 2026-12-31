@@ -221,7 +221,7 @@ internal static class MastermindGraphicsStylesTests
                     using var sr = new StreamReader(s, Encoding.UTF8);
                     string content = sr.ReadToEnd();
                     if (entry.FullName == "map.json")
-                        content = content.Replace("\"version\":6", "\"version\":5", StringComparison.Ordinal);
+                        content = content.Replace($"\"version\":{MapFile.CurrentVersion}", "\"version\":5", StringComparison.Ordinal);
                     using var d = dstZip.CreateEntry(entry.FullName).Open();
                     byte[] data = Encoding.UTF8.GetBytes(content);
                     d.Write(data, 0, data.Length);
@@ -237,7 +237,7 @@ internal static class MastermindGraphicsStylesTests
 
     public static void RunBlock04TemplatesAndFloatingPalette()
     {
-        Require(MapTemplates.BuiltIn.Length == 8, $"Expected 8 built-in templates, got {MapTemplates.BuiltIn.Length}");
+        Require(MapTemplates.BuiltIn.Length == 16, $"Expected 16 built-in templates, got {MapTemplates.BuiltIn.Length}");
         foreach (var bt in MapTemplates.BuiltIn)
         {
             var m = bt.Create();
