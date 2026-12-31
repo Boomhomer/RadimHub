@@ -1,4 +1,170 @@
-# Mastermind 0.9.0 — Advanced Diagrams & Visual Design (MM-AVD)
+# Mastermind 0.9.0: nové druhy diagramů
+
+**Stav: návrh ke schválení z 31. 12. 2026, nic není naprogramované.** Upřesňuje a zmenšuje [původní plán z 25. 12. 2026](#původní-plán-25-12-2026), který zůstává níže jako podklad pro 0.9.1 a 0.9.2. Kde se liší, platí po schválení tato část. Kde a kdy se začne programovat, určí Radim zvlášť.
+
+**Základ:** vydaný Mastermind 0.8.0. Návrh vychází ze čtení kódu v `main` afc1b6b, nic nebylo spuštěno. Značka **[O]** je ověřeno v kódu, **[P]** je předpoklad k ověření v bloku A.
+
+## P1. Záměr
+
+- Nakreslím postup s rozhodnutím, větvemi Ano a Ne a návratem o krok zpět.
+- Rozdělím úkoly podle důležitosti nebo firmu podle SWOT a položky mezi poli jen přetáhnu.
+- Zakreslím, co na čem závisí, bez povinného středu mapy.
+- Hotovou mapu do nového diagramu přepnu a zase zpět, bez přepisování.
+
+Jeden uživatel, Windows 11, mapy nejčastěji do 50 témat, výjimečně kolem 200.
+
+## P2. Rozdělení na tři vydání
+
+Původní rozsah byl jedna velká etapa s náročností 8/10. Navrhuji tři menší vydání, která na sebe navazují. Nic z původního plánu se neruší.
+
+| Verze | Obsah | Náročnost |
+|---|---|---|
+| **0.9.0** | Šest diagramů, pět tvarů, vedení spojnic, zarovnání, osm šablon | 7/10 |
+| **0.9.1** | Osm motivů, osm palet, editor motivu s živým náhledem, čtyři šablony | 5/10 |
+| **0.9.2** | Vlastní SVG ikony a ilustrace, rozhodnutí o nových značkách na tématech | 6/10 |
+
+Důvod: 0.9.0 mění formát map a kreslení, 0.9.1 jen vzhled a 0.9.2 čte cizí soubory a možná přidá knihovnu. Každá část jde vyzkoušet a případně opravit samostatně. Schvaluje se teď jen 0.9.0 a toto rozdělení. 0.9.1 a 0.9.2 dostanou vlastní stručný plán.
+
+## P3. Náhledy
+
+Určují rozložení, texty a směr vzhledu, obsah je vymyšlený. Vedle PNG leží stejnojmenné SVG s přesnými rozměry a barvami. Místo celé SVG sady z původního plánu stačí tyto podklady, miniatury šablon a struktur kreslí aplikace sama.
+
+| Obrazovka | Náhled |
+|---|---|
+| 1. Vývojový diagram a vlastnosti spojnice | [png](design/mastermind-090/1-proces.png) |
+| 2. SWOT, tmavě, přesun položky | [png](design/mastermind-090/2-swot.png) |
+| 3. Matice priorit | [png](design/mastermind-090/3-priority.png) |
+| 4. Síť, tvary, zarovnání, tažení nové spojnice | [png](design/mastermind-090/4-sit.png) |
+| 5. Cyklus a nová galerie struktur | [png](design/mastermind-090/5-cyklus.png) |
+| 6. Osm motivů, až pro 0.9.1 | [png](design/mastermind-090/6-motivy-0.9.1.png) |
+
+## P4. Rozsah 0.9.0
+
+### 1. Šest diagramů
+
+| Diagram | Jak se chová |
+|---|---|
+| **Vývojový** | Kroky shora dolů, rozhodnutí, popsané větve, návratové šipky. Rozloží se sám. |
+| **Procesní řada** | Totéž zleva doprava. Oba směry jdou kdykoli přepnout. |
+| **Síť** | Volně rozmístěné uzly bez povinného středu, pojmenované spojnice, i několik oddělených skupin. |
+| **SWOT** | Čtyři pole s položkami. Pole jsou běžná hlavní témata, jdou přejmenovat a obarvit. |
+| **Priority** | Stejná matice s popisky os. Připravené názvy: Udělat hned, Naplánovat, Předat dál, Vypustit. |
+| **Cyklus** | Hlavní témata v kruhu po směru hodin, mezi nimi šipky, od posledního k prvnímu. Podtémata vně kruhu. |
+
+- **Galerie struktur** se rozdělí na Mapy, Postup a čas, Souvislosti a Rozbor. Celkem 13 voleb.
+- **Přepnutí** hotové mapy je jeden krok Zpět. Zachová texty, poznámky, přílohy, odkazy, vztahy, vlastní vzhled i uložené ruční pozice.
+- **Matice s jiným počtem hlavních témat než čtyři** nic neskryje. Další pole pokračují v další řadě po dvou. Názvy polí se doplní jen do nové prázdné mapy.
+- Nové diagramy platí pro celý list, ne pro jednu větev. Stejně to dnes má Časová osa, Ishikawa a Radiální **[O]**.
+
+### 2. Práce s kroky a spojnicemi
+
+- **Tažením z okraje** vybraného uzlu vznikne spojnice. Puštění do prázdna založí nový uzel. Funguje ve vývojovém diagramu, řadě, síti a volném rozložení. Tab a Enter fungují dál.
+- **Vedení:** přímé, lomené, nebo oblouk. Strana začátku a konce je automatická, nebo zvolená. Jedním úchytem jde čára odsunout, popisek jde posunout zvlášť. Posuny drží při přesunu uzlů a tlačítko je vrátí na automatické.
+- **Popisek** má rychlé volby Ano a Ne.
+- **Smazání kroku** uprostřed postupu smaže jen ten krok a napojí sousedy. V mapách se dál maže celá větev.
+- **Pořadí:** Alt+šipky posunou téma mezi sourozenci dřív nebo později. Dnes to nejde vůbec **[O]** a v cyklu, matici i postupu je to nutné. Bude to fungovat i ve starých strukturách.
+
+### 3. Tvary
+
+Přibude Rozhodnutí, Data, Příprava, Databáze a Dokument ke čtyřem dnešním. Vybírají se z obrázků místo rozbalovacího seznamu a platí ve všech strukturách. Uzel se zvětší tak, aby se text do tvaru vešel.
+
+### 4. Zarovnání
+
+Při výběru dvou a více uzlů v síti a volném rozložení se ukáže lišta: zarovnat na hrany nebo středy a rozložit rovnoměrně. Přichytávání k mřížce jde zapnout, Alt ho při tažení potlačí. Výchozí stav je vypnuto. Každá akce je jeden krok Zpět.
+
+### 5. Osm šablon
+
+Procesní diagram, Rozhodovací strom, Zákaznická cesta, SWOT, Eisenhowerova matice, PDCA, Síť závislostí a Architektura aplikace. Všechny jsou běžné upravitelné mapy.
+
+### 6. Oprava zápisu knihovny
+
+Uložení knihovny map občas skončí odepřeným přístupem, když soubor krátce drží jiný program (nález z 0.8.0). Zápis se před hlášením chyby několikrát krátce zopakuje. Je to malá oprava uvnitř Mastermindu a chrání data, proto ji navrhuji přibrat.
+
+### Nutné, užitečné a volitelné
+
+| Zařazení | Položky |
+|---|---|
+| Nutné | Diagramy, tažení spojnic, lomené vedení a popisky, pořadí sourozenců, tvary Rozhodnutí a Data, formát a export |
+| Užitečné, v rozsahu | Zbylé tři tvary, zarovnání a mřížka, šablony, oprava zápisu knihovny |
+| Mimo rozsah | viz následující část |
+
+### Co jde jinam
+
+| Položka | Kam |
+|---|---|
+| Osm motivů a palet, editor motivu, šablony PESTLE, Projektový plán, Produktová roadmapa, Porovnání variant | **0.9.1** |
+| Vlastní SVG ikony a ilustrace, výměna znaků na tématech za značky z katalogu | **0.9.2** |
+| Rodokmen (rozhodnutí Radima 31. 12. 2026) | **0.10.0** |
+| Víc ručních bodů na jedné spojnici, cyklus proti směru hodin, vlastní počet sloupců matice, dráhy (kdo krok dělá) | **0.10.0**, návrh |
+| Export více listů najednou, vícestránkové PDF, Excel a CSV | **0.10.0**, návrh |
+| Otevírání `.mmind` z Průzkumníka, záloha rozložení oken, zápis zotavovací kopie mimo hlavní vlákno | **0.10.0**, návrh; první položka mění Shell |
+| Zkratky po otevření z Domů až po kliknutí (Shell), překreslení rozbalovacího pole (Controls) | samostatná malá oprava společných částí, neschválená |
+| Kompatibilita .xmind | odložená jako dosud |
+| BPMN a UML, simulace, obecný editor SVG | nedělá se, tak už původní plán |
+
+Memoir počítá s SVG obrázky „nejdřív po Mastermindu 0.9.0“. Po schválení rozdělení to znamená po **0.9.2**.
+
+## P5. Data a zálohy
+
+- **Formát `.mmind` se zvýší z verze 6 na 7.** Čtečka 0.8.0 neznámé položky i verze odmítá **[O]**, takže bez zvýšení to nejde. Staré mapy 1 až 6 se otevřou beze změny vzhledu.
+- **Mapu uloženou v 0.9.0 už 0.8.0 neotevře**, ani když nové diagramy nepoužívá. Odmítne ji bez přepsání. Stejné to bylo u předchozích verzí. Před aktualizací proto udělat zálohu.
+- **Limity zůstávají:** 16 MiB na mapu, 10 000 témat.
+- **Zálohy** se nemění, mapy se zálohují jako celé soubory. Shell, Backup ani Restore se neupravují **[P]**, potvrdí test zálohy a obnovy.
+- **Výměnný JSON** dostane verzi 2 s novými strukturami, popiskem vstupní šipky a vedením vztahů. Verze 1 se čte dál. Markdown a OPML přenesou osnovu jako dnes a na vynechané spojnice upozorní.
+
+## P6. Technický návrh
+
+- **Struktury:** `Structure` rozšířit o `Process`, `Matrix`, `Cycle` a `Network`. Vývojový diagram a řada jsou `Process` s volbou směru, SWOT a Priority jsou `Matrix`. Směr a čtyři popisky os patří k listu.
+- **Postup** používá dál rodiče a pořadí: hlavní vstupní šipka kroku je vazba na rodiče, ostatní šipky včetně návratů jsou vztahy. Osnova, dědění vzhledu, schránka, sbalování a převod do mapy proto fungují bez druhého modelu. Uživatel rozdíl nevidí, obě čáry se vybírají a upravují stejně. Uzel k tomu potřebuje popisek vstupní šipky.
+- **Tažení spojnice:** cíl bez rodiče se připojí jako další krok, pokud nevznikne kruh. Jinak vznikne vztah. Mezi dvěma uzly smí být jen jeden vztah **[O]**, to zůstává; opačný směr se řeší šipkou na obou koncích.
+- **Rozložení postupu:** vrstva kroku je nejdelší cesta od začátku, hrany uzavírající smyčku se vynechají. Pořadí ve vrstvě podle rodiče a pořadí sourozenců. Návratové šipky vedou po straně. Vlastní krátký algoritmus, bez nové knihovny. Na složitém grafu se šipky mohou křížit, proto existuje ruční úchyt.
+- **Síť** ukládá ruční pozice jako `Free`. Podmínky na `Structure.Free` sjednotit do jedné funkce. Kořen se kreslí jako běžný uzel; po jeho smazání převezme jeho roli jiný uzel.
+- **Matice:** `Geometry` přidá obdélníky polí. Klepnutí a puštění do pole míří na jeho hlavní téma, přesun položky je dnešní `Attach`.
+- **Vztah** dostane způsob vedení, strany obou konců a posun čáry a popisku. Výchozí hodnoty odpovídají dnešnímu oblouku, takže staré mapy nezmění vzhled.
+- **Tvary** mají jednu společnou cestu pro kreslení, obrys, zásah myší i stín výběru. Dnes je tvar rozepsaný zvlášť v `Box` a `Renderer` **[O]**.
+- **Jediná geometrie** pro plátno, minimapu, tisk, PNG, PDF a SVG zůstává. `DefaultCalloutOffset` dnes zkouší všechny struktury **[O]**; omezit na dosavadních sedm a právě používanou, ať vložení komentáře nezpomalí.
+- **Ohraničení, souhrny a komentáře** fungují ve vývojovém diagramu, řadě, síti a cyklu. V matici zůstanou uložené, ale kreslí se jen komentáře, aby nepřekryly pole.
+
+## P7. Bloky
+
+| Blok | Obsah | Náročnost |
+|---|---|---|
+| A | Formát 7, tvary, vedení a popisky spojnic, pořadí sourozenců, oprava zápisu knihovny | 6/10 |
+| B | Vývojový diagram, řada, síť, tažení spojnic, zarovnání | 7/10 |
+| C | Matice, cyklus, galerie struktur, šablony, JSON 2 | 5/10 |
+| D | Exporty a tisk, vizuální kontrola, kandidát pro Windows, report | 3/10 |
+
+Po bloku B dostane Radim snímky skutečné aplikace. Práce na C na odpověď nečeká.
+
+## P8. Testy
+
+- **V cloudu, cíleně:** nová sada pro šest diagramů, spojnice, tvary, převody tam a zpět, Zpět a Znovu, uložení a načtení, JSON 2 a odmítnutí vadné mapy verze 7. Data: šest map po 10 až 30 tématech a jedna s 200.
+- **Staré mapy:** PNG z dosavadních sedmi struktur musí být bajtově shodné s 0.8.0, jako při kontrole 0.8.0.
+- **Dosavadní sady Mastermindu** jednou na konci.
+- **Na Windows (agent na PC):** ovládání skutečnou myší a klávesnicí ve všech šesti diagramech, světle a tmavě, 100 a 150 %, malé okno, export PNG, PDF a SVG, tisk do PDF, záloha a obnova mapy verze 7, otevření kopie starší mapy.
+- **Plná regrese celé aplikace se nespouští**, společné části se nemění. AGENTS.md ji před vydáním jinak vyžaduje, schválením rozsahu tedy Radim schvaluje i tuto výjimku. Kdyby se společná část změnit musela, práce se zastaví a zeptá se.
+- Odhad cílených testů: do 10 minut na blok, do 15 minut na konci, bez sestavení.
+
+## P9. Hotovo, když
+
+- všech šest diagramů jde vytvořit, upravit, uložit, znovu otevřít, vytisknout a exportovat,
+- reklamační postup z náhledu 1 jde nakreslit celý myší i klávesnicí, včetně návratové šipky s popiskem,
+- položka matice změní pole přetažením a cyklus pořadí klávesami,
+- přepnutí mapy na každý nový diagram a zpět nic neztratí a je to jeden krok Zpět,
+- staré mapy vypadají stejně a kopie před aktualizací jde obnovit,
+- skutečné okno odpovídá náhledům, odchylky jsou v reportu zdůvodněné.
+
+Schválením plánu Radim schvaluje rozsah, náhledy, testy a tyto podmínky. Začátek programování, sloučení a vydání schválí zvlášť.
+
+## Stav předání 0.9.0
+
+- 31. 12. 2026: plán a náhledy připravené, čekají na schválení. Kód ani testy nezačaly.
+
+---
+
+# Původní plán (25. 12. 2026)
+
+*Podklad pro 0.9.1 a 0.9.2. Pro 0.9.0 platí část výše.*
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Mastermind  
 **Stav:** produktový směr a dokumentace schváleny 25. 12. 2026; implementace nezahájena.  
