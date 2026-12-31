@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><Version>1.2.0</Version></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><Version>1.3.0</Version></PropertyGroup>
 <PropertyGroup Condition="'$(CalendarCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);CAL_EVT_CANDIDATE</DefineConstants>
   <CalendarCandidateRoot Condition="'$(CalendarCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data</CalendarCandidateRoot>
@@ -101,6 +101,7 @@
 <EmbeddedResource Include="../Modules/Kalendar/CHANGELOG.md" LogicalName="RadimHub.Changelog.Calendar" />
 <EmbeddedResource Include="../Modules/Memoir/CHANGELOG.md" LogicalName="RadimHub.Changelog.Memoir" />
 <EmbeddedResource Include="../Modules/Cookbook/CHANGELOG.md" LogicalName="RadimHub.Changelog.Cookbook" />
+<EmbeddedResource Include="../Modules/Harvester/Harvester.Module/CHANGELOG.md" LogicalName="RadimHub.Changelog.Harvester" />
 <EmbeddedResource Include="../Modules/Mastermind/CHANGELOG.md" LogicalName="RadimHub.Changelog.Mastermind" />
 <EmbeddedResource Include="../Modules/Archivist/CHANGELOG.md" LogicalName="RadimHub.Changelog.Heritage" />
 <EmbeddedResource Include="../Modules/ArchiveTool/CHANGELOG.md" LogicalName="RadimHub.Changelog.Singularity" />

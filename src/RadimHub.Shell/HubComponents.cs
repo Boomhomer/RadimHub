@@ -65,7 +65,7 @@ internal static class HubComponents
             new SettingsFamily(ArchiveToolModule.Id, "Singularity – komprese", archiveTool.CompressLibrary),
             new SettingsFamily(ArchiveToolModule.Id, "Singularity – extrakce", archiveTool.ExtractLibrary)
         ],
-        .. scribe is null ? Array.Empty<SettingsFamily>() : [new SettingsFamily(ScribeServices.ComponentId, "Scribe – převod PDF", scribe.Library)]
+        .. scribe is null ? Array.Empty<SettingsFamily>() : [new SettingsFamily(ScribeServices.ComponentId, "Scribe – PDF a obrázky", scribe.Library)]
     ];
 }
 

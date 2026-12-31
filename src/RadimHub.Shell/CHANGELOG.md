@@ -1,5 +1,12 @@
 # RadimHub Shell
 
+## 1.3.0 – 2026-12-31
+
+- Nový modul Harvester 0.1.0 (stahování produktových obrázků, štítků a infolistů) na obrazovce Domů, v navigaci a v přehledu O aplikaci včetně jeho historie změn. Nahrazuje dosavadní neaktivní kartu.
+- Backup V2 zahrnuje seznam produktů a nastavení Harvesteru. Stažené soubory a výsledky se nezálohují.
+- Dokud Harvester stahuje, zavření aplikace ani obnova dat neproběhnou.
+- Popisky Scribe v Nastavení a v O aplikaci odpovídají všem třem režimům.
+
 ## 1.2.0 – 2026-12-27
 
 - Nový modul Cookbook 0.1.0 (kuchařka) na obrazovce Domů, v navigaci a v přehledu O aplikaci včetně jeho historie změn. Nahrazuje dosavadní neaktivní kartu MyCookbook.

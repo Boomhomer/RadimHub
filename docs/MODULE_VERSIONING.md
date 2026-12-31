@@ -2,6 +2,11 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**31. 12. 2026 · [Harvester 0.1.0](HARVESTER_0_1_0_PLAN.md)**
+- **Harvester (`RadimHub.Harvester`)** **0.1.0** (první vydání modulu pro stahování produktových podkladů).
+- **ImageProcessing (`RadimHub.ImageProcessing`)** 0.4.0 → **0.5.0** (MINOR: 16bitové PNG se převede na 8 bitů). Prism změnu přebírá bez vlastní nové verze.
+- **Shell (`RadimHub.Shell`)** 1.2.0 → **1.3.0** (MINOR: aktivní modul Harvester místo neaktivní karty, jeho komponenta v Backup V2 a přibalený changelog). Ostatní moduly i knihovny zůstávají beze změny verze.
+
 **30. 12. 2026 · [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md)**
 - **Heritage (`RadimHub.Archivist`)** 1.7.0 → **1.8.0** (MINOR: Karty, Lístky a Seznam jako tabulka s řazením v záhlaví).
 - **Archivist.Data (`RadimHub.Archivist.Data`)** 1.6.0 → **1.7.0** (MINOR: řazení podle názvu, města a období, uložená volba vzhledu). Formát katalogu, Backup V2 ani ostatní komponenty se nemění.

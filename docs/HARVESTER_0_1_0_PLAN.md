@@ -1,6 +1,6 @@
 # Harvester 0.1.0 – první samostatná verze
 
-**Stav:** 31. 12. 2026 Radim rozhodl, že Harvester stahuje sám a FileDownload zůstane odděleným projektem, dokud se všechno nepřenese, a že přednost mají weby značek velké bílé. Rozsah, testy, okno B a programování v cloudovém vlákně **schválil Radim 31. 12. 2026**. Sloučení a vydání mají samostatný souhlas.
+**Stav:** vydáno 31. 12. 2026, výsledky jsou v [§ 9](#9-vydání-010-31-12-2026). Téhož dne Radim rozhodl, že Harvester stahuje sám a FileDownload zůstane odděleným projektem, dokud se všechno nepřenese, a že přednost mají weby značek velké bílé. Rozsah, testy, okno B a programování v cloudovém vlákně **schválil Radim 31. 12. 2026**. Sloučení i vydání schválil také 31. 12. 2026.
 **Nahrazuje** velké etapy HV-02 až HV-11 z [původní roadmapy](HARVESTER_ROADMAP.md) malými použitelnými verzemi. Ostatní dokumenty zůstávají jako podklad.
 
 ## 1. Záměr
@@ -110,7 +110,7 @@ Dva návrhy k výběru, obrázky jsou v souborech projektu RadimHUB:
 
 ## 8. Stav předání
 
-Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloha jsou naprogramované. Obě zkoušky webů na Windows proběhly a Radim schválil vzhled okna i kontroly webů. Čeká se na kontrolu na Windows.
+Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloha jsou naprogramované. Obě zkoušky webů i kontrola na Windows proběhly a Radim schválil vzhled okna i kontroly webů. Větev je sloučená do `main` (PR 19, afc1b6b) a vydaná.
 
 **První zkouška na Windows (7e88282):** pravidla našla 25 z 26 galerií, EPREL stáhl 3 ze 3 štítků i infolistů, zkontrolované obrázky patřily ke správným produktům. Testy 15 z 15 a ImageDownloading 8 z 8. Nedostatky a jejich opravy:
 
@@ -163,9 +163,11 @@ Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloh
 - Po zapnutí vysokého kontrastu za běhu nebyly řádky seznamu vidět.
 - Hlášení „0 z 1 produkt“ má správný tvar.
 
-**Neověřeno:** celá regrese. Přepnutí měřítka mezi více monitory, zkušební počítač má jeden.
+**Oprava při vydání, Synapse:** regrese ukázala, že nová nastavení stahování `UserAgent` a `AcceptLanguage` nemají určeno, jestli patří do zálohy Synapse. V `XmlBackupContract.cs` jsou teď uvedená jako nezálohovaná. Obsah záloh ani verze Synapse se nemění.
 
-**Známá omezení:** u Philca může zůstat energetický štítek dvakrát, malý a velký. Mají trochu jinou sazbu a liší se víc než některé skutečně odlišné fotografie jiných značek, volnější porovnání by proto mohlo smazat správnou fotku. obrázek smí mít nejvýš 64 MB a 32 Mpx. V galerii některých značek jsou i energetické štítky a reklamní grafika. Při vydání je potřeba přibalit licenci AngleSharp.
+**Neověřeno:** přepnutí měřítka mezi více monitory, zkušební počítač má jeden.
+
+**Známá omezení:** u Philca může zůstat energetický štítek dvakrát, malý a velký. Mají trochu jinou sazbu a liší se víc než některé skutečně odlišné fotografie jiných značek, volnější porovnání by proto mohlo smazat správnou fotku. Obrázek smí mít nejvýš 64 MB a 32 Mpx. V galerii některých značek jsou i energetické štítky a reklamní grafika.
 
 **Zkouška na Windows** z kořene repozitáře, složka zkoušky musí být prázdná:
 
@@ -174,4 +176,25 @@ dotnet run --project tests/RadimHub.Harvester.Tests -c Release
 dotnet run --project tests/RadimHub.Harvester.Tests -c Release -- --zkouska artifacts/harvester-zkouska-2
 ```
 
-**Další krok:** samostatné schválení sloučení a vydání, při kterém se doplní CHANGELOG.
+**Další krok:** verze 0.2.0 podle § 3, vyžaduje samostatný souhlas.
+
+## 9. Vydání 0.1.0 (31. 12. 2026)
+
+- Sloučení i vydání schválil Radim 31. 12. 2026. Vydává se Harvester 0.1.0, Shell 1.3.0 a `RadimHub.ImageProcessing` 0.5.0. Verze Synapse se opravou z § 8 nemění.
+- Licence AngleSharp 1.11.4 (MIT) je u `Harvester.Core` v `ThirdPartyNotices/AngleSharp` a kopíruje se do sestavení.
+- S novými verzemi se Release sestavil bez varování a prošly `--harvester` 10 z 10, Harvester.Tests 32 z 32, `--settings-modernization` 9 z 9 (changelogy a stránka O aplikaci), `--radimnexus` 51 z 51, ImageProcessing 180 z 180 a `--settings-xml-export` 12 z 12.
+
+**Plná regrese** proběhla jednou na afc1b6b, Release, Windows při 100 %, 285 sad, šest najednou na skrytých plochách. Rozsah je stejný jako u [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md#10-vydání-020-30-12-2026), navíc sady Harvesteru. Našla **jedno nové selhání**: `--settings-xml-export` 11/1, neurčená nastavení stahování v záloze Synapse. Po opravě prošlo 12 z 12 i ostatní sady `--settings-xml-*`, kromě známého selhání v `--settings-xml-lifecycle`.
+
+| Oblast | Výsledek |
+| --- | --- |
+| Harvester, Scribe, Mastermind, Cookbook, Singularity, zálohy a obnova, zpracování a stahování obrázků, výchozí sada a ostatní zde neuvedené | PASS napoprvé |
+| `--plat-sb3`, `--rozcestnik-cards`, XmlFeeds `check`, `b1`, `e1`, `g1`, `g2`, `g32`, `update-recovery`, šest testů `--image-workspace`, dva testy `--archivist` | napoprvé selhaly nebo překročily čas při plně vytíženém disku, při samostatném opakování prošly |
+| `--settings-xml-lifecycle`, „The notice is clipped“ při 200 % | náhodné selhání, které se objevilo už v regresi Scribe 0.2.0. Upozornění schová dokončené načtení dat dřív, než ho test změří. Opakování i verze před Harvesterem (8689de4) mají shodně 11/1. |
+| `--memoir` | na skryté ploše selhává, na viditelné prošla 62 z 62 |
+
+Zbylá selhání jsou stejná jako v regresi Scribe 0.2.0, tedy před Harvesterem (PASS/FAIL): `--ui` 92/5, `--shell-ui` 10/3, `--review-ui` 5/1, `--settings-imageconverter` 32/2, `--image-redesign` 17/1, `--image-batch-retry` 0/5, `--image-workspace` 23/5, `--image-batch-ui` 6 selhání, `--archivist` 13 selhání (3 bez výsledku do 200 s), `--prism-ice` 33/10, `--prism-icd` 26/2, `--xml-feed-explorer-f1` 4/1, `--module-layout-f11` 3/1, `--settings-xml-lifecycle` 11/1, `--plat-sd1` 6/1, `--fluent-tabs` 0/1, ImageBatch `--c4` 18/3, Kalendář UI 72/3, XmlFeeds `d42`.
+
+**Nespuštěno:** výkonnostní testy a online test map v `--archivist`, `--mastermind-clipboard`, sady nad velkými daty, měření výkonu a sady nad vydaným sestavením.
+
+**Neověřené:** přepnutí měřítka mezi více monitory.

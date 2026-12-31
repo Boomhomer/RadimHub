@@ -9,7 +9,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 
 | Komponenta | Technické ID | Verze | Popis |
 | --- | --- | --- | --- |
-| Shell | – | 1.2.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
+| Shell | – | 1.3.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
 | Pathfinder | `Rozcestnik` | 1.17.1 | Pracovní odkazy, skupiny a složky, schéma 4, původní `links.json` |
 | Prism | `ImageConverter` | 0.10.1 | Dávková konverze a úpravy obrázků na Windows x64 |
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
@@ -20,8 +20,9 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Heritage | `Archivist` | 1.8.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.2.0 | PDF na obrázky, skládání do PDF a vytažení obrázků z PDF |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
+| Harvester | `Harvester` | 0.1.0 | Stahování produktových obrázků, energetických štítků a infolistů podle tabulky |
 
-Karty AddressBook a Harvester na Domů jsou zatím neaktivní, označené
+Karta AddressBook na Domů je zatím neaktivní, označená
 „Připravujeme“. Další plány uvádí [roadmapa](docs/ROADMAP.md), veškerou dokumentaci
 [centrální index](docs/INDEX.md).
 
@@ -109,8 +110,8 @@ nikoli pouze EXE.
 
 ## Společný obrazový engine
 
-`src/RadimHub.ImageProcessing` obsahuje samostatnou knihovnu 0.4.0 pro
-8bitové JPG/PNG/WebP/AVIF/TIFF/BMP a statický GIF a dávkový engine s bounded frontou.
+`src/RadimHub.ImageProcessing` obsahuje samostatnou knihovnu 0.5.0 pro
+8bitové JPG/PNG/WebP/AVIF/TIFF/BMP a statický GIF (16bitové PNG převede na 8 bitů) a dávkový engine s bounded frontou.
 Prism ho eviduje přes TaskService, zabezpečenou inicializaci ImageMagicku sdílí
 také Heritage a Synapse. Výchozí stropy konverze jsou 1 GiB vstupu, 2 GiB výstupu, 250 Mpx
 a 32 768 px na stranu (WebP 16 383 px); skutečné maximum závisí na volné paměti a disku.

@@ -75,7 +75,7 @@ internal static partial class XmlBackupContract
         [typeof(ExportProfile)] = new("Version Id Name Source Format Fields Delimiter Bom Header DecimalComma SafeCsv LongText Provenance Information Freeze AutoFilter Wrap Width"),
         [typeof(ExportField)] = new("Id Header Type Raw Multiple Occurrences Separator"),
         [typeof(ImageDownloadSettings)] = new("SchemaVersion Network Limits Naming Collision GalleryDuplicates Processing"),
-        [typeof(DownloadNetworkOptions)] = new("Workers PerHost ConnectSeconds AttemptSeconds Retries RetryDelayMilliseconds Redirects", "AllowPublicHttp"),
+        [typeof(DownloadNetworkOptions)] = new("Workers PerHost ConnectSeconds AttemptSeconds Retries RetryDelayMilliseconds Redirects", "AllowPublicHttp UserAgent AcceptLanguage"),
         [typeof(DownloadLimits)] = new("MaxImageBytes MaxRequests MaxDimension MaxPixels"),
         [typeof(DownloadProcessingOptions)] = new("PreserveOriginal Conversion Svg IconSize TiffPage SplitTiffPages"),
         [typeof(SvgRasterOptions)] = new("Width Height KeepAspect"),
