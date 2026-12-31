@@ -148,7 +148,8 @@ public sealed partial class ImageProcessor
             token.ThrowIfCancellationRequested();
             Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová data byla načtena s upozorněním na chybu.");
             Validation.Dimensions(image.Width, image.Height, _limits);
-            Validation.Require(image.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Dekódovaná data mají vyšší bitovou hloubku.");
+            Validation.Depth(header, image.Depth, "Dekódovaná data mají vyšší bitovou hloubku.");
+            image.Depth = 8;
             image.AutoOrient(); image.ResetPage(); token.ThrowIfCancellationRequested();
             ImageTransforms.NormalizeColors(image, _limits); token.ThrowIfCancellationRequested();
             // Fixed preparation above; the orderable editing part; the fixed final part below.

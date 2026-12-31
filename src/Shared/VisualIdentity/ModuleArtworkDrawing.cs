@@ -63,6 +63,7 @@ internal static class ModuleArtworkDrawing
             case ModuleMotif.Singularity: SingularityArtwork.Paint(g, variant, p); break;
             case ModuleMotif.Scribe: ScribeArtwork.Paint(g, variant, p); break;
             case ModuleMotif.CookingPot: CookbookArtwork.Paint(g, variant, p); break;
+            case ModuleMotif.Crate: HarvesterArtwork.Paint(g, variant, p); break;
         }
     }
 

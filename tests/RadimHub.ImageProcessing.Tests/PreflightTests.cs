@@ -23,10 +23,35 @@ internal static class PreflightTests
             Require((await Processor.InspectAsync(input)).Succeeded);
             Require(input.CanRead);
         });
-        await suite.Run("B1 independent 16-bit PNG rejected before decode", async () =>
+        await suite.Run("B1 independent 16-bit PNG is reduced to 8 bits, with a transparent color it is refused", async () =>
         {
             string path = FilePath("16bit.png"); Fixtures.Png(path, 17, 11, sixteenBit: true);
-            Error(await Processor.InspectFileAsync(path), ImageErrorCode.UnsupportedBitDepth);
+            var read = await Processor.InspectFileAsync(path);
+            Require(read is { Succeeded: true, Image: { BitDepth: 16, Width: 17, Height: 11 } }, read.ToString());
+            byte[] source = System.IO.File.ReadAllBytes(path);
+            Require((await Processor.ValidateRasterOriginalAsync(new MemoryStream(source))).Image is not null, "Original");
+            Require((await ImageAsset.LoadAsync(source)).Succeeded, "Asset");
+            using var expected = new MagickImage(source);
+            foreach (var format in new[] { ImageFileFormat.Png, ImageFileFormat.Jpeg })
+            {
+                using var output = new MemoryStream();
+                var converted = await Processor.ConvertAsync(new MemoryStream(source), output, new() { Format = format, Quality = 100 });
+                Require(converted.Succeeded, converted.ToString());
+                using var image = new MagickImage(output.ToArray());
+                Require(image.Depth == 8 && image.Width == 17 && image.Height == 11, $"{format} {image.Depth}");
+                if (format == ImageFileFormat.Png) Require(image.Compare(expected, ErrorMetric.Absolute) == 0, "Pixels");
+            }
+            // tRNS right after IHDR: six bytes for a true color picture.
+            byte[] chunk = [0, 0, 0, 6, .. "tRNS"u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            uint crc = uint.MaxValue;
+            foreach (byte value in chunk.AsSpan(4, 10))
+            {
+                crc ^= value;
+                for (int bit = 0; bit < 8; bit++) crc = (crc & 1) == 0 ? crc >> 1 : crc >> 1 ^ 0xEDB88320;
+            }
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(14), ~crc);
+            byte[] keyed = [.. source[..33], .. chunk, .. source[33..]];
+            Error(await Processor.InspectAsync(new MemoryStream(keyed)), ImageErrorCode.UnsupportedBitDepth);
         });
         await suite.Run("B1 APNG rejected despite reader first-image behavior", async () =>
         {

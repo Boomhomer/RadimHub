@@ -26,6 +26,10 @@ internal static class Validation
         if (!condition) throw new ProcessingFailure(code, message, detail);
     }
 
+    /// <summary>A 16-bit PNG is reduced to 8 bits by the engine; every other deep input stays refused.</summary>
+    internal static void Depth(ContainerInfo header, uint decoded, string message) =>
+        Require(decoded <= 8 || header is { Format: ImageFileFormat.Png, Depth: 16 }, ImageErrorCode.UnsupportedBitDepth, message);
+
     internal static void Limits(ImageProcessingLimits limits)
     {
         if (limits.MaxInputBytes is < 1 or > ImageProcessingLimits.DefaultMaxInputBytes ||

@@ -7,6 +7,7 @@ using RadimHub.Modules.ArchiveTool;
 using RadimHub.Modules.ArchiveTool.Data;
 using RadimHub.Modules.Archivist;
 using RadimHub.Modules.Cookbook;
+using RadimHub.Modules.Harvester.Data;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Memoir.Data;
@@ -43,7 +44,8 @@ internal static class HubComponents
         new ArchiveToolComponentProvider(paths.ModuleDirectory(ArchiveToolModule.Id)),
         new ArchivistComponentProvider(paths.ModuleDirectory(ArchivistModule.Id)),
         new ScribeComponentProvider(paths.ModuleDirectory(ScribeServices.ComponentId)),
-        new CookbookComponentProvider(paths.ModuleDirectory(CookbookModule.Id))
+        new CookbookComponentProvider(paths.ModuleDirectory(CookbookModule.Id)),
+        new HarvesterComponentProvider(paths.ModuleDirectory(HarvesterServices.ComponentId))
     ];
 
     /// <summary>
@@ -168,6 +170,18 @@ internal sealed class ScribeComponentProvider(string directory) : IComponentData
     {
         registration.AddBackup(ScribeTransfer.Backup(directory));
         foreach (var target in ScribeTransfer.Restore(directory)) registration.AddRestore(target);
+    }
+}
+
+/// <summary>Harvester: the list of products and the output folder. Not required, so older backups stay complete.</summary>
+internal sealed class HarvesterComponentProvider(string directory) : IComponentDataProvider
+{
+    public string ComponentId => HarvesterServices.ComponentId;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(HarvesterTransfer.Backup(directory));
+        registration.AddRestore(HarvesterTransfer.Restore(directory));
     }
 }
 

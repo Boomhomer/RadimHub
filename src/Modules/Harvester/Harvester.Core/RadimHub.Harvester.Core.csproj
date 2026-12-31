@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWindowsForms>false</UseWindowsForms>
+    <RootNamespace>RadimHub.Harvester</RootNamespace>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RadimHub.Harvester.Tests" />
+    <PackageReference Include="AngleSharp" Version="[1.11.4]" />
+    <ProjectReference Include="../../../RadimHub.ImageDownloading/RadimHub.ImageDownloading.csproj" />
+  </ItemGroup>
+</Project>

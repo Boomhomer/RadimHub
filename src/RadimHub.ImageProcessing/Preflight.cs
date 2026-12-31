@@ -21,7 +21,7 @@ internal static class Preflight
         else if (signature[..6].SequenceEqual("GIF87a"u8) || signature[..6].SequenceEqual("GIF89a"u8)) info = RasterPreflight.Gif(r, preserveGif);
         else throw new ProcessingFailure(ImageErrorCode.UnsupportedFormat, "Nerozpoznaný formát obrázku.");
         Validation.Dimensions(info.Width, info.Height, limits);
-        Validation.Require(info.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Vyšší než 8bitová obrazová data nejsou podporována.");
+        Validation.Depth(info, (uint)info.Depth, "Vyšší než 8bitová obrazová data nejsou podporována.");
         r.Seek(0);
         return info;
     }
@@ -146,8 +146,7 @@ internal static class Preflight
             {
                 Validation.Require(info is null && length == 13, ImageErrorCode.InvalidImage, "Neplatný nebo duplicitní IHDR.");
                 uint width = r.U32(), height = r.U32(); int depth = r.U8(); color = r.U8();
-                Validation.Require(depth <= 8, ImageErrorCode.UnsupportedBitDepth, "PNG má vyšší než 8bitové vzorky.");
-                Validation.Require(color switch { 0 => depth is 1 or 2 or 4 or 8, 2 or 4 or 6 => depth == 8,
+                Validation.Require(color switch { 0 => depth is 1 or 2 or 4 or 8 or 16, 2 or 4 or 6 => depth is 8 or 16,
                     3 => depth is 1 or 2 or 4 or 8, _ => false }, ImageErrorCode.InvalidImage, "Neplatný barevný typ PNG.");
                 Validation.Require(r.U8() == 0 && r.U8() == 0 && r.U8() <= 1, ImageErrorCode.InvalidImage, "Neplatná komprese/filter/interlace PNG.");
                 Validation.Dimensions(width, height, r.Limits);
@@ -179,7 +178,9 @@ internal static class Preflight
                 {
                     Validation.Require(!data && (color switch { 0 => length == 2, 2 => length == 6,
                         3 => palette && length > 0 && length <= paletteEntries, _ => false }), ImageErrorCode.InvalidImage, "Neplatná PNG průhlednost.");
-                    info = info! with { HasAlpha = true };
+                    // In 8 bits the transparent color would also hide its close shades.
+                    Validation.Require(info!.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "16bitové PNG s průhlednou barvou není podporováno.");
+                    info = info with { HasAlpha = true };
                 }
                 else if (type is "iCCP" or "zTXt" or "iTXt")
                 {

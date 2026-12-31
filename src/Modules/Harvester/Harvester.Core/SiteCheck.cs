@@ -1,0 +1,117 @@
+using RadimHub.ImageProcessing;
+
+namespace RadimHub.Harvester;
+
+/// <summary>Changed means that the page of an existing product no longer has the gallery where the rule expects it.</summary>
+public enum SiteState { Works, Changed, Unreachable, NoSample }
+public sealed record SiteCheckResult(string Name, SiteState State, string Text, string Sample);
+
+/// <summary>Checks the supported webs with one sample product of each, without saving anything for the user.</summary>
+public sealed partial class Harvest
+{
+    public const string EprelName = "EPREL";
+    /// <summary>Everything that is checked, in the order of the results.</summary>
+    public static IReadOnlyList<string> Checked { get; } = [EprelName, .. Sites.All.Select(site => site.Name)];
+
+    // Public pages of common products. A product downloaded by the user is newer, so it goes first.
+    private static readonly string[] Samples =
+    [
+        "1558673", "1858775",
+        "https://www.bosch-home.com/cz/cs/mkt-product/trouby/CSG7384B2", "https://www.siemens-home.bsh-group.com/cz/cs/mkt-product/SN87TX02CE",
+        "https://www.samsung.com/cz/refrigerators/bottom-mount-freezer/rb7300t-wifi-390l-silver-rb38c705csr-ef/",
+        "https://www.lg.com/cz/chladnicky/kombinovane-chladnicky/gbb61mcgcn1/", "https://www.lg.com/cz/tv-a-soundbars/nanocell/65nano81a6a/",
+        "https://www.whirlpool.cz/w/susicka-pradla-whirlpool/859991721780",
+        "https://www.indesit.cz/i/indesit-volne-stojici-vrchem-plnena-pracka-5-0-kg-ti513emtcs/f173842",
+        "https://cz.gorenje.com/spotrebice/prani-a-suseni/pracky/WASHER-WFG17014P-W3NGPI74A3S-GOR/p/000000000020017326",
+        "https://cz.gorenje.com/spotrebice/prani-a-suseni/susicky/DRYER-DG2P7D-GOR/p/000000000020017860",
+        "https://cz.hisense.com/produkty/prani-a-suseni/pracky/WASHER-WFQE7014EVM-HSN/p/000000000020010057",
+        "https://cz.hisense.com/produkty/chlazeni/lednice-hisense/lednice-multidoor/REFRIG-BCD-470W-RQ5P470SMIE-HSN/p/000000000020012846",
+        "https://www.haier-europe.com/cs_CZ/products/34901663-hbw7519c", "https://www.hoover-home.com/cs_CZ/products/31019825-hdp4106ambc7-1-s",
+        "https://www.liebherr.com/cs-cz/p/rbsdc-525i-3066483", "https://amica-group.cz/kombinovany-sporak-shm-51071-w",
+        "https://www.mora.cz/kombinovany-sporak-k-7655-cw-740914/", "https://www.mora.cz/vtz-523-mx/",
+        "https://www.lord.eu/cs_CZ/eshop/p/lord-w17/", "https://www.lord.eu/eshop/p/lord-c8/",
+        "https://www.teka.com/cs-cz/produkt/neo-ms-6226-bis-l-ss_112040012/",
+        "https://www.eta.cz/gril-eta-delichef-6156-90000-cerny-eta615690000/p961331/",
+        "https://www.beko.com/cz-cs/produkty/pracky/pracka-7-kg-1400-ot-min-hwue77263csh2a",
+        "https://www.beko.com/cz-cs/produkty/kombinovane-lednice/chladnicka-s-mraznickou-mraznicka-dole-59-5-cm-b5rcna365hw"
+    ];
+
+    /// <summary>Name of the web a sample belongs to: a product page, or an EPREL number.</summary>
+    private static string? NameOf(string sample) => Eprel.Number(sample) is { Length: > 0 } ? EprelName : Uri.TryCreate(sample, UriKind.Absolute, out var page) ? Sites.Find(page)?.Name : null;
+
+    internal static IEnumerable<string> SamplesOf(string name, string? own) => Samples.Prepend(own).OfType<string>().Where(sample => NameOf(sample) == name).Distinct();
+
+    /// <summary>The samples completed by products whose whole download succeeded.</summary>
+    public static IReadOnlyDictionary<string, string> Learn(IReadOnlyDictionary<string, string> samples, IEnumerable<(HarvestProduct Product, ProductResult Result)> results)
+    {
+        var next = new Dictionary<string, string>(samples);
+        foreach (var (product, result) in results)
+        {
+            if (product.Eprel is { } number && result is { Label: "", Sheet: "" }) next[EprelName] = number;
+            foreach (var link in result.Links)
+                if (link is { Saved: > 0, Error: null, Detected: false } && NameOf(link.Link) is { } name) next[name] = link.Link;
+        }
+        return next;
+    }
+
+    /// <summary>Loads the sample of every web and downloads its first picture into a temporary folder. The progress gets every finished web.</summary>
+    public async Task<IReadOnlyList<SiteCheckResult>> CheckSitesAsync(IReadOnlyDictionary<string, string> samples, IProgress<SiteCheckResult>? progress = null, CancellationToken cancellation = default)
+    {
+        string folder = Directory.CreateTempSubdirectory("harvester-kontrola-").FullName;
+        try
+        {
+            var results = new SiteCheckResult[Checked.Count];
+            await Parallel.ForEachAsync(Enumerable.Range(0, results.Length), new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = cancellation }, async (index, token) =>
+            {
+                string name = Checked[index];
+                SiteCheckResult? worst = null;
+                int number = 0;
+                // A failed sample can be only discontinued, so the web is judged after the other ones.
+                foreach (string sample in SamplesOf(name, samples.GetValueOrDefault(name)))
+                {
+                    var (state, text) = await CheckAsync(sample, Path.Combine(folder, $"{index}-{number++}"), token).ConfigureAwait(false);
+                    if (worst == null || state < worst.State) worst = new(name, state, text, sample);
+                    if (state == SiteState.Works) break;
+                }
+                results[index] = worst!;
+                progress?.Report(worst!);
+            }).ConfigureAwait(false);
+            return results;
+        }
+        finally
+        {
+            try { Directory.Delete(folder, true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } // only temporary pictures are left behind
+        }
+    }
+
+    private async Task<(SiteState, string)> CheckAsync(string sample, string folder, CancellationToken token)
+    {
+        Directory.CreateDirectory(folder);
+        if (Eprel.Number(sample) is { Length: > 0 } number)
+        {
+            var label = (await _save([Request("kontrola", Eprel.LabelAddress(number), 0, null)], folder, ImageConversionPresets.EnergyLabel, token).ConfigureAwait(false))[0];
+            string? wrong = Saved(label) ? null : "štítek: " + Reason(label.Diagnostic);
+            if (await SheetAsync(number, Path.Combine(folder, "infolist.pdf"), token).ConfigureAwait(false) is { Length: > 0 } sheet) wrong = (wrong == null ? "" : wrong + ", ") + "infolist: " + sheet;
+            token.ThrowIfCancellationRequested();
+            return wrong == null ? (SiteState.Works, "štítek i infolist se stáhly") : (Gone(wrong) ? SiteState.NoSample : SiteState.Unreachable, wrong);
+        }
+        var page = new Uri(sample);
+        var gallery = await _galleries.ReadAsync(page, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (!gallery.Succeeded)
+        {
+            string error = Reason(gallery.Error)!;
+            if (gallery.Error!.Contains(GalleryReader.NotFound, StringComparison.Ordinal)) return (SiteState.Changed, "na stránce produktu se nenašla galerie");
+            return Gone(gallery.Error) ? (SiteState.NoSample, "ukázkový produkt už na webu není") : (SiteState.Unreachable, error);
+        }
+        var site = Sites.Find(page)!;
+        var picture = (await _save([Request("kontrola", gallery.Images[0], 0, site)], folder, ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false))[0];
+        if (TooBig(picture) && site.Smaller?.Invoke(gallery.Images[0]) is { } smaller)
+            picture = (await _save([Request("kontrola", smaller, 0, site)], folder, ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false))[0];
+        token.ThrowIfCancellationRequested();
+        return Saved(picture) ? (SiteState.Works, $"obrázků v galerii: {gallery.Images.Count}, první se stáhl") : (SiteState.Unreachable, "galerie se našla, ale obrázek nejde stáhnout: " + Reason(picture.Diagnostic));
+    }
+
+    private static bool Gone(string error) => error.Contains(GalleryReader.Gone, StringComparison.Ordinal) || error.Contains("HTTP 404", StringComparison.Ordinal) || error.Contains("HTTP 410", StringComparison.Ordinal);
+}

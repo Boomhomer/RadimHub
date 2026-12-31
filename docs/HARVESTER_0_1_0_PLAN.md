@@ -1,6 +1,6 @@
 # Harvester 0.1.0 – první samostatná verze
 
-**Stav:** 31. 12. 2026 Radim rozhodl, že Harvester stahuje sám a FileDownload zůstane odděleným projektem, dokud se všechno nepřenese, a že přednost mají weby značek velké bílé. Rozsah, testy a rozvržení okna níže **čekají na schválení**, nic se neprogramuje.
+**Stav:** 31. 12. 2026 Radim rozhodl, že Harvester stahuje sám a FileDownload zůstane odděleným projektem, dokud se všechno nepřenese, a že přednost mají weby značek velké bílé. Rozsah, testy, okno B a programování v cloudovém vlákně **schválil Radim 31. 12. 2026**. Sloučení a vydání mají samostatný souhlas.
 **Nahrazuje** velké etapy HV-02 až HV-11 z [původní roadmapy](HARVESTER_ROADMAP.md) malými použitelnými verzemi. Ostatní dokumenty zůstávají jako podklad.
 
 ## 1. Záměr
@@ -107,3 +107,71 @@ Dva návrhy k výběru, obrázky jsou v souborech projektu RadimHUB:
 
 - **A:** seznam uprostřed, souhrn a hlavní tlačítko vpravo, jako ve Scribe.
 - **B (doporučeno):** postup nahoře, seznam přes celou šířku, vlevo filtry s počty. Nepodporované weby tak mají vlastní filtr.
+
+## 8. Stav předání
+
+Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloha jsou naprogramované. Obě zkoušky webů na Windows proběhly a Radim schválil vzhled okna i kontroly webů. Čeká se na kontrolu na Windows.
+
+**První zkouška na Windows (7e88282):** pravidla našla 25 z 26 galerií, EPREL stáhl 3 ze 3 štítků i infolistů, zkontrolované obrázky patřily ke správným produktům. Testy 15 z 15 a ImageDownloading 8 z 8. Nedostatky a jejich opravy:
+
+| Web | Co se stalo | Oprava |
+| --- | --- | --- |
+| Beko | Galerie nalezena, obrázky odmítnuté (HTTP 403) | Obrázky se žádají s veřejnými hlavičkami prohlížeče. Ověřeno druhou zkouškou, Beko zůstává v 0.1.0. |
+| Liebherr | Dva originály nad 64 MB | Místo příliš velkého originálu se stáhne menší verze. Ověřeno, 12 z 12. |
+| Teka | Jeden obrázek s více než 8 bity | Nepomohlo, menší verze má také 16 bitů. Radim 31. 12. 2026 schválil podporu 16bitových PNG ve společném ImageProcessing, výstup zůstává 8bitový. Ověřeno na Windows, 13 z 13. |
+| Samsung | Jedna zkušební adresa už vede na seznam | I nová adresa vede na výpis. Harvester teď napíše, že produkt už na webu není. Adresa je ze zkoušky vyřazená. |
+
+**Druhá zkouška na Windows (326f92f):** pravidla 25 z 26, celý postup 29 z 32 produktů, EPREL 3 ze 3. Nestáhl se Samsung (vyřazený produkt), jeden obrázek Teka a Miele (HTTP 403, plánované až na 0.2.0). Testy 28 z 28 a ImageDownloading 8 z 8. Automatická detekce našla u obou produktů Philco správné obrázky, ale skoro každý dvakrát, malý a velký. Proto se u detekce po stažení porovnají samotné obrázky, ze dvou velikostí stejného záběru zůstane větší a čísla souborů navazují. Různé záběry stejné velikosti se nikdy nespojí.
+
+**Automatická detekce:** nově čte i obrázky zobrazené v galerii, každý jednou a v největší nabízené velikosti, bez souvisejících produktů. Na 10 uložených stránkách, kde předtím selhávala, našla celou galerii u 9; u Liebherru 10 z 12 obrázků. U LG vrátí navíc zmenšené náhledy a u některých webů menší velikost než pravidlo, proto pravidla značek zůstávají. Výsledek je v seznamu označený „nalezeno automaticky, zkontroluj“. Je zařazená v 0.1.0.
+
+**Blok 2:** vložená tabulka z Excelu včetně skrytých odkazů, spojení řádků, různá čísla EPREL, kontrola, kopie řádků, stažení tří produktů najednou, názvy podle tabulky, důvody chyb, zrušení. Vše je v `src/Modules/Harvester/Harvester.Core`.
+
+**Blok 3, okno:** modul `src/Modules/Harvester/Harvester.Module` podle rozvržení B. Kroky Vložit, Zkontrolovat a Stáhnout, seznam přes celou šířku, vlevo filtry s počty, dole vybraný produkt a volba čísla EPREL. Dále zrušení, zopakování nedokončených, otevření složky, kopie řádků pro INPUT.xlsx a vrácení vyprázdněného seznamu. Ovládá se i z klávesnice (Ctrl+V, Ctrl+C, Ctrl+A, Del). Seznam a výsledky přečkají restart, poškozený soubor se nepřepíše. Karta na Domů je aktivní.
+
+**Kontrola podporovaných webů** (přání Radima 31. 12. 2026): v Nastavení, spouští se ručně. Ukázkový produkt každé značky projde stejným pravidlem jako při stahování a první obrázek se stáhne do dočasné složky, u EPREL štítek a infolist. Výsledek je „Funguje“, „Web se změnil“, „Nejde stáhnout“ nebo „Chybí ukázka“, problémy jsou nahoře. Po úspěšném stažení si modul u každé značky zapamatuje poslední produkt a příště začne jím, vestavěné ukázky jsou náhradní. Zapamatované produkty se nezálohují.
+
+**Záloha:** Backup V2 ukládá seznam a nastavení, výsledky a stažené soubory ne. Obnova a zavření aplikace se odmítnou, dokud běží stahování.
+
+**Společné části:** `DocumentDownloader` pro stránky, JSON a PDF a nové volitelné hlavičky obrázku. Přihlašovací hlavičky a cookies se odmítnou. Prism a Synapse hlavičky nepoužívají, jejich chování se nemění.
+
+**Ověřeno:** `RadimHub.Harvester.Tests` 32 z 32, porovnání obrázků pod Wine. Okno, karta a záloha: `RadimHub.Tests -- --harvester` 10 z 10 pod Wine, i v nejmenším okně a při 150 %. Start aplikace, obnova a zámky (`--settings-composition`): 10 z 12 spuštěných pod Wine; RV-01 (Heritage) a SPB-09 (velikost úložiště) tam skončily na chybě souborového systému Wine. Porovnání pravidel s FileDownloadem: 1028 případů stejných, 3 neškodné rozdíly.
+
+**16bitové PNG:** testy ImageProcessing, ImageDownloading a ImageBatch mají pod Wine stejné výsledky jako před změnou, nová kontrola 16bitového PNG prošla. Zápis souborů tam Wine neumí, proto je potřeba ImageDownloading a ImageBatch zopakovat na Windows.
+
+**Kontrola na Windows (31. 12. 2026):** celé řešení sestavené v Release bez varování. Proběhla v izolovaném kandidátovi skutečnou myší a klávesnicí, ostrý profil zůstal beze změny.
+
+| Oblast | Výsledek |
+| --- | --- |
+| Testy po opravách | Harvester.Tests 32 z 32, `--harvester` 10, `--settings-composition` 15, `--radimnexus` 51, vše bez chyby. |
+| Testy před opravami | ImageProcessing 180, ImageDownloading `--checks-only` 8, ImageBatch 42, `--archivist-backup` 2, vše bez chyby. Opravy se jejich kódu netýkají, proto se neopakovaly. |
+| Vložení z Excelu | Nuly na začátku kódu zůstaly, skrytý odkaz se přečetl, řádky se spojily, číslo EPREL šlo vybrat. |
+| Stažení | Beko 5, Teka 13, Liebherr 12, Samsung 13 obrázků, Philco 12 a 11. Třikrát štítek i infolist. |
+| Teka, 16bitový obrázek | Barvy odpovídají originálu z webu, průměrný rozdíl pod 1 z 255. |
+| Philco | Každá fotografie jednou, v největší velikosti, hlavní první, čísla navazují. Proti druhé zkoušce nic nechybí. Dvakrát zůstal jen energetický štítek, viz omezení. |
+| Kontrola webů | 16 z 16 „Funguje“ (EPREL a 15 pravidel značek). Po stažení jiného produktu Beko použila ten stažený. Zavření uprostřed nenechalo nic v dočasné složce. |
+| Průběh | Zkusit znovu, zrušení, zavření aplikace při stahování, restart, Vyprázdnit a Vrátit seznam, filtry, změna výstupní složky v pořádku. |
+| Záloha a obnova | Sloučení zachová místní produkty a doplní chybějící. Nahrazení vrátí seznam ze zálohy. |
+| 16bitové PNG v Prismu | PNG i JPG jsou 8bitové. PNG přesně, JPG s rozdílem nejvýš 3 z 255. |
+| Vzhled | 1280 × 860, nejmenší okno, skutečných 150 %, světlý, tmavý a vysoký kontrast v pořádku. |
+
+**Opravy z této kontroly:**
+
+- Po otevření modulu nefungovalo Ctrl+V, dokud se nekliklo na tlačítko.
+- Když se odrolovaný seznam prodloužil, řádky zmizely. Zmizel i zbytečný vodorovný posuvník a čáry pod posledním řádkem.
+- Řádky zkopírované do Excelu ztrácely nuly na začátku kódu.
+- Po zapnutí vysokého kontrastu za běhu nebyly řádky seznamu vidět.
+- Hlášení „0 z 1 produkt“ má správný tvar.
+
+**Neověřeno:** celá regrese. Přepnutí měřítka mezi více monitory, zkušební počítač má jeden.
+
+**Známá omezení:** u Philca může zůstat energetický štítek dvakrát, malý a velký. Mají trochu jinou sazbu a liší se víc než některé skutečně odlišné fotografie jiných značek, volnější porovnání by proto mohlo smazat správnou fotku. obrázek smí mít nejvýš 64 MB a 32 Mpx. V galerii některých značek jsou i energetické štítky a reklamní grafika. Při vydání je potřeba přibalit licenci AngleSharp.
+
+**Zkouška na Windows** z kořene repozitáře, složka zkoušky musí být prázdná:
+
+```
+dotnet run --project tests/RadimHub.Harvester.Tests -c Release
+dotnet run --project tests/RadimHub.Harvester.Tests -c Release -- --zkouska artifacts/harvester-zkouska-2
+```
+
+**Další krok:** samostatné schválení sloučení a vydání, při kterém se doplní CHANGELOG.

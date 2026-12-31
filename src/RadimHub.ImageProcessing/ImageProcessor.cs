@@ -103,7 +103,7 @@ public sealed partial class ImageProcessor
         token.ThrowIfCancellationRequested();
         Validation.Require(warnings == 0, ImageErrorCode.InvalidImage, "Obrazový engine ohlásil poškozený nebo neplatný vstup.");
         Validation.Dimensions(image.Width, image.Height, _limits);
-        Validation.Require(image.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Vstup má vyšší než 8bitovou hloubku.");
+        Validation.Depth(header, image.Depth, "Vstup má vyšší než 8bitovou hloubku.");
         return new(header.Format, (int)image.Width, (int)image.Height, header.Depth, image.HasAlpha || header.HasAlpha,
             (int)image.Orientation, image.ColorSpace.ToString(), image.GetColorProfile() is not null) { FrameCount = header.Pages };
     }

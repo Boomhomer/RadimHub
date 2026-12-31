@@ -91,7 +91,8 @@ public sealed partial class ImageProcessor
             Validation.Dimensions(image.Width, image.Height, _limits);
             pixels += (long)image.Width * image.Height;
             Validation.Require(pixels <= _limits.MaxPixels, ImageErrorCode.ResourceLimit, "Snímky překračují pracovní rozpočet.");
-            Validation.Require(image.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Dekódovaná data mají vyšší bitovou hloubku.");
+            Validation.Depth(header, image.Depth, "Dekódovaná data mají vyšší bitovou hloubku.");
+            image.Depth = 8;
             ImageTransforms.NormalizeColors(image, _limits);
             Validation.Require(warnings == 0, ImageErrorCode.InvalidImage, "Dekódování nebo validace barev ohlásila chybu.");
         }

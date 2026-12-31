@@ -67,6 +67,7 @@ internal static class ModuleIllustration
         ModuleArtwork.Postcard => ModuleMotif.Postcard,
         ModuleArtwork.Scribe => ModuleMotif.Scribe,
         ModuleArtwork.CookingPot => ModuleMotif.CookingPot,
+        ModuleArtwork.Crate => ModuleMotif.Crate,
         ModuleArtwork.Gear => ModuleMotif.Gear,
         _ => ModuleMotif.Workspace
     };
