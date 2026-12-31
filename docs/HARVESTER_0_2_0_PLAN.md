@@ -1,6 +1,6 @@
 # Harvester 0.2.0 až 0.4.0 – výrobci a platformy
 
-**Stav:** návrh z 31. 12. 2026, čeká na schválení rozsahu 0.2.0. Nic z něj není naprogramované. Verze 0.3.0 a 0.4.0 se schválí samostatně.
+**Stav:** rozsah a testy 0.2.0 schválil Radim 31. 12. 2026. Kód je hotový na větvi, čeká na kontrolu na Windows a na samostatný souhlas se sloučením a vydáním. Verze 0.3.0 a 0.4.0 se schválí samostatně.
 **Navazuje** na vydanou [verzi 0.1.0](HARVESTER_0_1_0_PLAN.md) a nahrazuje její § 3.
 
 ## 1. Cíl
@@ -110,7 +110,7 @@ Otevření INPUT.xlsx bylo původně v 0.2.0. Tabulka se dá vložit přes Ctrl+
 | Concept, Guzzanti, Kluge, Philco, Miele, Electrolux, AEG | podporované značky |
 | Candy | pravidlo je stejné jako u Haieru, web ale odpovídá HTTP 429, zatím neověřené |
 | Smeg | galerie se najde, obrázky brzdilo přesměrování s mezerou v adrese. Úpravu společného stahování Radim schválil 31. 12. 2026 a je hotová: obyčejná mezera za názvem serveru se bere jako `%20`, ostatní kontroly zůstaly. Zbývá ověřit na živém webu |
-| Elica | web pouští jen skutečný prohlížeč (spouští v něm kontrolní skript), Harvester ji ve 0.2.0 neumí; FileDownload s Chromiem by mohl, nezkoušeno |
+| Elica | web pouští jen skutečný prohlížeč (spouští v něm kontrolní skript), Harvester ji ve 0.2.0 neumí. Řeší [plán 0.2.1](HARVESTER_0_2_1_PLAN.md) |
 | Zanussi | český web vede jen na stránku podpory, produkty na něm zkouška nenašla |
 | Romo | nemá vlastní web s produkty |
 
