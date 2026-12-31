@@ -195,7 +195,7 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 | Blok A: úložiště, schéma 3, zálohy, obrázky | naprogramováno v cloudu 31. 12. 2026, větev `claude/project-thread-xagczm`, ověřeno na Windows; Radim dal 31. 12. 2026 pokyn pokračovat |
 | Blok B: soubory, odkazy, rámečky | naprogramováno v cloudu 31. 12. 2026, na Windows zatím neověřeno |
 | Blok C: tabulky | naprogramováno v cloudu 31. 12. 2026, na Windows zatím neověřeno |
-| Blok D | rozpracováno |
+| Blok D | cloudová část hotová, zbývá Windows: plná regrese, zkouška myší, kandidát a report |
 
 ### Blok A
 
@@ -254,6 +254,31 @@ Kde se bude programovat a kdy, určí Radim. Bez jeho pokynu nezačínat.
 
 **Testy (cloud, Wine):** 7 nových testů `MEM-040-C` prošlo. `MEM-040-A`, `-B`, `MEM-030`, `MEM-02`, `MEM-EW`, `MEM-ST` a začátek `MEM-01` selhaly jen na stejných místech jako po bloku B, tedy kvůli mezerám Wine.
 
-**Neověřeno:** skutečný Excel, česká klávesnice s mrtvými klávesami, čtečka, vysoký kontrast, 150 %.
+**Neověřeno:** skutečný Excel, česká klávesnice s mrtvými klávesami, čtečka, vysoký kontrast.
 
-**Další krok:** blok D.
+### Blok D
+
+**Hotovo v cloudu:**
+
+- **150 %:** vzhled bloků B a C zkontrolovaný ve Wine. Našla se a opravila chyba: tabulce, která se do poznámky vešla, mohly zůstat oba posuvníky.
+- **Lišta nástěnky** se kvůli tlačítku Tabulka rozšířila. Když je místo, posune se doleva, aby přiblížení zůstalo vedle ní podle makety.
+- **BFX7-F01:** podle rozboru nejde o chybu Memoiru. Větev v Backupu mění jen limit textů z 1 na 8 MiB a přístup pro Memoir, zamykání profilu ani test nemění. `ManagedBusyException` vzniká jen při obsazeném zámku profilu. Scénáře `locked` a `interrupted` po ukončení pomocného procesu čekají, až jde soubor otevřít výhradně. Scénář `hardlink` ale jen vytvoří pevný odkaz, což jde i u otevřeného souboru, takže může předběhnout uvolnění zámku. Měření to nepotvrdilo, je to závěr z kódu. Test se nemění, oprava (počkat na uvolnění i v `hardlink`) patří do samostatné malé úpravy Backupu po schválení.
+
+**Zadání pro agenta na PC (dokončení bloku D):**
+
+1. Přečíst AGENTS.md a tento dokument. Ověřit čistý pracovní strom a stav větve `claude/project-thread-xagczm`. Cizí změny neměnit.
+2. Sestavit Release bez varování a spustit `RadimHub.Tests.exe --memoir --screenshots <složka v artifacts>`. V cloudu se úprava textu nedala ověřit, proto má projít celá sada.
+3. Snímky porovnat s maketami: světlo a tma, běžné a minimální okno, 100 a 150 %. V tmavém vzhledu musí být text rámečků světlý.
+4. Potom jednou plná regrese podle P8. Známá starší selhání z reportu 0.3.0 nezkoumat, u nových porovnat s `main`. BFX7-F01 je popsané výše.
+5. Sestavit kandidáta do `artifacts/candidates/memoir/app` s daty ve vedlejší složce `data`. Před tím zavřít běžícího kandidáta. Jeho dosavadní data zachovat. Ostrý profil nespouštět.
+6. V kandidátovi vyzkoušet skutečnou myší a klávesnicí:
+   - **Excel:** oblast vložit mimo text, do buňky a přes okraj tabulky, zkopírovat zpět do Excelu, buňku se zalomením řádku.
+   - **Tabulka:** psaní s háčky a čárkami přes mrtvé klávesy, Tab, Enter, F2, Esc, výběr tažením, šířka sloupce, řádky a sloupce z lišty, Zpět a Znovu, přiblížení 50 a 150 %.
+   - **Soubory a odkazy:** přetáhnout PDF a dokument Office, otevřít, uložit kopii, složka a soubor nad 50 MB jako odkaz, program se nesmí spustit, odkaz na web, neexistující cíl.
+   - **Rámečky:** všech pět druhů, změna druhu ikonou, vlastní nadpis.
+   - **Domů:** připnout tabulku, soubor a odkaz, přepsat buňku a otevřít soubor.
+   - **Záloha** se všemi druhy poznámek a obnova do prázdného profilu v režimu Nahradit, také obnova zálohy z 0.3.0.
+7. Chyby způsobené větví opravit, test neoslabovat, cíleně ověřit, commitnout a pushnout na tuto větev. Report a stav akceptace P9 zapsat sem. Nevkládat soukromé snímky.
+8. Neslučovat, nevydávat, neměnit verzi ani CHANGELOG. Kandidáta nechat připraveného pro Radima.
+
+**Další krok:** zadání výše na PC, potom Radim vyzkouší kandidáta a rozhodne o vydání.

@@ -25,8 +25,9 @@ internal sealed class TableView : Panel
     private Dictionary<string[], int> _heights = [];
     private (int[] Lefts, Font Font)? _measured;
     private MemoirColumn[]? _preview;
-    private int _row, _column, _anchorRow, _anchorColumn, _border = -1, _laidWidth = -1;
-    private bool _editing, _loading, _selecting, _editOnUp;
+    private int _row, _column, _anchorRow, _anchorColumn, _border = -1;
+    private Size _laid;
+    private bool _editing, _loading, _selecting, _editOnUp, _wide, _tall;
     private Point _press;
     private int[] _pressLefts = [];
 
@@ -177,16 +178,30 @@ internal sealed class TableView : Panel
         return Math.Min(TallestView, Measure(lefts)[^1] + (lefts[^1] > width ? SystemInformation.HorizontalScrollBarHeight : 0));
     }
 
+    /// <summary>
+    /// The edges of the cells and the scroll bars they need, decided from the whole size: with the present bars counted in,
+    /// each of them could keep the other one.
+    /// </summary>
+    private void Arrange()
+    {
+        int width = Width;
+        void Lay() { _lefts = Fit(width); _tops = Measure(_lefts); _wide = _lefts[^1] > width; }
+        Lay();
+        _tall = _tops[^1] > Height - (_wide ? SystemInformation.HorizontalScrollBarHeight : 0);
+        if (!_tall) return;
+        width -= SystemInformation.VerticalScrollBarWidth;
+        Lay();
+    }
+
     /// <summary>Shows the current table of the note after it changed anywhere.</summary>
     public void Relayout()
     {
         int before = _tops[^1];
-        bool wide = _lefts[^1] > ClientSize.Width;
+        bool wide = _wide;
         MemoirTable table = Table;
-        _lefts = Fit(ClientSize.Width);
-        _tops = Measure(_lefts);
-        _laidWidth = ClientSize.Width;
-        AutoScrollMinSize = new(_lefts[^1] > ClientSize.Width ? _lefts[^1] : 0, _tops[^1]);
+        Arrange();
+        _laid = Size;
+        AutoScrollMinSize = new(_wide ? _lefts[^1] : 0, _tall ? _tops[^1] : 0);
         bool gone = _row >= table.Rows.Length || _column >= table.Columns.Length;
         (_row, _anchorRow) = (Math.Min(_row, table.Rows.Length - 1), Math.Min(_anchorRow, table.Rows.Length - 1));
         (_column, _anchorColumn) = (Math.Min(_column, table.Columns.Length - 1), Math.Min(_anchorColumn, table.Columns.Length - 1));
@@ -199,13 +214,14 @@ internal sealed class TableView : Panel
         }
         Describe();
         Invalidate();
-        if (_tops[^1] != before || wide != _lefts[^1] > ClientSize.Width) HeightChanged?.Invoke();
+        if (_tops[^1] != before || wide != _wide) HeightChanged?.Invoke();
     }
 
     protected override void OnLayout(LayoutEventArgs e)
     {
+        // First, because the base shows the scroll bars from the size that is set here.
+        if (_note is not null && _laid != Size) Relayout();
         base.OnLayout(e);
-        if (_note is not null && _laidWidth != ClientSize.Width) Relayout();
     }
 
     internal Rectangle CellBounds(int row, int column) => new(_lefts[column] + AutoScrollPosition.X, _tops[row] + AutoScrollPosition.Y, _lefts[column + 1] - _lefts[column], _tops[row + 1] - _tops[row]);
@@ -517,7 +533,7 @@ internal sealed class TableView : Panel
     private int BorderAt(Point point)
     {
         if (ReadOnly || !CanShape || CellAt(point, nearest: true).Row < 0 || point.Y - AutoScrollPosition.Y >= _tops[^1]) return -1;
-        int x = point.X - AutoScrollPosition.X, reach = Math.Max(3, Px(4)), last = _lefts[^1] > ClientSize.Width ? _lefts.Length : _lefts.Length - 1;
+        int x = point.X - AutoScrollPosition.X, reach = Math.Max(3, Px(4)), last = _wide ? _lefts.Length : _lefts.Length - 1;
         for (int i = 1; i < last; i++) if (Math.Abs(x - _lefts[i]) <= reach) return i - 1;
         return -1;
     }
@@ -583,14 +599,14 @@ internal sealed class TableView : Panel
     }
 
     // The sideways bar alone is no reason to keep the wheel from the page.
-    protected override void OnMouseWheel(MouseEventArgs e) { if (VerticalScroll.Visible) base.OnMouseWheel(e); }
+    protected override void OnMouseWheel(MouseEventArgs e) { if (_tall) base.OnMouseWheel(e); }
 
     /// <summary>The dragged edge takes from the next column; in a table wider than the note only its own column changes.</summary>
     private void DragBorder(int by)
     {
         int[] wide = [.. Enumerable.Range(0, _pressLefts.Length - 1).Select(i => _pressLefts[i + 1] - _pressLefts[i])];
         int least = Px(MemoirColumn.MinWidth);
-        bool scrolls = _pressLefts[^1] > ClientSize.Width;
+        bool scrolls = _wide;
         by = Math.Max(by, Math.Min(0, least - wide[_border]));
         if (!scrolls) { by = Math.Min(by, Math.Max(0, wide[_border + 1] - least)); wide[_border + 1] -= by; }
         wide[_border] += by;

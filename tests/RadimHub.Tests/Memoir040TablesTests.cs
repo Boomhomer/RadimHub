@@ -58,6 +58,8 @@ internal static partial class RadimNexusTests
         byte[] json = all.ToJson();
         Check(MemoirDocument.FromJson(json).ToJson().SequenceEqual(json) && MemoirDocument.FromJson(json).Notebooks[0].Pages[0].Notes[0].Table!.Same(table), "Schema 3 round trip");
         Check(MemoirTransfer.ToDocument(MemoirTransfer.ToPortable(all)).ToJson().SequenceEqual(json), "Portable round trip");
+        var payload = System.Text.Json.JsonSerializer.SerializeToElement(MemoirTransfer.ToPortable(all), new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+        Check(MemoirTransfer.Decode(3, payload).ToJson().SequenceEqual(json), "Round trip through the backup");
         Check(all.Search("nadrazi").Count == 1 && all.Search("nadrazi")[0].Note!.Title == "Co koupit", "Search in cells");
         MemoirNote copy = all.Notebooks[0].Pages[0].Notes[0].Copy();
         Check(copy.Table!.Same(table) && copy.Id != all.Notebooks[0].Pages[0].Notes[0].Id, "Copy");
@@ -187,7 +189,7 @@ internal static partial class RadimNexusTests
         TableView table = block.Table!;
         MemoirTable Now() => ws.CurrentPage!.Notes[0].Table!;
         int Wide(int column) => table.CellBounds(0, column).Width;
-        Check(table.CellBounds(0, 3).Right == table.ClientSize.Width && !table.HorizontalScroll.Visible && !table.VerticalScroll.Visible && block.Height == 6 * 33, $"Fills the note: {table.CellBounds(0, 3)}, {block.Size}");
+        Check(table.CellBounds(0, 3).Right == table.ClientSize.Width && !table.HorizontalScroll.Visible && !table.VerticalScroll.Visible && block.Height == 6 * ws.LogicalToDeviceUnits(33), $"Fills the note: {table.CellBounds(0, 3)}, {block.Size}, {table.ClientSize} in {table.Size}");
         int first = Wide(0), second = Wide(1);
         Point edge = new(table.CellBounds(0, 0).Right, 50);
         SendMessage(table.Handle, 0x201, 1, MakeLParam(edge.X, edge.Y)); SendMessage(table.Handle, 0x200, 1, MakeLParam(edge.X - 40, edge.Y)); Check(table.Resizing, "Resizing"); SendMessage(table.Handle, 0x202, 0, MakeLParam(edge.X - 40, edge.Y)); UiEvents();
@@ -197,7 +199,7 @@ internal static partial class RadimNexusTests
         Check(table.CellBounds(1, 1).Height > 100 && block.Height == table.CellBounds(5, 0).Bottom, $"A long text makes its row higher: {table.CellBounds(1, 1)}, {block.Height}");
         ws.DeleteNote(block);
         block = NewTable(ws, [.. Enumerable.Range(0, 200).Select(i => Enumerable.Range(0, 20).Select(j => $"{i}/{j}").ToArray())]); table = block.Table!;
-        Check(table.HorizontalScroll.Visible && !table.VerticalScroll.Visible && block.Height >= 200 * 33, "20 columns scroll sideways " + block.Height);
+        Check(table.HorizontalScroll.Visible && !table.VerticalScroll.Visible && block.Height >= 200 * ws.LogicalToDeviceUnits(33), "20 columns scroll sideways " + block.Height);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         table.Focus(); TableKey(table, Keys.Control | Keys.End); Check(table.CellBounds(199, 19).Right <= table.ClientSize.Width, "The last cell is in sight: " + table.CellBounds(199, 19));
         for (int i = 0; i < 20; i++) TableWrite(table, "x");
