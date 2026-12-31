@@ -109,8 +109,8 @@ Otevření INPUT.xlsx bylo původně v 0.2.0. Tabulka se dá vložit přes Ctrl+
 | Shopify | obchody odpovídají HTTP 429. Čtení je hotové, zbývá zkusit dotaz po delším klidu |
 | Concept, Guzzanti, Kluge, Philco, Miele, Electrolux, AEG | podporované značky |
 | Candy | pravidlo je stejné jako u Haieru, web ale odpovídá HTTP 429, zatím neověřené |
-| Smeg | galerie se najde, obrázky brzdí přesměrování s mezerou v adrese. Úprava společného stahování čeká na souhlas |
-| Elica | web chce ověřit prohlížeč, zůstává pro FileDownload |
+| Smeg | galerie se najde, obrázky brzdilo přesměrování s mezerou v adrese. Úpravu společného stahování Radim schválil 31. 12. 2026 a je hotová: obyčejná mezera za názvem serveru se bere jako `%20`, ostatní kontroly zůstaly. Zbývá ověřit na živém webu |
+| Elica | web pouští jen skutečný prohlížeč (spouští v něm kontrolní skript), Harvester ji ve 0.2.0 neumí; FileDownload s Chromiem by mohl, nezkoušeno |
 | Zanussi | český web vede jen na stránku podpory, produkty na něm zkouška nenašla |
 | Romo | nemá vlastní web s produkty |
 

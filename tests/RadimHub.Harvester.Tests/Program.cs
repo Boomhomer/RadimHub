@@ -19,7 +19,7 @@ internal static partial class Program
             ("Hisense: data, největší velikost, jen správný produkt", HisenseBoth), ("Haier, Hoover: bez rozměru", HaierPage), ("Liebherr: originály", LiebherrPage),
             ("Amica, Mora, Lord, Teka, ETA", SmallBrands), ("Beko: originály a hlavičky", BekoPage), ("Detekce: platformy", DetectPlatforms),
             ("Electrolux, AEG: vlastní jméno a galerie", ElectroluxPage), ("Odmítnutý web: druhý pokus vlastním jménem", OwnNameRetry), ("Detekce: Upgates", DetectUpgates), ("Detekce: Eshop-rychle a Webareal", DetectWebareal), ("Detekce: OpenCart a starší PrestaShop", DetectOpenCart),
-            ("Detekce: PrestaShop bez opakování", DetectPrestaShop), ("Detekce: Webnode, nový i starší", DetectWebnode), ("Detekce: Shopify ze stránky", DetectShopifyPage), ("Miele: vlastní jméno", MielePage),
+            ("Detekce: PrestaShop bez opakování", DetectPrestaShop), ("Detekce: Webnode, nový i starší", DetectWebnode), ("Detekce: Shopify ze stránky", DetectShopifyPage), ("Miele: vlastní jméno", MielePage), ("Smeg: přesměrování s mezerou, nejasné adresy se odmítnou", SpaceRedirect),
             ("Detekce: ověřené platformy", DetectVerified), ("Detekce: náhledy vedle odkazů na plné obrázky", DetectPreviews), ("Detekce: velikosti ve složkách a dotazu", DetectSizes),
             ("Detekce: galerie bez souvisejících produktů", DetectLinked), ("EPREL: čísla a adresy", EprelNumbers), ("Čtení stránky: chyba, http, neznámý web", Reading),
             ("Detekce: zobrazené obrázky v největší velikosti", DetectShown), ("Hlavičky: přihlašovací se odmítnou", PrivateHeaders), ("Vložení: skryté odkazy, nuly, slepené adresy", PasteHtml),
@@ -309,6 +309,32 @@ internal static partial class Program
         var result = await Reader(web).ReadAsync(new("https://www.miele.cz/product/12740340/pracka-w1"));
         Same(result.Images, "https://media.miele.com/dam/1/a.png", "https://media.miele.com/dam/2/b.png");
         Need(result.Site == "Miele" && web.Headers[0].Contains("RadimHub-Harvester/", StringComparison.Ordinal), web.Headers[0]);
+    }
+
+    private static async Task SpaceRedirect()
+    {
+        async Task<(string? Address, string? Error)> Follow(string target)
+        {
+            using var web = new Web(uri =>
+            {
+                if (uri.AbsolutePath != "/start.jpg") return Text("ok");
+                var found = new HttpResponseMessage(HttpStatusCode.Found);
+                // The same reading of the header as with a real server.
+                found.Headers.TryAddWithoutValidation("Location", target);
+                return found;
+            });
+            using var documents = new DocumentDownloader(GalleryReader.Network with { Retries = 0 }, web);
+            var result = await documents.DownloadAsync(new("https://assets.example.com/start.jpg?p=1"));
+            return result.Succeeded ? (web.Requests[^1], null) : (null, result.Diagnostic);
+        }
+        Need(await Follow("https://bucket.example.com/JPG 72 dpi/a.jpg?t=1?t=2") == ("https://bucket.example.com/JPG%2072%20dpi/a.jpg?t=1?t=2", null), "Absolute address with a space");
+        Need(await Follow("/JPG 72 dpi/a.jpg") == ("https://assets.example.com/JPG%2072%20dpi/a.jpg", null), "Relative address with a space");
+        Need(await Follow("/already%20good/a.jpg") == ("https://assets.example.com/already%20good/a.jpg", null), "Escaped address");
+        foreach (string bad in new[] { "/a\tb.jpg", "/a\u00a0b.jpg", "/a\\b.jpg", "//exa mple.com/a.jpg", "https://good.example .com/a.jpg", "https://169.254.169.254/a b.jpg", "http://bucket.example.com/a b.jpg", "file:///c:/a b.jpg" })
+        {
+            var (address, error) = await Follow(bad);
+            Need(address == null && error != null, bad + " was followed to " + address);
+        }
     }
 
     private static async Task DetectVerified()

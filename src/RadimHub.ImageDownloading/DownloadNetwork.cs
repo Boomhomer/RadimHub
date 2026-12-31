@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace RadimHub.ImageDownloading;
 
@@ -176,10 +177,11 @@ internal sealed class DownloadNetwork : IDisposable
                 int status = (int)response.StatusCode;
                 if (status is 301 or 302 or 303 or 307 or 308)
                 {
-                    if (redirect == _options.Redirects || response.Headers.Location is not { } location ||
-                        !Uri.TryCreate(uri, location, out var next)) throw new DownloadFailure(Failure.Url, "RedirectPolicy");
-                    // Reject ambiguities in the original Location before escaping or resolving it.
-                    if (location.OriginalString.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c == '\\'))
+                    if (redirect == _options.Redirects || response.Headers.Location is not { } location) throw new DownloadFailure(Failure.Url, "RedirectPolicy");
+                    // Reject ambiguities in the original Location before escaping or resolving it. Only a plain space after the server name is read as browsers read it.
+                    string raw = location.OriginalString;
+                    if (raw.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) && c != ' ' || c == '\\') || raw.StartsWith(' ') || raw.EndsWith(' ') ||
+                        Regex.IsMatch(raw, "^(?:[^/?#]*:)?//[^/?#]* |^[^/?#]* [^/?#]*:") || !Uri.TryCreate(uri, raw.Replace(" ", "%20"), out var next))
                         throw new DownloadFailure(Failure.Url, "RedirectPolicy");
                     var destination = Target(next.AbsoluteUri, _options.AllowPublicHttp, uri);
                     if (!destination.Authority.Equals(uri.Authority, StringComparison.OrdinalIgnoreCase) &&

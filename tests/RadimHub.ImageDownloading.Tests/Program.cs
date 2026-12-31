@@ -181,6 +181,9 @@ internal static partial class Program
                 case "/bad-redirect": return Redirect("https://169.254.169.254/image");
                 case "/downgrade": return Redirect("http://cdn.example/image");
                 case "/cdn": return Redirect("https://cdn.example/image");
+                case "/space": return Redirect("https://cdn.example/JPG 72 dpi/image");
+                case "/JPG%2072%20dpi/image": return Reply(Png);
+                case "/tab": return Redirect("https://cdn.example/JPG\t72/image");
                 case "/missing": return new(HttpStatusCode.NotFound);
                 case "/tls": throw new HttpRequestException(HttpRequestError.SecureConnectionError, "synthetic certificate failure");
                 case "/too-long": return Reply(new byte[2500]);
@@ -198,14 +201,14 @@ internal static partial class Program
             return Reply(Png);
         });
         string[] urls = ["bad-redirect", "downgrade", "cdn", "missing", "too-long", "stream-over", "without-length", "interrupted", "html", "json", "broken.png",
-            "timeout", "retry", "throttle", "tls", "https://10.1.1.1/image", "https://localhost/a", "file:///D:/secret"];
+            "timeout", "retry", "throttle", "tls", "https://10.1.1.1/image", "https://localhost/a", "file:///D:/secret", "space", "tab"];
         await using var engine = new ImageDownloadEngine(new(Network: new(Workers: 4, PerHost: 4, ConnectSeconds: 1, AttemptSeconds: 1, Retries: 1,
             RetryDelayMilliseconds: 50, AllowPublicHttp: true), Limits: new(MaxImageBytes: 2048)), server);
         var batch = await engine.DownloadAsync(urls.Select((url, index) => Request("net-" + index, url)), Dir("network"));
         States(batch, DownloadState.RejectedUrl, DownloadState.RejectedUrl, DownloadState.Completed, DownloadState.NetworkError,
             DownloadState.LimitExceeded, DownloadState.LimitExceeded, DownloadState.Completed, DownloadState.NetworkError, DownloadState.InvalidContent,
             DownloadState.UnsupportedFormat, DownloadState.InvalidContent, DownloadState.Completed, DownloadState.Completed, DownloadState.Completed,
-            DownloadState.NetworkError, DownloadState.RejectedUrl, DownloadState.RejectedUrl, DownloadState.RejectedUrl);
+            DownloadState.NetworkError, DownloadState.RejectedUrl, DownloadState.RejectedUrl, DownloadState.RejectedUrl, DownloadState.Completed, DownloadState.RejectedUrl);
         Need(batch.Results[3].Attempts == 1 && batch.Results[7].Attempts == 2 && batch.Results[11].Attempts == 2 && batch.Results[12].Attempts == 2 &&
             batch.Results[13].Attempts == 2 && batch.Results[13].Elapsed >= TimeSpan.FromMilliseconds(350) && batch.Results[14].Attempts == 1 &&
             server.Calls.ContainsKey("https://cdn.example/image"), "Unexpected network behavior");
