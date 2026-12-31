@@ -45,6 +45,7 @@ internal sealed class TableView : Panel
         _box.KeyDown += BoxKeyDown;
         _box.Leave += (_, _) => EndEdit(refocus: false);
         _box.Pasting = PasteArea;
+        _box.TooLong += () => Refused?.Invoke(MemoirTable.LongCell);
         Describe();
     }
 
@@ -162,7 +163,7 @@ internal sealed class TableView : Panel
                 height = Px(RowHeight);
                 for (int j = 0; j < row.Length; j++)
                     if (row[j].Length > 0)
-                        height = Math.Max(height, TextRenderer.MeasureText(row[j], IsHead(i) ? _bold : Font, new Size(Math.Max(Px(8), lefts[j + 1] - lefts[j] - 2 * Px(Side)), int.MaxValue), Flags).Height + Px(14));
+                        height = Math.Max(height, TextRenderer.MeasureText(row[j], IsHead(i) ? _bold : Font, new Size(Math.Max(Px(8), lefts[j + 1] - lefts[j] - 2 * Px(Side)), int.MaxValue), Flags).Height + 2 * Px(7)); // the same rounding as in TextBounds
             }
             if (!IsHead(i)) heights[row] = height;
             tops[i + 1] = tops[i] + height;
@@ -224,9 +225,12 @@ internal sealed class TableView : Panel
         base.OnLayout(e);
     }
 
+    // Without a window the base counts in the scroll bars it had before, though they take no space yet, and could drop a needed one.
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); PerformLayout(); }
+
     internal Rectangle CellBounds(int row, int column) => new(_lefts[column] + AutoScrollPosition.X, _tops[row] + AutoScrollPosition.Y, _lefts[column + 1] - _lefts[column], _tops[row + 1] - _tops[row]);
 
-    private Rectangle TextBounds(int row, int column)
+    internal Rectangle TextBounds(int row, int column)
     {
         Rectangle cell = CellBounds(row, column);
         int line = (IsHead(row) ? _bold : Font).Height, top = cell.Height <= Px(RowHeight) ? Math.Max(0, (cell.Height - line) / 2) : Px(7);
@@ -316,13 +320,13 @@ internal sealed class TableView : Panel
         catch (ExternalException) { return null; }
     }
 
-    /// <summary>A paste into the text of a cell: an area of cells fills the table, a single text belongs to the text box.</summary>
+    /// <summary>A paste into the text of a cell: an area of cells fills the table, a single one goes to the caret.</summary>
     private bool PasteArea()
     {
         if (ReadOnly || Copied() is not { Length: > 0 } text) return false;
         string[][] cells = MemoirTable.Parse(text);
-        if (cells.Length == 1 && cells[0].Length == 1) return false;
-        Paste(cells);
+        if (cells.Length == 1 && cells[0].Length == 1) _box.Insert(cells[0][0]); // Excel puts a cell with a line break in quotation marks
+        else Paste(cells);
         return true;
     }
 

@@ -123,6 +123,7 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         block.PictureOpened += OpenNote;
         block.FaceMenu += (_, at) => { _menuNote = block; _menu.Show((Control?)block.Table ?? block.Face!, at); };
         if (block.Table is { } table) table.Refused += Tell;
+        if (block.List is { } list) list.Refused += Tell;
         block.RowOpened += opened => _ = NoteOpener.OpenAsync(_session, opened.Note, Tell);
         block.MouseDoubleClick += (_, e) => { if (e.Y < Px(NoteBlock.Header)) OpenNote(block); };
         _tips.SetToolTip(block.MenuButton, "Otevřít v Memoiru nebo odepnout z Domů");

@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using RadimHub.Backup;
 using RadimHub.Core;
 using RadimHub.Integration;
+using RadimHub.Modules.Memoir.Data;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Restore;
 using RadimHub.Shell;
@@ -37,7 +38,7 @@ internal static partial class XmlRestorePlanTests
             composition.Lifecycle.CanRestore, "The clean start is not complete: " + composition.Startup.Outcome);
         Assert(HubComponents.Required.SequenceEqual([BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter,
                 BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar, BackupComponentIds.Memoir, "Mastermind", "Archivist"]) &&
-            composition.Registry.Backups.DefaultSelection.SequenceEqual([.. HubComponents.Required[..^1], "ArchiveTool", "Archivist", "PdfConverter", "Cookbook", "Harvester"]), // Singularity, Scribe, Cookbook and Harvester are backed up but not required
+            composition.Registry.Backups.DefaultSelection.SequenceEqual([.. HubComponents.Required[..^2], MemoirMediaTransfer.ComponentId, "Mastermind", "ArchiveTool", "Archivist", "PdfConverter", "Cookbook", "Harvester"]), // the Memoir images, Singularity, Scribe, Cookbook and Harvester are backed up but not required
             "The backup registry does not hold exactly the backed-up components: " + string.Join(",", HubComponents.Required));
         Assert(Directory.Exists(recovery) && composition.MigrationDirectory.StartsWith(recovery + "\\", StringComparison.OrdinalIgnoreCase),
             "The migration copies are not under the private recovery root.");

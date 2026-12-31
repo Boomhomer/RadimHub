@@ -152,8 +152,10 @@ public sealed record MemoirTable(bool Header, MemoirColumn[] Columns, string[][]
         return text.ToString();
     }
 
+    internal static string LongCell => $"Do buňky se vejde nejvýš {MaxCell} znaků. Delší text patří do textové poznámky.";
+
     /// <summary>Why an area cannot be used, or null.</summary>
     internal static string? Refusal(int rows, int columns, string[][] cells) =>
         rows > MaxRows || columns > MaxColumns ? $"Tabulka může mít nejvýš {MaxRows} řádků a {MaxColumns} sloupců, tato by měla {rows} × {columns}. Vložte menší oblast."
-        : cells.Any(row => row.Any(cell => cell.Length > MaxCell)) ? $"Do buňky se vejde nejvýš {MaxCell} znaků. Delší text patří do textové poznámky." : null;
+        : cells.Any(row => row.Any(cell => cell.Length > MaxCell)) ? LongCell : null;
 }

@@ -617,8 +617,8 @@ internal sealed class NoteBlock : Control
     public int PageHeight(int width)
     {
         var (left, top, right, bottom) = Insets;
-        if (List is not null) return top + TitleSpace + List.ContentHeight(Math.Max(Px(60), width - left - right)) + bottom;
-        if (Table is not null) return top + TitleSpace + Table.ContentHeight(Math.Max(Px(60), width - left - right)) + bottom;
+        if (List is not null) return top + TitleSpace + List.ContentHeight(Math.Max(Px(60), width - left - right - PinSpace)) + bottom;
+        if (Table is not null) return top + TitleSpace + Table.ContentHeight(Math.Max(Px(60), width - left - right - PinSpace)) + bottom;
         if (Picture is not null) return PictureSize(width - left).Height + CaptionSpace;
         if (Row is not null) return Px(MemoirDocument.RowHeight);
         _measuring = true;
@@ -633,6 +633,8 @@ internal sealed class NoteBlock : Control
     }
 
     private int TitleSpace => TitleShown ? _title.PreferredHeight + Px(Look == NoteLook.Page ? 4 : 3) : 0;
+    /// <summary>On a page the pin stands beside the title, without one it takes its width from the content.</summary>
+    private int PinSpace => Note.Pinned && !TitleShown ? Px(PinWidth) : 0;
     /// <summary>The caption below an image and the gap around it.</summary>
     private int CaptionSpace => TitleShown ? _title.PreferredHeight + Px(Look == NoteLook.Page ? 6 : 13) : 0;
 
@@ -709,7 +711,7 @@ internal sealed class NoteBlock : Control
         if (Look == NoteLook.Page)
         {
             _title.SetBounds(left, top, Math.Max(Px(20), Width - left - right - pin), _title.PreferredHeight);
-            Content.SetBounds(left, y, Math.Max(Px(20), Width - left - right - (TitleShown ? 0 : pin)), Math.Max(Px(16), Height - y - bottom));
+            Content.SetBounds(left, y, Math.Max(Px(20), Width - left - right - PinSpace), Math.Max(Px(16), Height - y - bottom));
             if (HasEditor) Editor.ScrollToTop();
             UpdateCount();
             InsertButton.SetBounds(0, Math.Max(0, top - Px(2)), button, Px(26));

@@ -103,6 +103,7 @@ internal sealed partial class MemoirWorkspace
             table.CellChanged += UpdateTableBar;
             table.Refused += Tell;
         }
+        if (block.List is { } list) list.Refused += Tell;
         block.CaretShown += (shown, top, bottom) => { if (Flowing && !_placing) ScrollTo(shown.Top + top, shown.Top + bottom); };
         block.Editor.MouseUp += (_, _) => { if (IsHandleCreated) BeginInvoke(UpdateFormatBar); };
         block.Editor.GotFocus += (_, _) => UpdateFormatBar();

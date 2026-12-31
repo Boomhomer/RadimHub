@@ -179,6 +179,15 @@ internal static partial class RadimNexusTests
         Clipboard.SetText(string.Concat(Enumerable.Repeat("a\tb\r\n", 201)));
         string before = Shown(page.Notes[0].Table!); TableKey(table, Keys.Control | Keys.V); Check(told.Count == 1 && told[0].Contains("200 řádků", StringComparison.Ordinal) && Shown(page.Notes[0].Table!) == before, "Too many rows");
         ws.Canvas.Focus(); ws.RunKey(Keys.Control | Keys.V); Check(told.Count == 2 && page.Notes.Count == 1, "Too large for a new table");
+        // One cell with a line break comes from Excel in quotation marks, also into a cell that is being written.
+        table.Focus(); table.Select(0, 0); table.Edit(); table.Box.SelectAll(); Clipboard.SetText("\"jeden\ndva\"\r\n"); SendMessage(table.Box.Handle, 0x302, 0, 0); UiEvents();
+        Check(table.Editing && page.Notes[0].Table!.Rows[0][0] == "jeden dva", "A quoted cell while writing: " + page.Notes[0].Table!.Rows[0][0]);
+        // A text that could not be saved would stop the saving of all notes.
+        Clipboard.SetText(new string('x', 995)); SendMessage(table.Box.Handle, 0x302, 0, 0); UiEvents();
+        Check(told.Count == 3 && told[2].Contains("1000 znaků", StringComparison.Ordinal) && page.Notes[0].Table!.Rows[0][0] == "jeden dva", "Too long for the cell");
+        ChecklistView list = ws.AddNote(NoteKind.Checklist)!.List!; list.Edit(0); TextBox item = list.Controls.OfType<TextBox>().Single();
+        Clipboard.SetText(new string('x', 1001)); SendMessage(item.Handle, 0x302, 0, 0); UiEvents(); Check(told.Count == 4 && item.TextLength == 0, "Too long for an item");
+        Clipboard.SetText(new string('x', 1000)); SendMessage(item.Handle, 0x302, 0, 0); UiEvents(); Check(told.Count == 4 && item.TextLength == 1000, "The longest item");
     }
 
     private static void TableWidths()
@@ -197,7 +206,16 @@ internal static partial class RadimNexusTests
         ws.RunHistory(undo: true); Check(Wide(0) == first, "Undo of the width");
         table.Focus(); table.Select(1, 1); table.Paste([[string.Join(' ', Enumerable.Repeat("dlouhý text", 12))]]); UiEvents();
         Check(table.CellBounds(1, 1).Height > 100 && block.Height == table.CellBounds(5, 0).Bottom, $"A long text makes its row higher: {table.CellBounds(1, 1)}, {block.Height}");
-        ws.DeleteNote(block);
+        // The pin takes some width from a note without a title; the text wraps earlier and the whole note must stay in sight.
+        ws.TogglePin(block); NoteBlock todo = ws.AddNote(NoteKind.Checklist)!; ws.TogglePin(todo);
+        for (int words = 1; words <= 30; words++)
+        {
+            string text = string.Join(' ', Enumerable.Repeat("slovo", words));
+            table.Focus(); table.Select(1, 1); table.Paste([[text]]); todo.List!.Edit(0); todo.List.Controls.OfType<TextBox>().Single().Text = text; UiEvents();
+            Check(!table.VerticalScroll.Visible && block.Height == table.CellBounds(5, 0).Bottom, $"Pinned table, {words} words: {block.Height}, {table.CellBounds(5, 0).Bottom}");
+            Check(!todo.List.VerticalScroll.Visible, $"Pinned checklist, {words} words: {todo.Height}");
+        }
+        ws.DeleteNote(todo); ws.DeleteNote(block);
         block = NewTable(ws, [.. Enumerable.Range(0, 200).Select(i => Enumerable.Range(0, 20).Select(j => $"{i}/{j}").ToArray())]); table = block.Table!;
         Check(table.HorizontalScroll.Visible && !table.VerticalScroll.Visible && block.Height >= 200 * ws.LogicalToDeviceUnits(33), "20 columns scroll sideways " + block.Height);
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -213,11 +231,16 @@ internal static partial class RadimNexusTests
         f.Click("MemoirAddTable"); Check(ws.Blocks.Single().Note is { Kind: NoteKind.Table, Width: 390, Height: 160 }, "Table from the board bar " + ws.Blocks[0].Note.Width + "×" + ws.Blocks[0].Note.Height);
         ws.DeleteNote(ws.Blocks[0]);
         NoteBlock block = NewTable(ws, Shopping);
-        foreach (int percent in new[] { 50, 150, 100 })
+        block.Table!.Focus(); block.Table.Select(2, 0); block.Table.Paste([["Obklad šedozelený do koupelny i na chodbu"]]);
+        foreach (int percent in new[] { 50, 70, 90, 110, 130, 150, 100 })
         {
             ws.SetZoom(percent); UiEvents();
             Check(block.Table!.CellBounds(0, 3).Right <= block.Table.ClientSize.Width + 1 && block.Table.CellBounds(1, 0).Height >= 33 * percent / 100, $"Zoom {percent}: {block.Table.CellBounds(1, 3)} in {block.Table.ClientSize}");
+            Rectangle text = block.Table.TextBounds(2, 0);
+            int needs = TextRenderer.MeasureText(block.Note.Table!.Rows[2][0], block.Table.Font, new Size(text.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Height;
+            Check(needs > block.Table.Font.Height * 3 / 2 && text.Height >= needs, $"Zoom {percent}: the last line of a wrapped text needs {needs}, has {text.Height}"); // a line that does not fit whole is not drawn
         }
+        ws.RunHistory(undo: true); UiEvents();
         ws.TogglePin(block); UiEvents();
         MemoirNote note = block.Note;
         using (var window = new Form { StartPosition = FormStartPosition.Manual, Location = new(60, 60), Size = new(420, 420) })
@@ -233,6 +256,15 @@ internal static partial class RadimNexusTests
             Check(ws.Session.History(ws.CurrentPage!).RunContent(home.Blocks[0], undo: true) is not null && note.Table!.Rows[4][3].Length == 0, "Undo on Home");
             Check(ws.Session.History(ws.CurrentPage!).RunContent(home.Blocks[0], undo: true) is null, "Undo on Home stops at the new note");
             ws.Session.History(ws.CurrentPage!).RunContent(home.Blocks[0], undo: false); ws.Session.Changed(ws.CurrentPage, others: true);
+        }
+        // A card that is lower than its content by less than a scroll bar, laid out before its window exists as on opening a page.
+        foreach (int over in new[] { 2, 8, 14 })
+        {
+            using var window = new Form { StartPosition = FormStartPosition.Manual, Location = new(60, 60), Size = new(520, 520) };
+            var table = new TableView(note) { Bounds = new(0, 0, 200, 60) }; table.PerformLayout(); // too narrow at first, it needs both scroll bars
+            table.Size = new(460, table.ContentHeight(460) - over);
+            window.Show(); UiEvents(); window.SuspendLayout(); window.Controls.Add(table); window.ResumeLayout(false); UiEvents();
+            Check(table.VerticalScroll.Visible, $"The last {over} points of the table cannot be reached");
         }
         f.Restart(dark: false); ws = f.Workspace;
         Check(ws.Blocks.Single().Note.Table!.Rows[4][3] == "e-shop" && ws.Blocks[0].Table!.CellBounds(0, 3).Width > 0, "After a restart");
