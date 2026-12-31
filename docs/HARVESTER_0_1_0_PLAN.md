@@ -135,7 +135,7 @@ Stav 31. 12. 2026, větev `claude/project-thread-v5diqh`. Bloky 1 až 3 a záloh
 
 **Ověřeno:** `RadimHub.Harvester.Tests` 30 z 30 pod Wine. Okno, karta a záloha: `RadimHub.Tests -- --harvester` 9 z 9 pod Wine, i v nejmenším okně a při 150 %. Start aplikace, obnova a zámky (`--settings-composition`): 10 z 12 spuštěných pod Wine; RV-01 (Heritage) a SPB-09 (velikost úložiště) tam skončily na chybě souborového systému Wine. Porovnání pravidel s FileDownloadem: 1028 případů stejných, 3 neškodné rozdíly.
 
-**Neověřeno:** odstranění dvojic na skutečných obrázcích Philco. Okno na skutečných Windows: vložení přímo z Excelu, písmo a ikony, 150 %, vysoký kontrast. Celá regrese.
+**Neověřeno:** odstranění dvojic na skutečných obrázcích Philco. Záloha Heritage (`--archivist-backup`), kde přibyl Harvester do očekávaného seznamu; pod Wine test nedoběhne. Okno na skutečných Windows: vložení přímo z Excelu, písmo a ikony, 150 %, vysoký kontrast. Celá regrese.
 
 **Známá omezení:** obrázek smí mít nejvýš 64 MB a 32 Mpx. V galerii některých značek jsou i energetické štítky a reklamní grafika. Při vydání je potřeba přibalit licenci AngleSharp.
 
