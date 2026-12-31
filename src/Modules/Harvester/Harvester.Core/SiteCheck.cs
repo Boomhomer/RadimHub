@@ -127,7 +127,7 @@ public sealed partial class Harvest
             if (gallery.Error!.Contains(GalleryReader.NotFound, StringComparison.Ordinal) || gallery.Error == GalleryReader.NotFoundHere) return (SiteState.Changed, "na stránce produktu se nenašla galerie");
             return Gone(gallery.Error) ? (SiteState.NoSample, "ukázkový produkt už na webu není") : (SiteState.Unreachable, error);
         }
-        var picture = (await _save([Request("kontrola", gallery.Images[0], 0, site)], folder, ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false))[0];
+        var picture = (await _save([Request("kontrola", gallery.Images[0], 0, site, gallery.ImageHeaders)], folder, ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false))[0];
         if (TooBig(picture) && site?.Smaller?.Invoke(gallery.Images[0]) is { } smaller)
             picture = (await _save([Request("kontrola", smaller, 0, site)], folder, ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false))[0];
         token.ThrowIfCancellationRequested();

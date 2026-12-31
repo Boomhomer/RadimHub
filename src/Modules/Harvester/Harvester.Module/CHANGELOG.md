@@ -1,5 +1,15 @@
 # Harvester
 
+## 0.2.0 – 2026-12-31
+
+- Nové značky: AEG, Concept, Electrolux, Guzzanti, Kluge, Miele, Philco a Smeg.
+- Platformy e-shopů Shoptet, WooCommerce, Upgates a PrestaShop se poznají samy a jejich výsledek už nemá poznámku ke kontrole. Nově se čtou i galerie na Webnode, Eshop-rychle, Webareal a OpenCart, tam poznámka zůstává.
+- U výsledku je název značky nebo platformy, ze které obrázky jsou.
+- Automatické hledání lépe pozná plnou velikost obrázku a vynechá nabídku podobných produktů.
+- Když web odmítne běžný dotaz, Harvester to jednou zkusí pod vlastním jménem.
+- Kontrola podporovaných webů zahrnuje i nové značky a platformy.
+- Omezení: web Candy a některé obchody na Shopify dotazy Harvesteru odmítají (HTTP 429).
+
 ## 0.1.0 – 2026-12-31
 
 První vydání (RH-078): stažení produktových podkladů podle tabulky z Excelu.

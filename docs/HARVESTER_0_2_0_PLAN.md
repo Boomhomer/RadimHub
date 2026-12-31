@@ -1,6 +1,6 @@
 # Harvester 0.2.0 až 0.4.0 – výrobci a platformy
 
-**Stav:** rozsah a testy 0.2.0 schválil Radim 31. 12. 2026. Kód je hotový na větvi, čeká na kontrolu na Windows a na samostatný souhlas se sloučením a vydáním. Verze 0.3.0 a 0.4.0 se schválí samostatně.
+**Stav:** rozsah a testy 0.2.0 schválil Radim 31. 12. 2026. Kód je hotový a zkontrolovaný na Windows, čeká na ověření opravy obrázků Electroluxu a AEG a na samostatný souhlas se sloučením a vydáním. Verze 0.3.0 a 0.4.0 se schválí samostatně.
 **Navazuje** na vydanou [verzi 0.1.0](HARVESTER_0_1_0_PLAN.md) a nahrazuje její § 3.
 
 ## 1. Cíl
@@ -106,13 +106,20 @@ Otevření INPUT.xlsx bylo původně v 0.2.0. Tabulka se dá vložit přes Ctrl+
 | Magento | funguje u dvou obchodů, třetí ukázka chybí, poznámka zůstává |
 | OpenCart | čtení základního vzhledu ověřené u jednoho obchodu, další má vlastní vzhled a čte ho obecné hledání |
 | Webnode | nový i starší systém, ukázky mají jen po jednom obrázku, poznámka zůstává |
-| Shopify | obchody odpovídají HTTP 429. Čtení je hotové, zbývá zkusit dotaz po delším klidu |
+| Shopify | obchody odpovídají HTTP 429, i po delším klidu. Čtení je hotové, neověřené |
 | Concept, Guzzanti, Kluge, Philco, Miele, Electrolux, AEG | podporované značky |
 | Candy | pravidlo je stejné jako u Haieru, web ale odpovídá HTTP 429, zatím neověřené |
-| Smeg | galerie se najde, obrázky brzdilo přesměrování s mezerou v adrese. Úpravu společného stahování Radim schválil 31. 12. 2026 a je hotová: obyčejná mezera za názvem serveru se bere jako `%20`, ostatní kontroly zůstaly. Zbývá ověřit na živém webu |
+| Smeg | galerie se najde, obrázky brzdilo přesměrování s mezerou v adrese. Úpravu společného stahování Radim schválil 31. 12. 2026 a je hotová: obyčejná mezera za názvem serveru se bere jako `%20`, ostatní kontroly zůstaly. Na živém webu ověřeno, u obou ukázek 10 obrázků |
 | Elica | web pouští jen skutečný prohlížeč (spouští v něm kontrolní skript), Harvester ji ve 0.2.0 neumí. Řeší [plán 0.2.1](HARVESTER_0_2_1_PLAN.md) |
 | Zanussi | český web vede jen na stránku podpory, produkty na něm zkouška nenašla |
 | Romo | nemá vlastní web s produkty |
+
+**Kontrola na Windows (47f0658b, 31. 12. 2026):** galerie se našla u 76 z 85 stránek. Opakování `--settings-xml-qualification` prošlo, první selhání nejspíš způsobil vytížený disk. `--settings-xml-lifecycle` má jedno selhání, stejné je i na `main`. Nálezy a opravy:
+
+- **Electrolux a AEG** v okně nestáhly obrázky, server neodpověděl včas. Ve zkoušce webů se první obrázek stáhl hned. Dotazy se lišily jen hlavičkou `Accept`, okno ji neposílalo. Teď ji posílá, na živém webu zbývá ověřit.
+- `--harvester` skončil 9 z 10, protože test měl napevno 16 kontrolovaných webů místo 29. Teď se počet bere z Harvesteru.
+- **Shopify** odpovídá HTTP 429 i po 90 sekundách klidu, u všech čtyř obchodů. Další dotazy nemají smysl, Candy a tyto obchody ve 0.2.0 nejspíš nepůjdou stáhnout.
+- **KitchenAid a Thomson** neodpověděly ani prohlížeči, zkoušené adresy asi nejsou v provozu.
 
 **Vlastní jméno programu.** Electrolux, AEG, Miele, Tefal a Sony odmítají dotaz, který se vydává za prohlížeč, ale odpoví programu, který se představí jako `RadimHub-Harvester`. U podporovaných značek se tak Harvester představí rovnou, u ostatních webů to zkusí jednou po odpovědi HTTP 403 nebo 406.
 

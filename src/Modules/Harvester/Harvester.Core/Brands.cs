@@ -398,6 +398,9 @@ internal static class Beko
 /// <summary>Electrolux and AEG have one web system.</summary>
 internal static class Electrolux
 {
+    // Without Accept the picture server never answers.
+    internal static readonly IReadOnlyDictionary<string, string> ImageHeaders = new Dictionary<string, string>(GalleryReader.OwnName) { ["Accept"] = "image/avif,image/webp,image/*,*/*;q=0.8" };
+
     internal static bool IsProduct(Uri page) => page.Parts() is { Length: >= 4 } parts && Regex.IsMatch(parts[^1], @"^(?=.*[a-z])(?=.*\d)[a-z0-9-]{5,30}$", RegexOptions.IgnoreCase);
 
     internal static IReadOnlyList<string> Read(Uri page, string html) => Html.ProductImages(page, html, uri =>

@@ -1,6 +1,6 @@
 # Harvester 0.2.1 – vlastní prohlížeč
 
-**Stav:** rozsah a testy schválil Radim 31. 12. 2026 s prohlížečem z Windows (WebView2). Zkouška z bloku 1 je připravená v `tests/RadimHub.Harvester.BrowserTrial`, čeká na spuštění na Windows. Sloučení a vydání potřebují samostatný souhlas.
+**Stav:** rozsah a testy schválil Radim 31. 12. 2026 s prohlížečem z Windows (WebView2). Zkouška z bloku 1 proběhla, WebView2 stačí (§ 6). Sloučení a vydání potřebují samostatný souhlas.
 **Navazuje** na [verzi 0.2.0](HARVESTER_0_2_0_PLAN.md) a upřesňuje rozhodnutí HV-D09 v [HARVESTER_DECISIONS.md](HARVESTER_DECISIONS.md).
 
 ## 1. Cíl
@@ -49,3 +49,16 @@ Když blok 1 ukáže, že WebView2 nestačí, práce se zastaví a rozhodne se o
 | Beze změny | Všechny testy Harvesteru z 0.2.0 |
 | Praxe na Windows | Pět webů z bloku 1 a jedna běžná tabulka |
 | Regrese | Jednou před vydáním podle AGENTS.md |
+
+## 6. Výsledek bloku 1 (31. 12. 2026)
+
+WebView2 159, okno mimo obrazovku, prázdný profil, bez maskování a bez zásahu člověka.
+
+| Web | Výsledek |
+| --- | --- |
+| Elica | 3 obrázky za 16 s |
+| Dyson | 10 obrázků za 15 s, prohlížeč se do 10 s nezavřel |
+| Shark a Ninja | 15 obrázků za 13 s |
+| KitchenAid, Thomson | server neodpověděl ani v běžném okně, zkoušené adresy asi nejsou v provozu |
+
+Prohlížeč je potřeba jen pro stránku. Obrázky ze všech tří webů šly stáhnout i společným stahováním, brát je z prohlížeče proto není nutné a bod 4 rozsahu se zjednoduší. Zavírání prohlížeče u Dysonu je potřeba ve 0.2.1 dořešit.

@@ -1,0 +1,4 @@
+# Oprava obrázků Electroluxu a AEG, spouští se: --zkouska <složka> <tento soubor>
+https://www.electrolux.cz/laundry/laundry/washing-machines/front-loader-washing-machine/ew7f4692qc/
+https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr96944bc/
+https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr73964bc/

@@ -219,6 +219,14 @@ internal static partial class Program
         Same(result.Images, root + "WS_PN/1/a-tif", root + "WS_ZO2000/2/b-tif");
         Need(result.Site == "AEG" && web.Headers[0].Contains("RadimHub-Harvester/", StringComparison.Ordinal) && !web.Headers[0].Contains("Chrome", StringComparison.Ordinal), web.Headers[0]);
         Need(Sites.Find(new("https://www.electrolux.cz/kitchen/cooking/ovens/")) == null, "A list is not a product.");
+        foreach (string address in new[] { page, "https://www.electrolux.cz/laundry/laundry/washing-machines/front-loader-washing-machine/ew7f4692qc/" })
+        {
+            IReadOnlyDictionary<string, string>? headers = null;
+            using var documents = new DocumentDownloader(GalleryReader.Network, new Web(_ => Text("<script type='application/ld+json'>{\"@type\":\"Product\",\"image\":[\"https://www.aeg.cz/services/eml/transform/WS_PN/1/a-tif\"]}</script>")));
+            var harvest = new Harvest(documents, (requests, _, _, _) => { headers = requests[0].Headers; return Task.FromResult<IReadOnlyList<ImageDownloadResult>>([]); });
+            await harvest.RunAsync(ProductList.Add([], PastedTable.Read(null, "SORT_KOD\tURL1\nA\t" + address)), "x");
+            Need(headers?["User-Agent"] == GalleryReader.OwnName["User-Agent"] && headers.ContainsKey("Accept"), "The picture server never answers a request without Accept: " + address);
+        }
     }
 
     private static async Task OwnNameRetry()
