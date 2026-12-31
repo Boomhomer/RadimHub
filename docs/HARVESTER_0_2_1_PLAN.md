@@ -1,6 +1,6 @@
 # Harvester 0.2.1 – vlastní prohlížeč
 
-**Stav:** rozsah a testy schválil Radim 31. 12. 2026 s prohlížečem z Windows (WebView2). Bloky 1 a 2 jsou hotové (§ 6 a 7), čeká se na kontrolu na Windows. Sloučení a vydání potřebují samostatný souhlas.
+**Stav:** verze 0.2.1 vydaná 31. 12. 2026 a sloučená do `main`. Další verze Harvesteru (0.3.0 a 0.4.0) vyžadují samostatný souhlas.
 **Navazuje** na [verzi 0.2.0](HARVESTER_0_2_0_PLAN.md) a upřesňuje rozhodnutí HV-D09 v [HARVESTER_DECISIONS.md](HARVESTER_DECISIONS.md).
 
 ## 1. Cíl
@@ -72,3 +72,21 @@ Prohlížeč je potřeba jen pro stránku. Obrázky ze všech tří webů šly s
 - **Známé omezení:** kontrola adres se týká stránek a jejich souborů, spojení WebSocket nehlídá.
 - Zkušební projekt z bloku 1 je odstraněný, nahradily ho testy `--harvester-browser`.
 - **Ověřeno v cloudu:** Harvester.Tests 49 z 49, projekty pro Windows se sestaví bez varování. **Neověřeno:** sedm testů `--harvester-browser` a živé weby, prohlížeč v cloudu neběží.
+
+## 8. Vydání 0.2.1 (31. 12. 2026)
+
+- Sloučení větve `claude/project-thread-v5diqh` (`18714191`) i vydání schválil Radim 31. 12. 2026. Vydává se **Harvester 0.2.1**; Shell (`1.3.0`) a všechny ostatní moduly i knihovny zůstávají beze změny verze (`RadimHub.ImageDownloading` přidalo pouze `InternalsVisibleTo` pro `RadimHub.Harvester`).
+- Licence WebView2 (`Microsoft.Web.WebView2` 1.0.4443.33) jsou v `ThirdPartyNotices/WebView2` (`LICENSE.txt`, `NOTICE.txt`, `README.md`) a kopírují se spolu s `WebView2Loader.dll` do sestavení.
+- **Kontrola na Windows (`18714191`, 31. 12. 2026, publikované izolované sestavení, prázdná výstupní složka):**
+  - 5produktová dávka (celkem 46,1 s): `ELICA` `Done` (3 obrázky · přes prohlížeč · ~9,4 s; 3 technické výkresy NikolaTesla One 83 cm), `DYSON` `Done` (10 obrázků · přes prohlížeč · ~14,1 s; Dyson V15 Detect Absolute), `NINJA` `Done` (14 obrázků · přes prohlížeč · ~24,1 s; Ninja Crispi 4-v-1), `SMEG` `Done` (10 obrázků · Smeg, bez prohlížeče · ~4,7 s), `KITCHENAID` `Failed` (`web neodpověděl včas`, bez prohlížeče · ~30,9 s).
+  - Chování okna: 0 vyskakovacích oken na obrazovce, 0 převzetí fokusu, plynulá odezva UI (94/94 pingů, max. 5 ms).
+  - Úklid procesů `msedgewebview2` a složek `radimhub-harvester-*` v `%TEMP%`: **0 / 0** po dokončení dávky, po stisku **Zrušit** uprostřed Elicy (5,6 s) i po **zavření aplikace** za běhu stahování (potvrzení „Ne“ – bezpečně přerušit a ukončit, 1,0 s).
+- **Sestavení a ověření po sloučení do `main` (Release, Windows):** celé řešení `RadimHub.slnx` se sestavilo bez varování (`0 upozornění`, `0 chyb`). Dotčené sady podle `AGENTS.md`:
+  - `RadimHub.Harvester.Tests`: 49 z 49 PASS
+  - `RadimHub.Tests -- --harvester-browser`: 7 z 7 PASS
+  - `RadimHub.Tests -- --harvester`: 10 z 10 PASS
+  - `RadimHub.Tests -- --settings-modernization`: 9 z 9 PASS (changelogy a stránka O aplikaci)
+  - `RadimHub.Tests -- --settings-composition`: 15 z 15 PASS
+  - `RadimHub.Tests -- --radimnexus`: 50 z 51 PASS (1 nesouvisející selhání testu falešných karet Shellu `UI RN-02.1: close button, middle click and drag & drop` – `Click after a cancelled drag did not activate`; Shell ani jeho záložky se v 0.2.1 neměnily)
+  - `RadimHub.ImageDownloading.Tests --checks-only`: 8 z 8 PASS
+- **Neověřeno / omezení:** plošná regrese nesouvisejících modulů nebyla spuštěna (podle `AGENTS.md` `082bf73`); kontrola místních adres v prohlížeči nehlídá spojení WebSocket; přepnutí měřítka mezi více monitory a stroje bez nainstalovaného WebView2 runtime v praxi (chybějící prohlížeč je ověřen automatickým testem).
