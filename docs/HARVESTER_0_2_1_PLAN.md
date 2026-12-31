@@ -1,6 +1,6 @@
 # Harvester 0.2.1 – vlastní prohlížeč
 
-**Stav:** návrh z 31. 12. 2026, čeká na schválení. Nic z něj není naprogramované.
+**Stav:** rozsah a testy schválil Radim 31. 12. 2026 s prohlížečem z Windows (WebView2). Zkouška z bloku 1 je připravená v `tests/RadimHub.Harvester.BrowserTrial`, čeká na spuštění na Windows. Sloučení a vydání potřebují samostatný souhlas.
 **Navazuje** na [verzi 0.2.0](HARVESTER_0_2_0_PLAN.md) a upřesňuje rozhodnutí HV-D09 v [HARVESTER_DECISIONS.md](HARVESTER_DECISIONS.md).
 
 ## 1. Cíl
@@ -16,7 +16,7 @@ Zadání Radima z 31. 12. 2026: Harvester musí mít svůj prohlížeč, nebo Ch
 | Aktualizace | sama s Windows | jen s novou verzí RadimHUB |
 | Závislost | musí být ve Windows (ve Windows 11 je) | žádná |
 
-**Návrh: WebView2.** Chromium zůstává jako záloha, kdyby zkouška ukázala, že WebView2 na některé weby nestačí. Oba najednou se nepřidají.
+**Rozhodnutí: WebView2.** Chromium zůstává jako záloha, kdyby zkouška ukázala, že WebView2 na některé weby nestačí. Oba najednou se nepřidají.
 
 ## 3. Rozsah
 
