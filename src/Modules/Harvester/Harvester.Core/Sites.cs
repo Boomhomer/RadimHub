@@ -38,6 +38,8 @@ public static class Sites
         new("Teka", Teka.IsProduct, Teka.Read) { Smaller = Teka.Smaller },
         new("ETA", Eta.IsProduct, Eta.Read),
         new("Beko", Beko.IsProduct, Beko.Read) { Address = Beko.Address, PageHeaders = Beko.Headers, ImageHeaders = Beko.ImageHeaders },
+        new("Electrolux", page => page.On("electrolux.cz", "electrolux.sk") && Electrolux.IsProduct(page), Electrolux.Read) { PageHeaders = GalleryReader.OwnName, ImageHeaders = GalleryReader.OwnName },
+        new("AEG", page => page.On("aeg.cz", "aeg.sk") && Electrolux.IsProduct(page), Electrolux.Read) { PageHeaders = GalleryReader.OwnName, ImageHeaders = GalleryReader.OwnName },
         // The automatic detection reads these galleries whole and in order, so they need no rule of their own.
         Detected("Concept", page => page.On("my-concept.cz") && page.Path(@"/[^/]+_d\d+\.html")),
         Detected("Guzzanti", page => page.On("guzzanti.cz") && page.Path(@"/(?:[^/]+/)+\d+-[^/]+/?")),

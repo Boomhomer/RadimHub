@@ -394,3 +394,12 @@ internal static class Beko
         return images;
     }
 }
+
+/// <summary>Electrolux and AEG have one web system.</summary>
+internal static class Electrolux
+{
+    internal static bool IsProduct(Uri page) => page.Parts() is { Length: >= 4 } parts && Regex.IsMatch(parts[^1], @"^(?=.*[a-z])(?=.*\d)[a-z0-9-]{5,30}$", RegexOptions.IgnoreCase);
+
+    internal static IReadOnlyList<string> Read(Uri page, string html) => Html.ProductImages(page, html, uri =>
+        uri.On("electrolux.cz", "electrolux.sk", "aeg.cz", "aeg.sk") && uri.Path("/services/eml/transform/WS_(?:PN|ZO2000)/[^/]+/[^/]+", RegexOptions.IgnoreCase) ? Addresses.Clean(uri, query: false) : null);
+}

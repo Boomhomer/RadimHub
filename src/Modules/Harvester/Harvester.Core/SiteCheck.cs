@@ -34,6 +34,8 @@ public sealed partial class Harvest
         "https://www.eta.cz/gril-eta-delichef-6156-90000-cerny-eta615690000/p961331/",
         "https://www.beko.com/cz-cs/produkty/pracky/pracka-7-kg-1400-ot-min-hwue77263csh2a",
         "https://www.beko.com/cz-cs/produkty/kombinovane-lednice/chladnicka-s-mraznickou-mraznicka-dole-59-5-cm-b5rcna365hw",
+        "https://www.electrolux.cz/laundry/laundry/washing-machines/front-loader-washing-machine/ew7f4692qc/", "https://www.electrolux.cz/kitchen/cooking/ovens/pyrolytic-oven/eoe7p31x/",
+        "https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr96944bc/", "https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr73964bc/",
         "https://www.my-concept.cz/vestavna-trouba-s-pyrolyzou-etv8360bc-black_d152207.html", "https://www.my-concept.cz/vestavna-trouba-etv6060_d139077.html",
         "https://www.guzzanti.cz/vinoteky/115-vinoteka-guzzanti-gz-22", "https://www.guzzanti.cz/vinoteky/volne-stojici-vinoteky/1006-vinoteka-guzzanti-gz-12b",
         "https://klugepolska.pl/produkty/kluge-kld9500blg/", "https://klugepolska.pl/produkty/kluge-kcw3602b/",

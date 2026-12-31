@@ -89,7 +89,7 @@ public sealed partial class Harvest
                 var site = Sites.Find(page);
                 var pictures = gallery.Images.Where(used.Add).Select(address => (Address: address, Number: next++)).ToArray();
                 if (pictures.Length == 0) { links.Add(new(link, 0, 0, gallery.Detected, null)); continue; }
-                var saved = await _save(pictures.Select(picture => Request(product.Code, picture.Address, picture.Number, site)).ToArray(), folder,
+                var saved = await _save(pictures.Select(picture => Request(product.Code, picture.Address, picture.Number, site, gallery.ImageHeaders)).ToArray(), folder,
                     ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false);
                 var smaller = pictures.Zip(saved).Where(pair => TooBig(pair.Second))
                     .Select(pair => (pair.First.Number, Address: site?.Smaller?.Invoke(pair.First.Address))).Where(pair => pair.Address != null).ToArray();
@@ -146,9 +146,9 @@ public sealed partial class Harvest
         return new(product.Code, state, text, links, mainMissing) { Label = label, Sheet = sheet };
     }
 
-    private static ImageDownloadRequest Request(string code, string address, int number, SiteRule? site) =>
+    private static ImageDownloadRequest Request(string code, string address, int number, SiteRule? site, IReadOnlyDictionary<string, string>? headers = null) =>
         new(number.ToString(CultureInfo.InvariantCulture), address, new(Sku: Stem(code)), Role: number == 0 ? ImageRole.Main : ImageRole.Gallery, GalleryOrdinal: number == 0 ? null : number)
-        { Headers = site?.ImageHeaders };
+        { Headers = site?.ImageHeaders ?? headers };
 
     /// <summary>Over the size limit, or in a color depth the conversion cannot read.</summary>
     private static bool TooBig(ImageDownloadResult result) => result.State is DownloadState.LimitExceeded or DownloadState.ConversionError ||

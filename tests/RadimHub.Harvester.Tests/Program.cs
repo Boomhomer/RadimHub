@@ -18,7 +18,7 @@ internal static partial class Program
             ("LG: velké obrázky", LgPage), ("Whirlpool a Indesit: originály bez doporučených", ThronPages), ("Gorenje: stránka, potom data", GorenjeBoth),
             ("Hisense: data, největší velikost, jen správný produkt", HisenseBoth), ("Haier, Hoover: bez rozměru", HaierPage), ("Liebherr: originály", LiebherrPage),
             ("Amica, Mora, Lord, Teka, ETA", SmallBrands), ("Beko: originály a hlavičky", BekoPage), ("Detekce: platformy", DetectPlatforms),
-            ("Detekce: Upgates", DetectUpgates), ("Detekce: Eshop-rychle a Webareal", DetectWebareal), ("Detekce: OpenCart a starší PrestaShop", DetectOpenCart),
+            ("Electrolux, AEG: vlastní jméno a galerie", ElectroluxPage), ("Odmítnutý web: druhý pokus vlastním jménem", OwnNameRetry), ("Detekce: Upgates", DetectUpgates), ("Detekce: Eshop-rychle a Webareal", DetectWebareal), ("Detekce: OpenCart a starší PrestaShop", DetectOpenCart),
             ("Detekce: ověřené platformy", DetectVerified), ("Detekce: náhledy vedle odkazů na plné obrázky", DetectPreviews), ("Detekce: velikosti ve složkách a dotazu", DetectSizes),
             ("Detekce: galerie bez souvisejících produktů", DetectLinked), ("EPREL: čísla a adresy", EprelNumbers), ("Čtení stránky: chyba, http, neznámý web", Reading),
             ("Detekce: zobrazené obrázky v největší velikosti", DetectShown), ("Hlavičky: přihlašovací se odmítnou", PrivateHeaders), ("Vložení: skryté odkazy, nuly, slepené adresy", PasteHtml),
@@ -208,6 +208,31 @@ internal static partial class Program
         var shopify = await Reader(web).DetectAsync(new("https://shop.example.com/collections/vse/products/lampa?variant=1"));
         Same(shopify.Images, "https://cdn.shopify.com/s/files/a.jpg?v=1", "https://cdn.shopify.com/s/files/b.jpg?v=1");
         Need(web.Requests[1] == "https://shop.example.com/products/lampa.js", web.Requests[1]);
+    }
+
+    private static async Task ElectroluxPage()
+    {
+        const string page = "https://www.aeg.cz/laundry/laundry/washer-dryers/free-standing-washer-dryer/lwr96944bc/", root = "https://www.aeg.cz/services/eml/transform/";
+        using var web = new Web(_ => Text("<script type='application/ld+json'>{\"@type\":\"Product\",\"image\":[\"/services/eml/transform/WS_PN/1/a-tif?width=56\",{\"contentUrl\":\"/services/eml/transform/WS_ZO2000/2/b-tif\"},\"/services/eml/transform/WS_TN/3/ikona\",\"https://example.org/services/eml/transform/WS_PN/4/c\"]}</script>"));
+        var result = await Reader(web).ReadAsync(new(page));
+        Same(result.Images, root + "WS_PN/1/a-tif", root + "WS_ZO2000/2/b-tif");
+        Need(result.Site == "AEG" && web.Headers[0].Contains("RadimHub-Harvester/", StringComparison.Ordinal) && !web.Headers[0].Contains("Chrome", StringComparison.Ordinal), web.Headers[0]);
+        Need(Sites.Find(new("https://www.electrolux.cz/kitchen/cooking/ovens/")) == null, "A list is not a product.");
+    }
+
+    private static async Task OwnNameRetry()
+    {
+        int asked = 0;
+        using var web = new Web(_ => ++asked == 1 ? new(HttpStatusCode.Forbidden) : Text("<a class='cbox-gal' href='https://cdn.myshoptet.com/usr/x/user/shop/big/a.jpg'></a>"));
+        var saver = new Saver();
+        var product = (await Run(saver, web, [Product("A", "", Shop.AbsoluteUri)])).Products[0];
+        Need(product.State == ProductState.Done && web.Requests.Count == 2 && web.Headers[1].Contains("RadimHub-Harvester/", StringComparison.Ordinal) && saver.Requests[0].Request.Headers?["User-Agent"].StartsWith("RadimHub-Harvester/", StringComparison.Ordinal) == true, product.Text);
+        using var closed = new Web(_ => new(HttpStatusCode.Forbidden));
+        product = (await Run(new(), closed, [Product("A", "", Shop.AbsoluteUri)])).Products[0];
+        Need(closed.Requests.Count == 2 && product.State == ProductState.Failed && product.Text.Contains("web stahování odmítl (HTTP 403)", StringComparison.Ordinal), product.Text);
+        using var busy = new Web(_ => new(HttpStatusCode.TooManyRequests));
+        await Run(new(), busy, [Product("A", "", Shop.AbsoluteUri)]);
+        Need(busy.Requests.Count == 1, "A busy web is not asked again under another name.");
     }
 
     private static readonly Uri Shop = new("https://shop.example.com/p/pracka");
