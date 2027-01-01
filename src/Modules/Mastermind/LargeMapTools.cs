@@ -179,6 +179,7 @@ internal static class BranchExtractor
                 Guid? mappedParent = n.Id == branchRootId
                     ? null
                     : (n.ParentId is Guid p && idMap.TryGetValue(p, out var mp) ? mp : null);
+                Guid? mappedPartner = n.PartnerId is Guid part && idMap.TryGetValue(part, out var mpart) ? mpart : null;
                 InternalLink? remappedLink = n.InternalLink;
                 if (remappedLink is { Kind: InternalLinkKind.Node, TargetNodeId: Guid targetN }
                     && idMap.TryGetValue(targetN, out var newTargetN))
@@ -194,6 +195,7 @@ internal static class BranchExtractor
                 {
                     Id = mappedId,
                     ParentId = mappedParent,
+                    PartnerId = mappedPartner,
                     Folded = false,
                     Manual = n.Id == branchRootId ? null : n.Manual,
                     InternalLink = remappedLink,

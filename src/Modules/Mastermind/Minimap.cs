@@ -192,10 +192,69 @@ internal sealed class MinimapControl : Control
                 g.DrawRectangle(edgePen, qr.Left, qr.Top, MathF.Max(2f, qr.Width), MathF.Max(2f, qr.Height));
             }
 
+            foreach (var vc in scene.VennCircles)
+            {
+                var vr = transform.WorldRectToMini(new SKRect(vc.Center.X - vc.Radius, vc.Center.Y - vc.Radius, vc.Center.X + vc.Radius, vc.Center.Y + vc.Radius));
+                Color c = Color.FromArgb((vc.AccentRgb >> 16) & 0xff, (vc.AccentRgb >> 8) & 0xff, vc.AccentRgb & 0xff);
+                using var vb = new SolidBrush(Color.FromArgb(40, c));
+                using var vp = new Pen(Color.FromArgb(145, c), 1f);
+                g.FillEllipse(vb, vr.Left, vr.Top, vr.Width, vr.Height);
+                g.DrawEllipse(vp, vr.Left, vr.Top, vr.Width, vr.Height);
+            }
+
+            for (int i = scene.ConcentricRings.Count - 1; i >= 0; i--)
+            {
+                var cr = scene.ConcentricRings[i];
+                var rr = transform.WorldRectToMini(new SKRect(cr.Center.X - cr.OuterRadius, cr.Center.Y - cr.OuterRadius, cr.Center.X + cr.OuterRadius, cr.Center.Y + cr.OuterRadius));
+                Color c = Color.FromArgb((cr.AccentRgb >> 16) & 0xff, (cr.AccentRgb >> 8) & 0xff, cr.AccentRgb & 0xff);
+                using var rb = new SolidBrush(Color.FromArgb(26, c));
+                using var rp = new Pen(Color.FromArgb(135, c), 1f);
+                g.FillEllipse(rb, rr.Left, rr.Top, rr.Width, rr.Height);
+                g.DrawEllipse(rp, rr.Left, rr.Top, rr.Width, rr.Height);
+            }
+
+            foreach (var sl in scene.PieSlices)
+            {
+                var pr = transform.WorldRectToMini(new SKRect(sl.Center.X - sl.Radius, sl.Center.Y - sl.Radius, sl.Center.X + sl.Radius, sl.Center.Y + sl.Radius));
+                if (pr.Width < 2f || pr.Height < 2f) continue;
+                Color c = Color.FromArgb((sl.FillRgb >> 16) & 0xff, (sl.FillRgb >> 8) & 0xff, sl.FillRgb & 0xff);
+                using var pb = new SolidBrush(c);
+                g.FillPie(pb, pr.Left, pr.Top, pr.Width, pr.Height, sl.StartAngleDeg, sl.SweepAngleDeg);
+            }
+
+            foreach (var bridge in scene.FamilyBridges)
+            {
+                var p1 = transform.WorldToMini(bridge.Left);
+                var p2 = transform.WorldToMini(bridge.Right);
+                g.DrawLine(edgePen, p1.X, p1.Y, p2.X, p2.Y);
+            }
+
+            foreach (var br in scene.FamilyBranches)
+            {
+                if (br.ChildTops.Length == 0) continue;
+                var stem = transform.WorldToMini(br.StemTop);
+                var busRef = transform.WorldToMini(new SKPoint(br.StemTop.X, br.BusY));
+                g.DrawLine(edgePen, stem.X, stem.Y, stem.X, busRef.Y);
+                float minX = stem.X, maxX = stem.X;
+                foreach (var ct in br.ChildTops)
+                {
+                    var mp = transform.WorldToMini(ct);
+                    minX = MathF.Min(minX, mp.X);
+                    maxX = MathF.Max(maxX, mp.X);
+                    g.DrawLine(edgePen, mp.X, busRef.Y, mp.X, mp.Y);
+                }
+                if (maxX - minX > 0.5f) g.DrawLine(edgePen, minX, busRef.Y, maxX, busRef.Y);
+            }
+
             foreach (var box in scene.Boxes.Values)
             {
                 if (box.Node.ParentId is not Guid pid || !scene.Boxes.TryGetValue(pid, out var parent)) continue;
-                if (scene.MatrixSuppressedParentEdges.Contains(box.Node.Id) || scene.CycleSuppressedParentEdges.Contains(box.Node.Id)) continue;
+                if (scene.MatrixSuppressedParentEdges.Contains(box.Node.Id)
+                    || scene.CycleSuppressedParentEdges.Contains(box.Node.Id)
+                    || scene.FamilySuppressedParentEdges.Contains(box.Node.Id)
+                    || scene.VennSuppressedParentEdges.Contains(box.Node.Id)
+                    || scene.ConcentricSuppressedParentEdges.Contains(box.Node.Id)
+                    || scene.PieSuppressedParentEdges.Contains(box.Node.Id)) continue;
                 var p1 = transform.WorldToMini(new SKPoint(parent.Center.X, parent.Center.Y));
                 var p2 = transform.WorldToMini(new SKPoint(box.Center.X, box.Center.Y));
                 g.DrawLine(edgePen, p1.X, p1.Y, p2.X, p2.Y);

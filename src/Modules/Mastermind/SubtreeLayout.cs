@@ -33,10 +33,10 @@ internal readonly record struct EdgeVisual(
 
 internal enum StructureVariant
 {
-    Mind, Tree, Organization, Radial,
+    Mind, Tree, Organization, Radial, FamilyTree,
     Flowchart, ProcessRow, Timeline, Cycle,
-    Network, Free,
-    Swot, PriorityMatrix, Ishikawa
+    Network, Free, Venn, Concentric,
+    Swot, PriorityMatrix, Ishikawa, PieChart
 }
 
 internal sealed record StructureOption(
@@ -66,13 +66,17 @@ internal static class StructureRules
         Structure.Tree,
         Structure.Organization,
         Structure.Radial,
+        Structure.FamilyTree,
         Structure.Process,
         Structure.Timeline,
         Structure.Cycle,
         Structure.Network,
         Structure.Free,
+        Structure.Venn,
+        Structure.Concentric,
         Structure.Matrix,
-        Structure.Ishikawa
+        Structure.Ishikawa,
+        Structure.PieChart
     ];
 
     public static readonly StructureOption[] GalleryOptions =
@@ -81,6 +85,7 @@ internal static class StructureRules
         new(StructureVariant.Tree, "Mapy", Structure.Tree, "Logický strom", "Strom"),
         new(StructureVariant.Organization, "Mapy", Structure.Organization, "Organizační diagram", "Org. diagram"),
         new(StructureVariant.Radial, "Mapy", Structure.Radial, "Radiální diagram", "Radiální"),
+        new(StructureVariant.FamilyTree, "Mapy", Structure.FamilyTree, "Rodokmen", "Rodokmen"),
 
         new(StructureVariant.Flowchart, "Postup a čas", Structure.Process, "Vývojový diagram", "Vývojový", ProcessDirection.TopDown),
         new(StructureVariant.ProcessRow, "Postup a čas", Structure.Process, "Procesní řada", "Procesní řada", ProcessDirection.LeftRight),
@@ -89,10 +94,13 @@ internal static class StructureRules
 
         new(StructureVariant.Network, "Souvislosti", Structure.Network, "Síť", "Síť"),
         new(StructureVariant.Free, "Souvislosti", Structure.Free, "Volné rozložení", "Volné"),
+        new(StructureVariant.Venn, "Souvislosti", Structure.Venn, "Vennův diagram", "Vennův"),
+        new(StructureVariant.Concentric, "Souvislosti", Structure.Concentric, "Soustředné kruhy", "Soustředné"),
 
         new(StructureVariant.Swot, "Rozbor", Structure.Matrix, "SWOT", "SWOT"),
         new(StructureVariant.PriorityMatrix, "Rozbor", Structure.Matrix, "Matice priorit", "Priority"),
-        new(StructureVariant.Ishikawa, "Rozbor", Structure.Ishikawa, "Ishikawa (rybí kostra)", "Ishikawa")
+        new(StructureVariant.Ishikawa, "Rozbor", Structure.Ishikawa, "Ishikawa (rybí kostra)", "Ishikawa"),
+        new(StructureVariant.PieChart, "Rozbor", Structure.PieChart, "Koláčový graf", "Koláčový")
     ];
 
     public static StructureVariant ActiveVariant(Map map) => map.Layout switch
@@ -101,15 +109,19 @@ internal static class StructureRules
         Structure.Tree => StructureVariant.Tree,
         Structure.Organization => StructureVariant.Organization,
         Structure.Radial => StructureVariant.Radial,
+        Structure.FamilyTree => StructureVariant.FamilyTree,
         Structure.Process => map.Direction == ProcessDirection.LeftRight ? StructureVariant.ProcessRow : StructureVariant.Flowchart,
         Structure.Timeline => StructureVariant.Timeline,
         Structure.Cycle => StructureVariant.Cycle,
         Structure.Network => StructureVariant.Network,
         Structure.Free => StructureVariant.Free,
+        Structure.Venn => StructureVariant.Venn,
+        Structure.Concentric => StructureVariant.Concentric,
         Structure.Matrix => map.AxisLabels is { Length: 4 } && map.AxisLabels.Any(a => !string.IsNullOrWhiteSpace(a))
             ? StructureVariant.PriorityMatrix
             : StructureVariant.Swot,
         Structure.Ishikawa => StructureVariant.Ishikawa,
+        Structure.PieChart => StructureVariant.PieChart,
         _ => StructureVariant.Mind
     };
 
@@ -164,6 +176,80 @@ internal static class StructureRules
                 }
                 return switched;
             }
+            case StructureVariant.FamilyTree:
+            {
+                var switched = Geometry.Switch(map, Structure.FamilyTree);
+                if (brandNewEmpty)
+                {
+                    switched = switched.Change([switched.RootId], n => n with
+                    {
+                        Text = n.Text == "Centrální téma" ? "Jan Novák" : n.Text,
+                        BirthDate = "1948",
+                        Style = n.Style with { Shape = Shape.Rounded },
+                        LocalStyle = (n.LocalStyle ?? new StyleOverride()) with { Shape = Shape.Rounded }
+                    });
+                    switched = switched.AddPartner(switched.RootId, out var partnerId)
+                        .Change([partnerId], n => n with { Text = "Marie Nováková", BirthDate = "1951" });
+                    switched = switched.Add(switched.RootId, default, out var child1)
+                        .Change([child1], n => n with { Text = "Petr Novák", BirthDate = "1976" });
+                    switched = switched.Add(switched.RootId, default, out var child2)
+                        .Change([child2], n => n with { Text = "Eva Svobodová", BirthDate = "1980" });
+                }
+                return switched;
+            }
+            case StructureVariant.Venn:
+            {
+                var switched = Geometry.Switch(map, Structure.Venn);
+                if (brandNewEmpty)
+                {
+                    switched = switched.Change([switched.RootId], n => n with { Text = n.Text == "Centrální téma" ? "Vennův diagram" : n.Text });
+                    (string Name, int Fill)[] sets = [("Skupina A", 0x2563eb), ("Skupina B", 0x16a34a), ("Skupina C", 0xd97706)];
+                    foreach (var (name, fill) in sets)
+                    {
+                        switched = switched.Add(switched.RootId, default, out var sid).Change([sid], n => n with
+                        {
+                            Text = name, InheritStyle = false,
+                            Style = new Style { Fill = fill, Ink = 0xffffff, Line = fill, Border = fill, Weight = 0, Bold = true, Size = 15, Padding = 10 }
+                        });
+                    }
+                }
+                return switched;
+            }
+            case StructureVariant.Concentric:
+            {
+                var switched = Geometry.Switch(map, Structure.Concentric);
+                if (brandNewEmpty)
+                {
+                    switched = switched.Change([switched.RootId], n => n with { Text = n.Text == "Centrální téma" ? "Jádro" : n.Text });
+                    foreach (var name in new[] { "Vnitřní vrstva", "Střední vrstva", "Vnější vrstva" })
+                        switched = switched.Add(switched.RootId, default, out var cid).Change([cid], n => n with { Text = name });
+                }
+                return switched;
+            }
+            case StructureVariant.PieChart:
+            {
+                var switched = Geometry.Switch(map, Structure.PieChart);
+                if (brandNewEmpty)
+                {
+                    switched = switched.Change([switched.RootId], n => n with { Text = n.Text == "Centrální téma" ? "Rozdělení" : n.Text });
+                    (string Name, double Weight, int Fill)[] slices =
+                    [
+                        ("Kategorie A", 45, 0x2563eb),
+                        ("Kategorie B", 30, 0x059669),
+                        ("Kategorie C", 15, 0xd97706),
+                        ("Kategorie D", 10, 0x7c3aed)
+                    ];
+                    foreach (var (name, weight, fill) in slices)
+                    {
+                        switched = switched.Add(switched.RootId, default, out var sid).Change([sid], n => n with
+                        {
+                            Text = name, WeightValue = weight, InheritStyle = false,
+                            Style = new Style { Fill = fill, Ink = 0xffffff, Line = fill, Border = fill, Weight = 0, Bold = true, Size = 14, Padding = 10 }
+                        });
+                    }
+                }
+                return switched;
+            }
             default:
             {
                 var opt = GalleryOptions.First(o => o.Variant == variant);
@@ -210,6 +296,10 @@ internal static class StructureRules
         Structure.Process => "Vývojový diagram je celolistová struktura; rozložení jednotlivých větví nelze přepsat.",
         Structure.Matrix => "Matice 2×2 je celolistová struktura; rozložení jednotlivých větví nelze přepsat.",
         Structure.Cycle => "Cyklus je celolistová struktura; rozložení jednotlivých větví nelze přepsat.",
+        Structure.FamilyTree => "Rodokmen je celolistová struktura; rozložení jednotlivých větví nelze přepsat.",
+        Structure.Venn => "Vennův diagram je celolistová struktura; rozložení jednotlivých větví nelze přepsat.",
+        Structure.Concentric => "Soustředné kruhy jsou celolistová struktura; rozložení jednotlivých větví nelze přepsat.",
+        Structure.PieChart => "Koláčový graf je celolistová struktura; rozložení jednotlivých větví nelze přepsat.",
         Structure.Network => "Síť používá ruční pozice na celém listu; rozložení větví se neuplatňuje.",
         Structure.Free => "Volné rozložení používá ruční pozice na celém listu; rozložení větví se neuplatňuje.",
         _ => "Pro tuto strukturu listu nelze nastavit odlišné rozložení větve."
@@ -227,6 +317,10 @@ internal static class StructureRules
         Structure.Matrix => compact ? "Matice 2×2" : "Matice 2×2",
         Structure.Cycle => compact ? "Cyklus" : "Cyklus",
         Structure.Network => compact ? "Síť" : "Síť",
+        Structure.FamilyTree => compact ? "Rodokmen" : "Rodokmen",
+        Structure.Venn => compact ? "Vennův" : "Vennův diagram",
+        Structure.Concentric => compact ? "Soustředné" : "Soustředné kruhy",
+        Structure.PieChart => compact ? "Koláčový" : "Koláčový graf",
         _ => compact ? "Volné" : "Volné rozložení"
     };
 
@@ -242,6 +336,10 @@ internal static class StructureRules
         Structure.Matrix => "Matice",
         Structure.Cycle => "Cyklus",
         Structure.Network => "Síť",
+        Structure.FamilyTree => "Rodokmen",
+        Structure.Venn => "Vennův",
+        Structure.Concentric => "Soustředné",
+        Structure.PieChart => "Koláčový",
         _ => "Volné"
     };
 }

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace RadimHub.Mastermind;
 
-internal enum Structure { Mind, Tree, Organization, Free, Timeline, Ishikawa, Radial, Process, Matrix, Cycle, Network }
+internal enum Structure { Mind, Tree, Organization, Free, Timeline, Ishikawa, Radial, Process, Matrix, Cycle, Network, FamilyTree, Venn, Concentric, PieChart }
 internal enum Shape { Rounded, Rectangle, Capsule, Ellipse, Decision, Data, Preparation, Database, Document }
 internal enum ConnectorRoute { Curve, Straight, Orthogonal }
 internal enum AnchorSide { Auto, Top, Right, Bottom, Left }
@@ -90,6 +90,10 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
     public int? IncomingColor { get; init; }
     public Stroke? IncomingStroke { get; init; }
     public ArrowEnds? IncomingArrows { get; init; }
+    public string BirthDate { get; init; } = "";
+    public string DeathDate { get; init; } = "";
+    public Guid? PartnerId { get; init; }
+    public double? WeightValue { get; init; }
 
     public bool Equals(Node? other)
     {
@@ -118,7 +122,11 @@ internal sealed record Node(Guid Id, Guid? ParentId, int Order, string Text, Sty
             && IncomingLabelOffset == other.IncomingLabelOffset
             && IncomingColor == other.IncomingColor
             && IncomingStroke == other.IncomingStroke
-            && IncomingArrows == other.IncomingArrows;
+            && IncomingArrows == other.IncomingArrows
+            && BirthDate == other.BirthDate
+            && DeathDate == other.DeathDate
+            && PartnerId == other.PartnerId
+            && WeightValue == other.WeightValue;
     }
 
     public override int GetHashCode() => HashCode.Combine(Id, ParentId, Order, Text, Subtitle, Status, Progress, Folded);
@@ -200,7 +208,8 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
                 Check(field is { Valid: true } && fieldNames.Add(field.Name));
                 characters += field.Name.Length + field.Value.Length;
             }
-            characters += n.Text.Length + n.Note!.Length + n.Link!.Length + n.Subtitle.Length + n.Status.Length + (n.IncomingLabel?.Length ?? 0);
+            characters += n.Text.Length + n.Note!.Length + n.Link!.Length + n.Subtitle.Length + n.Status.Length + (n.IncomingLabel?.Length ?? 0)
+                + (n.BirthDate?.Length ?? 0) + (n.DeathDate?.Length ?? 0);
             Check(n.Id != Guid.Empty && ids.TryAdd(n.Id, n) && order.Add((n.ParentId, n.Order))
                 && n.Order is >= 0 and < int.MaxValue && n.Text.Length <= 4096 && characters <= 2000000
                 && n.Style is { Valid: true } && n.Offset.Valid && n.Manual is not { Valid: false }
@@ -213,7 +222,15 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
                 && n.IncomingLabelOffset.Valid
                 && (n.IncomingColor is null || n.IncomingColor.Value is >= 0 and <= 0xffffff)
                 && (n.IncomingStroke is null || Enum.IsDefined(n.IncomingStroke.Value))
-                && (n.IncomingArrows is null || Enum.IsDefined(n.IncomingArrows.Value)));
+                && (n.IncomingArrows is null || Enum.IsDefined(n.IncomingArrows.Value))
+                && n.BirthDate is { Length: <= 40 } && !n.BirthDate.Any(char.IsControl)
+                && n.DeathDate is { Length: <= 40 } && !n.DeathDate.Any(char.IsControl)
+                && (n.WeightValue is null || (double.IsFinite(n.WeightValue.Value) && n.WeightValue.Value > 0 && n.WeightValue.Value <= 1_000_000_000d)));
+        }
+        foreach (var n in nodes)
+        {
+            if (n.PartnerId is Guid partnerId)
+                Check(partnerId != n.Id && ids.ContainsKey(partnerId));
         }
         var pairs = new HashSet<(Guid, Guid)>();
         foreach (var r in relations)
@@ -262,17 +279,58 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
 
     public Map Add(Guid? parent, Position at, out Guid id)
     {
+        if (Layout == Structure.FamilyTree && parent is Guid pid)
+        {
+            var parentNode = Nodes.FirstOrDefault(n => n.Id == pid);
+            if (parentNode?.PartnerId is Guid primaryId && Nodes.Any(n => n.Id == primaryId))
+                parent = primaryId;
+        }
         id = Guid.NewGuid();
         int order = Next(parent);
         var style = parent == RootId ? Theme?.Main ?? Style.Main(order) : Theme?.Topic ??
             (parent == null ? new Style() : new Style { Line = Nodes.First(n => n.Id == parent).Style.Line });
-        var child = new Node(id, parent, order, parent == null ? "Volné téma" : "Nové téma", style)
+        string defaultText = parent == null
+            ? "Volné téma"
+            : Layout == Structure.FamilyTree ? "Nová osoba"
+            : Layout == Structure.PieChart && parent == RootId ? "Nová výseč"
+            : "Nové téma";
+        var child = new Node(id, parent, order, defaultText, style)
         {
             Offset = parent == null ? at : default,
             Manual = StructureRules.UsesManualPositions(Layout) ? at : null,
+            WeightValue = Layout == Structure.PieChart && parent == RootId ? 1.0 : null,
             InheritStyle = true
         };
         return this with { Nodes = [.. Nodes.Select(n => n.Id == parent ? n with { Folded = false } : n), child] };
+    }
+
+    public Map AddPartner(Guid personId, out Guid partnerId)
+    {
+        var person = Nodes.FirstOrDefault(n => n.Id == personId)
+            ?? throw new InvalidDataException("Vybraná osoba neexistuje.");
+        var primary = person.PartnerId is Guid pid && Nodes.FirstOrDefault(n => n.Id == pid) is { } found
+            ? found
+            : person;
+        partnerId = Guid.NewGuid();
+        int order = Next(primary.ParentId);
+        var partner = new Node(partnerId, primary.ParentId, order, "Partner", primary.Style)
+        {
+            PartnerId = primary.Id,
+            Manual = StructureRules.UsesManualPositions(Layout) && primary.Manual is { } m ? m.Move(180f, 0f) : null,
+            InheritStyle = primary.InheritStyle
+        };
+        return this with { Nodes = [.. Nodes, partner] };
+    }
+
+    public Map UnlinkPartner(Guid personId)
+    {
+        return this with
+        {
+            Nodes = Nodes.Select(n =>
+                n.Id == personId && n.PartnerId != null ? n with { PartnerId = null }
+                : n.PartnerId == personId ? n with { PartnerId = null }
+                : n).ToArray()
+        };
     }
 
     public HashSet<Guid> Branches(IEnumerable<Guid> ids)
@@ -422,7 +480,11 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         if (Layout == Structure.Process) return DeleteProcessSteps(ids);
         if (Layout == Structure.Network) return DeleteNetworkNodes(ids);
         var removed = Branches(ids.Where(id => id != RootId));
-        return (this with { Nodes = Nodes.Where(n => !removed.Contains(n.Id)).ToArray(),
+        var keptNodes = Nodes
+            .Where(n => !removed.Contains(n.Id))
+            .Select(n => n.PartnerId is Guid pid && removed.Contains(pid) ? n with { PartnerId = null } : n)
+            .ToArray();
+        return (this with { Nodes = keptNodes,
             Relations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray() }).PruneGraphics();
     }
 
@@ -466,9 +528,13 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
             }
         }
         var keptNodes = Nodes.Where(n => !removed.Contains(n.Id))
-            .Select(n => newOrders.TryGetValue(n.Id, out int ord)
-                ? n with { ParentId = newParents[n.Id], Order = ord }
-                : n)
+            .Select(n =>
+            {
+                var updated = newOrders.TryGetValue(n.Id, out int ord)
+                    ? n with { ParentId = newParents[n.Id], Order = ord }
+                    : n;
+                return updated.PartnerId is Guid pid && removed.Contains(pid) ? updated with { PartnerId = null } : updated;
+            })
             .ToArray();
         var keptRelations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray();
         return (this with { Nodes = keptNodes, Relations = keptRelations }).PruneGraphics();
@@ -492,12 +558,13 @@ internal sealed partial record Map(Guid DocumentId, Guid SheetId, Guid RootId, N
         var updated = new List<Node>(surviving.Length);
         foreach (var n in surviving)
         {
-            if (n.Id == newRoot && n.ParentId != null)
-                updated.Add(n with { ParentId = null, Order = nextTopOrder++ });
-            else if (n.ParentId is Guid pid && removed.Contains(pid))
-                updated.Add(n with { ParentId = null, Order = nextTopOrder++ });
+            var cur = n.PartnerId is Guid partId && removed.Contains(partId) ? n with { PartnerId = null } : n;
+            if (cur.Id == newRoot && cur.ParentId != null)
+                updated.Add(cur with { ParentId = null, Order = nextTopOrder++ });
+            else if (cur.ParentId is Guid pid && removed.Contains(pid))
+                updated.Add(cur with { ParentId = null, Order = nextTopOrder++ });
             else
-                updated.Add(n);
+                updated.Add(cur);
         }
         var keptRelations = Relations.Where(r => !removed.Contains(r.From) && !removed.Contains(r.To)).ToArray();
         return (this with { RootId = newRoot, Nodes = [.. updated], Relations = keptRelations }).PruneGraphics();

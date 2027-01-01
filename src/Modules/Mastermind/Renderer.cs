@@ -144,6 +144,173 @@ internal static partial class Renderer
             }
         }
 
+        // Vennův diagram: průsvitné překrývající se barevné kruhy pod kartami
+        if (scene.VennCircles.Count > 0)
+        {
+            bool darkBg = IsDarkColor(map.Background);
+            foreach (var vc in scene.VennCircles)
+            {
+                paint.Style = SKPaintStyle.Fill;
+                paint.PathEffect = null;
+                paint.Color = ColorOf(vc.AccentRgb, darkBg ? 26 : 18);
+                canvas.DrawCircle(vc.Center, vc.Radius, paint);
+            }
+            foreach (var vc in scene.VennCircles)
+            {
+                paint.Style = SKPaintStyle.Stroke;
+                paint.PathEffect = null;
+                paint.Color = ColorOf(LegibleOn(vc.AccentRgb, map.Background, 3.0), darkBg ? 88 : 80);
+                paint.StrokeWidth = 2.2f;
+                canvas.DrawCircle(vc.Center, vc.Radius, paint);
+            }
+        }
+
+        // Soustředné kruhy: barevná mezikruží (EvenOdd) od vnějšího k vnitřnímu
+        if (scene.ConcentricRings.Count > 0)
+        {
+            bool darkBg = IsDarkColor(map.Background);
+            for (int i = scene.ConcentricRings.Count - 1; i >= 0; i--)
+            {
+                var cr = scene.ConcentricRings[i];
+                using var band = new SKPath { FillType = SKPathFillType.EvenOdd };
+                band.AddCircle(cr.Center.X, cr.Center.Y, cr.OuterRadius);
+                if (cr.InnerRadius > 0.5f)
+                    band.AddCircle(cr.Center.X, cr.Center.Y, cr.InnerRadius);
+                paint.Style = SKPaintStyle.Fill;
+                paint.PathEffect = null;
+                paint.Color = ColorOf(cr.AccentRgb, darkBg ? 22 : 13);
+                canvas.DrawPath(band, paint);
+
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = ColorOf(LegibleOn(cr.AccentRgb, map.Background, 2.8), darkBg ? 74 : 62);
+                paint.StrokeWidth = 1.8f;
+                canvas.DrawCircle(cr.Center, cr.OuterRadius, paint);
+            }
+            // Jemný vnitřní kruh kolem jádra
+            var innerMost = scene.ConcentricRings[0];
+            if (innerMost.InnerRadius > 0.5f)
+            {
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = ColorOf(LegibleOn(innerMost.AccentRgb, map.Background, 2.5), darkBg ? 60 : 50);
+                paint.StrokeWidth = 1.4f;
+                canvas.DrawCircle(innerMost.Center, innerMost.InnerRadius, paint);
+            }
+        }
+
+        // Koláčový graf: barevné výseče + radiální vodicí čáry
+        if (scene.PieSlices.Count > 0)
+        {
+            var pieSel = overlay?.Selection ?? selection;
+            foreach (var slice in scene.PieSlices)
+            {
+                bool isSliceSel = pieSel.Contains(slice.SliceNodeId);
+                bool isSliceHover = overlay?.HoveredNode == slice.SliceNodeId;
+                float explode = isSliceSel ? 7f : isSliceHover ? 3.5f : 0f;
+                float midRad = (slice.StartAngleDeg + slice.SweepAngleDeg * 0.5f) * MathF.PI / 180f;
+                var c = explode > 0f
+                    ? new SKPoint(slice.Center.X + MathF.Cos(midRad) * explode, slice.Center.Y + MathF.Sin(midRad) * explode)
+                    : slice.Center;
+                var oval = new SKRect(c.X - slice.Radius, c.Y - slice.Radius, c.X + slice.Radius, c.Y + slice.Radius);
+
+                using var wedge = new SKPath();
+                if (slice.SweepAngleDeg >= 359.95f)
+                {
+                    wedge.AddOval(oval);
+                }
+                else
+                {
+                    wedge.MoveTo(c);
+                    wedge.ArcTo(oval, slice.StartAngleDeg, slice.SweepAngleDeg, false);
+                    wedge.Close();
+                }
+
+                paint.Style = SKPaintStyle.Fill;
+                paint.PathEffect = null;
+                paint.Color = ColorOf(slice.FillRgb);
+                canvas.DrawPath(wedge, paint);
+
+                // Čistá spára mezi výsečemi v barvě pozadí (nebo modrý rámeček při výběru)
+                paint.Style = SKPaintStyle.Stroke;
+                paint.StrokeWidth = isSliceSel ? 2.6f : 2f;
+                paint.Color = isSliceSel ? ColorOf(0x2f6feb) : ColorOf(map.Background);
+                canvas.DrawPath(wedge, paint);
+
+                // Vnitřní procentní popisek u dostatečně velkých výsečí
+                if (slice.SweepAngleDeg >= 22f)
+                {
+                    float labelR = slice.SweepAngleDeg >= 359.95f ? 0f : slice.Radius * 0.62f;
+                    var lp = new SKPoint(c.X + MathF.Cos(midRad) * labelR, c.Y + MathF.Sin(midRad) * labelR);
+                    using var pctFont = new SKFont(Box.TypefaceFor("Segoe UI", bold: true), 13.5f) { Subpixel = true, LinearMetrics = true };
+                    paint.Style = SKPaintStyle.Fill;
+                    paint.Color = ColorOf(LegibleOn(IsDarkColor(slice.FillRgb) ? 0xffffff : 0x0f172a, slice.FillRgb, 4.5));
+                    float ty = lp.Y - (pctFont.Metrics.Ascent + pctFont.Metrics.Descent) * 0.5f;
+                    canvas.DrawText(slice.PercentLabel, lp.X, ty, SKTextAlign.Center, pctFont, paint);
+                }
+            }
+
+            // Vodicí čáry od obvodu koláče k popisným boxům
+            foreach (var leader in scene.PieLeaders)
+            {
+                bool isSel = pieSel.Contains(leader.SliceNodeId);
+                paint.Style = SKPaintStyle.Stroke;
+                paint.PathEffect = null;
+                paint.Color = isSel ? ColorOf(0x2f6feb) : ColorOf(LegibleOn(leader.ColorRgb, map.Background, 3.0), 82);
+                paint.StrokeWidth = isSel ? 2.2f : 1.6f;
+                using var lp = new SKPath();
+                lp.MoveTo(leader.EdgePoint);
+                lp.LineTo(leader.ElbowPoint);
+                lp.LineTo(leader.BoxAnchor);
+                canvas.DrawPath(lp, paint);
+
+                paint.Style = SKPaintStyle.Fill;
+                canvas.DrawCircle(leader.EdgePoint, 3.2f, paint);
+            }
+        }
+
+        // Rodokmen: partnerské spojnice a generační větvení
+        if (scene.FamilyBridges.Count > 0 || scene.FamilyBranches.Count > 0)
+        {
+            foreach (var bridge in scene.FamilyBridges)
+            {
+                var c = ColorOf(LegibleOn(bridge.ColorRgb, map.Background, 2.8));
+                paint.Style = SKPaintStyle.Stroke;
+                paint.PathEffect = null;
+                paint.Color = c;
+                paint.StrokeWidth = 2.4f;
+                canvas.DrawLine(bridge.Left, bridge.Right, paint);
+
+                // Malý dekorativní bod ve středu partnerské spojnice
+                var mid = new SKPoint((bridge.Left.X + bridge.Right.X) * 0.5f, (bridge.Left.Y + bridge.Right.Y) * 0.5f);
+                paint.Style = SKPaintStyle.Fill;
+                paint.Color = ColorOf(map.Background);
+                canvas.DrawCircle(mid, 4f, paint);
+                paint.Style = SKPaintStyle.Stroke;
+                paint.Color = c;
+                paint.StrokeWidth = 2f;
+                canvas.DrawCircle(mid, 4f, paint);
+            }
+            foreach (var br in scene.FamilyBranches)
+            {
+                if (br.ChildTops.Length == 0) continue;
+                var c = ColorOf(LegibleOn(br.ColorRgb, map.Background, 2.8));
+                paint.Style = SKPaintStyle.Stroke;
+                paint.PathEffect = null;
+                paint.Color = c;
+                paint.StrokeWidth = 2.2f;
+
+                // Svislý kmen ze středu páru na sběrnici BusY
+                canvas.DrawLine(br.StemTop.X, br.StemTop.Y, br.StemTop.X, br.BusY, paint);
+
+                float minX = MathF.Min(br.StemTop.X, br.ChildTops.Min(pt => pt.X));
+                float maxX = MathF.Max(br.StemTop.X, br.ChildTops.Max(pt => pt.X));
+                if (maxX - minX > 1f)
+                    canvas.DrawLine(minX, br.BusY, maxX, br.BusY, paint);
+
+                foreach (var ct in br.ChildTops)
+                    canvas.DrawLine(ct.X, br.BusY, ct.X, ct.Y, paint);
+            }
+        }
+
         if (scene.Rings.Count > 0)
         {
             paint.Style = SKPaintStyle.Stroke;
@@ -219,6 +386,10 @@ internal static partial class Renderer
             if (scene.ProcessEdges.ContainsKey(b.Node.Id)) continue;
             if (scene.MatrixSuppressedParentEdges.Contains(b.Node.Id)) continue;
             if (scene.CycleSuppressedParentEdges.Contains(b.Node.Id)) continue;
+            if (scene.FamilySuppressedParentEdges.Contains(b.Node.Id)) continue;
+            if (scene.VennSuppressedParentEdges.Contains(b.Node.Id)) continue;
+            if (scene.ConcentricSuppressedParentEdges.Contains(b.Node.Id)) continue;
+            if (scene.PieSuppressedParentEdges.Contains(b.Node.Id)) continue;
             var a = scene.Boxes[id];
             var style = b.ResolvedStyle;
             paint.Style = SKPaintStyle.Stroke;
@@ -676,7 +847,15 @@ internal static partial class Renderer
                 : new(box.Bounds.Right, box.Bounds.MidY);
         if (map.Layout == Structure.Matrix)
             return new(box.Bounds.Right, box.Bounds.MidY);
-        if (map.Layout == Structure.Cycle && box.Node.Id != map.RootId && scene.RadialAngles.TryGetValue(box.Node.Id, out float cAng))
+        if (map.Layout == Structure.FamilyTree)
+            return new(box.Bounds.MidX, box.Bounds.Bottom);
+        if (map.Layout == Structure.Venn)
+            return new(box.Bounds.Right, box.Bounds.MidY);
+        if (map.Layout == Structure.PieChart)
+            return box.Center.X < 0f
+                ? new(box.Bounds.Left, box.Bounds.MidY)
+                : new(box.Bounds.Right, box.Bounds.MidY);
+        if (map.Layout is Structure.Cycle or Structure.Concentric && box.Node.Id != map.RootId && scene.RadialAngles.TryGetValue(box.Node.Id, out float cAng))
         {
             float cos = MathF.Cos(cAng), sin = MathF.Sin(cAng);
             float hw = box.Bounds.Width * 0.5f, hh = box.Bounds.Height * 0.5f;
@@ -778,6 +957,44 @@ internal static partial class Renderer
         bool darkBg = IsDarkColor(s.Fill);
         int mutedInk = LegibleOn(darkBg ? 0xcbd5e1 : 0x475569, s.Fill, 4.0);
         int dividerRgb = darkBg ? 0x64748b : 0xcbd5e1;
+
+        // 0a. Life dates (Rodokmen: * narození  † úmrtí)
+        if (card.LifeDatesText.Length > 0)
+        {
+            curY += 3f;
+            using var dateFont = new SKFont(Box.TypefaceFor(s.Family, false, false), 11.5f) { Subpixel = true, LinearMetrics = true };
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(mutedInk);
+            float dx = s.Align switch { Alignment.Left => contentLeft, Alignment.Right => contentRight, _ => r.MidX };
+            float dy = curY + NodeCardMetrics.LifeDatesHeight / 2f - (dateFont.Metrics.Ascent + dateFont.Metrics.Descent) / 2f;
+            canvas.DrawText(card.LifeDatesText, dx, dy, (SKTextAlign)s.Align, dateFont, paint);
+            curY += NodeCardMetrics.LifeDatesHeight;
+        }
+
+        // 0b. Pie chart share pill (Koláčový graf: "45 %")
+        if (card.PieShareText.Length > 0)
+        {
+            curY += 4f;
+            using var shFont = new SKFont(Box.TypefaceFor(s.Family, true, false), 11.5f) { Subpixel = true, LinearMetrics = true };
+            float pillW = shFont.MeasureText(card.PieShareText) + 14f;
+            float pillH = NodeCardMetrics.PieShareHeight - 2f;
+            float px = s.Align switch
+            {
+                Alignment.Left => contentLeft,
+                Alignment.Right => contentRight - pillW,
+                _ => r.MidX - pillW * 0.5f
+            };
+            var pr = SKRect.Create(px, curY + 1f, pillW, pillH);
+            int pillBg = darkBg ? 0x1e293b : 0xe2e8f0;
+            int pillFg = LegibleOn(darkBg ? 0xf8fafc : 0x0f172a, pillBg, 4.5);
+            paint.Style = SKPaintStyle.Fill;
+            paint.Color = ColorOf(pillBg, darkBg ? 55 : 75);
+            canvas.DrawRoundRect(pr, pillH * 0.5f, pillH * 0.5f, paint);
+            paint.Color = ColorOf(pillFg);
+            float ty = pr.MidY - (shFont.Metrics.Ascent + shFont.Metrics.Descent) * 0.5f;
+            canvas.DrawText(card.PieShareText, pr.MidX, ty, SKTextAlign.Center, shFont, paint);
+            curY += NodeCardMetrics.PieShareHeight;
+        }
 
         // 1. Subtitle
         if (card.SubtitleLines.Length > 0)

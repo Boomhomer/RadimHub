@@ -51,6 +51,14 @@ internal sealed partial class Workspace
     private Panel multiNodeBar = null!;
     private FluentButton multiRelationButton = null!;
     private FluentButton multiSummaryButton = null!;
+    private Panel familyPersonSection = null!;
+    private FluentTextBox familyBirthBox = null!;
+    private FluentTextBox familyDeathBox = null!;
+    private FluentButton familyAddPartnerBtn = null!;
+    private FluentButton familyUnlinkPartnerBtn = null!;
+    private Panel pieSliceSection = null!;
+    private FluentTextBox pieWeightBox = null!;
+    private Label pieShareLabel = null!;
     private Panel contentSection = null!;
     private FluentComboBox branchLayoutCombo = null!;
     private FluentButton branchLayoutReset = null!;
@@ -433,6 +441,42 @@ internal sealed partial class Workspace
             };
             AddLabeledRow(grid, label, sw);
         }
+
+        // Contextual section A: FamilyTree person (shown only in FamilyTree for 1 node)
+        var familyGrid = CreateSection(ctxNodes, "Rodokmen (osoba)", out familyPersonSection, topDivider: false);
+        familyBirthBox = new FluentTextBox { MaxLength = 40, Height = 30, PlaceholderText = "např. 1954", AccessibleName = "Datum narození" };
+        familyBirthBox.TextChanged += (_, _) => { if (!syncing) timer.Start(); };
+        familyBirthBox.Leave += (_, _) => CommitFamilyPerson();
+        familyBirthBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitFamilyPerson(); } };
+        AddLabeledRow(familyGrid, "Narození", familyBirthBox);
+
+        familyDeathBox = new FluentTextBox { MaxLength = 40, Height = 30, PlaceholderText = "např. 2021", AccessibleName = "Datum úmrtí" };
+        familyDeathBox.TextChanged += (_, _) => { if (!syncing) timer.Start(); };
+        familyDeathBox.Leave += (_, _) => CommitFamilyPerson();
+        familyDeathBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitFamilyPerson(); } };
+        AddLabeledRow(familyGrid, "Úmrtí", familyDeathBox);
+
+        var partnerRow = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 2, 0, 2) };
+        familyAddPartnerBtn = new FluentButton { Text = "+ Přidat partnera", AutoSize = true, Height = 28 };
+        familyAddPartnerBtn.Click += (_, _) => AddPartnerToSelected();
+        familyUnlinkPartnerBtn = new FluentButton { Text = "Odpojit partnera", AutoSize = true, Height = 28 };
+        familyUnlinkPartnerBtn.Click += (_, _) => UnlinkPartnerFromSelected();
+        partnerRow.Controls.AddRange([familyAddPartnerBtn, familyUnlinkPartnerBtn]);
+        familyGrid.Controls.Add(partnerRow);
+        familyGrid.SetColumnSpan(partnerRow, 2);
+        familyPersonSection.Visible = false;
+
+        // Contextual section B: PieChart slice (shown only in PieChart for direct children of root)
+        var pieGrid = CreateSection(ctxNodes, "Výseč koláčového grafu", out pieSliceSection, topDivider: false);
+        pieWeightBox = new FluentTextBox { MaxLength = 20, Height = 30, PlaceholderText = "např. 25", AccessibleName = "Hodnota výseče" };
+        pieWeightBox.TextChanged += (_, _) => { if (!syncing) timer.Start(); };
+        pieWeightBox.Leave += (_, _) => CommitPieWeight();
+        pieWeightBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitPieWeight(); } };
+        AddLabeledRow(pieGrid, "Hodnota", pieWeightBox);
+
+        pieShareLabel = new Label { Dock = DockStyle.Fill, Height = 24, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+        AddLabeledRow(pieGrid, "Podíl", pieShareLabel);
+        pieSliceSection.Visible = false;
 
         // Section 0: Icon, Preset & Style Inheritance (MM-GS)
         var gsGrid = CreateSection(ctxNodes, "Ikona, preset a dědění", out _, topDivider: false);
@@ -980,6 +1024,24 @@ internal sealed partial class Workspace
             if (relationWidth.ContainsFocus) updated = updated with { Thickness = (int)relationWidth.Input.Value };
             if (updated != relation) return map with { Relations = map.Relations.Select(r => r == relation ? updated : r).ToArray() };
         }
+        if (selected.Count == 1 && map.Layout == Structure.FamilyTree
+            && map.Nodes.FirstOrDefault(n => n.Id == Primary) is { } famNode
+            && familyBirthBox != null && familyDeathBox != null
+            && (familyBirthBox.ContainsFocus || familyDeathBox.ContainsFocus))
+        {
+            string b = familyBirthBox.Text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+            string d = familyDeathBox.Text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+            if (b != famNode.BirthDate || d != famNode.DeathDate)
+                return map.Change([Primary], n => n with { BirthDate = b, DeathDate = d });
+        }
+        if (selected.Count == 1 && map.Layout == Structure.PieChart
+            && map.Nodes.FirstOrDefault(n => n.Id == Primary) is { } pieNode && pieNode.ParentId == map.RootId
+            && pieWeightBox != null && pieWeightBox.ContainsFocus
+            && TryParsePieWeight(pieWeightBox.Text, out double parsedW)
+            && Math.Abs(parsedW - Geometry.EffectiveSliceWeight(pieNode)) > 1e-9)
+        {
+            return map.Change([Primary], n => n with { WeightValue = parsedW });
+        }
         return PendingMetaInspector(map);
     }
 
@@ -1249,11 +1311,41 @@ internal sealed partial class Workspace
                     if (contentLink.Text != node.Link && !(same && contentLink.Text.Trim() == node.Link)) contentLink.Text = node.Link;
                     contentOpenLink.Enabled = !string.IsNullOrWhiteSpace(node.Link);
                     UpdateImagePreview(node.Picture);
+
+                    // Kontextové sekce pro Rodokmen a Koláčový graf
+                    bool showFamily = Document.Layout == Structure.FamilyTree;
+                    familyPersonSection.Visible = showFamily;
+                    if (showFamily)
+                    {
+                        if (familyBirthBox.Text != node.BirthDate && !(same && familyBirthBox.Text.Trim() == node.BirthDate))
+                            familyBirthBox.Text = node.BirthDate;
+                        if (familyDeathBox.Text != node.DeathDate && !(same && familyDeathBox.Text.Trim() == node.DeathDate))
+                            familyDeathBox.Text = node.DeathDate;
+                        bool hasPartnerLink = node.PartnerId != null || Document.Nodes.Any(other => other.PartnerId == node.Id);
+                        familyUnlinkPartnerBtn.Enabled = hasPartnerLink;
+                    }
+
+                    bool showPie = Document.Layout == Structure.PieChart && node.ParentId == Document.RootId;
+                    pieSliceSection.Visible = showPie;
+                    if (showPie)
+                    {
+                        double w = Geometry.EffectiveSliceWeight(node);
+                        string formattedW = w.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("cs-CZ"));
+                        if (!pieWeightBox.ContainsFocus || !same)
+                            pieWeightBox.Text = formattedW;
+                        var sliceInfo = scene.PieSlices.FirstOrDefault(s => s.SliceNodeId == node.Id);
+                        double totalW = scene.PieSlices.Sum(s => s.Weight);
+                        pieShareLabel.Text = sliceInfo != null
+                            ? $"{sliceInfo.PercentLabel}  ({formattedW} z {totalW.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("cs-CZ"))})"
+                            : "—";
+                    }
                 }
                 else
                 {
                     contentBoundNodeId = null;
                     contentTextDirty = false;
+                    familyPersonSection.Visible = false;
+                    pieSliceSection.Visible = false;
                 }
                 SyncNodeContentSections(multi);
             }
@@ -1301,6 +1393,57 @@ internal sealed partial class Workspace
             Apply(Document with { AxisLabels = nextAxes });
     }
 
+    internal void AddPartnerToSelected()
+    {
+        if (selected.Count != 1 || Document.Layout != Structure.FamilyTree) return;
+        Finish();
+        var next = Document.AddPartner(Primary, out var partnerId);
+        if (Apply(next) && scene.Boxes.ContainsKey(partnerId))
+        {
+            SelectNodes(partnerId);
+            Edit();
+        }
+    }
+
+    internal void UnlinkPartnerFromSelected()
+    {
+        if (selected.Count != 1 || Document.Layout != Structure.FamilyTree) return;
+        Finish();
+        Apply(Document.UnlinkPartner(Primary));
+    }
+
+    private void CommitFamilyPerson()
+    {
+        if (syncing || selected.Count != 1 || Document.Layout != Structure.FamilyTree) return;
+        var node = Document.Nodes.FirstOrDefault(n => n.Id == Primary);
+        if (node == null) return;
+        string birth = familyBirthBox.Text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        string death = familyDeathBox.Text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (birth == node.BirthDate && death == node.DeathDate) return;
+        Apply(Document.Change([Primary], n => n with { BirthDate = birth, DeathDate = death }));
+    }
+
+    private static bool TryParsePieWeight(string raw, out double value)
+    {
+        string normalized = raw.Trim().Replace(',', '.');
+        return double.TryParse(normalized, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value)
+            && double.IsFinite(value) && value > 0 && value <= 1_000_000_000d;
+    }
+
+    private void CommitPieWeight()
+    {
+        if (syncing || selected.Count != 1 || Document.Layout != Structure.PieChart) return;
+        var node = Document.Nodes.FirstOrDefault(n => n.Id == Primary);
+        if (node == null || node.ParentId != Document.RootId) return;
+        if (!TryParsePieWeight(pieWeightBox.Text, out double value))
+        {
+            SyncInspector();
+            return;
+        }
+        if (Math.Abs(value - Geometry.EffectiveSliceWeight(node)) <= 1e-9 && node.WeightValue.HasValue) return;
+        Apply(Document.Change([Primary], n => n with { WeightValue = value }));
+    }
+
     private static string SingleLine(string text) => text.Replace('\r', ' ').Replace('\n', ' ').Trim();
 
     private void ApplyInspectorTheme(ControlTokens tokens, Color accent)
@@ -1311,6 +1454,7 @@ internal sealed partial class Workspace
         inspectorScroll.BackColor = tokens.Panel;
         inspectorStack.BackColor = tokens.Panel;
         canvasStatsLabel.ForeColor = tokens.Muted;
+        pieShareLabel.ForeColor = tokens.Text;
         contentNote.ApplyTheme(tokens, accent, darkTheme);
         nodeShapePicker?.ApplyTheme(darkTheme, accent);
         foreach (var h in sectionHeaders) h.ForeColor = tokens.Muted;

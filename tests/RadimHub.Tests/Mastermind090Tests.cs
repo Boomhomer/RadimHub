@@ -558,7 +558,7 @@ internal static class Mastermind090Tests
 
     private static void TestGalleryVariantsAndSwitchUndo()
     {
-        Check(StructureRules.GalleryOptions.Length == 13, $"Expected 13 gallery options, got {StructureRules.GalleryOptions.Length}");
+        Check(StructureRules.GalleryOptions.Length == 17, $"Expected 17 gallery options, got {StructureRules.GalleryOptions.Length}");
         var groups = StructureRules.GalleryOptions.Select(o => o.Group).Distinct().ToArray();
         Check(groups.SequenceEqual(["Mapy", "Postup a čas", "Souvislosti", "Rozbor"]), "Expected 4 structure groups");
 
@@ -618,7 +618,7 @@ internal static class Mastermind090Tests
         var flow = BuildReclamationFlowchart() with { Direction = ProcessDirection.LeftRight };
         byte[] jsonBytes = Exchange.Serialize(flow, ExchangeFormat.Json, "reklamace");
         string jsonText = Encoding.UTF8.GetString(jsonBytes);
-        Check(jsonText.Contains("\"version\": 2"), "Exchange JSON should write version 2");
+        Check(jsonText.Contains($"\"version\": {ExchangeJson.Version}"), $"Exchange JSON should write version {ExchangeJson.Version}");
         var backFlow = Exchange.Parse(jsonBytes, ExchangeFormat.Json, "reklamace").Map;
         Check(backFlow.Layout == Structure.Process && backFlow.Direction == ProcessDirection.LeftRight, "JSON v2 Process/Direction round-trip failed");
         Check(backFlow.Nodes.Any(n => n.IncomingLabel == "Ano") && backFlow.Nodes.Any(n => n.IncomingLabel == "Ne"), "JSON v2 IncomingLabel round-trip failed");

@@ -79,7 +79,7 @@ internal sealed class StructureGallery : Panel
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new(4, 0, 0, 4)
             };
-            var scroll = new Panel { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new(popupW - Padding.Horizontal, U(460)), AutoScroll = true };
+            var scroll = new Panel { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new(popupW - Padding.Horizontal, U(520)), AutoScroll = true };
             PanelScroll.Attach(scroll);
             scroll.Controls.Add(stack);
             Controls.Add(scroll);
@@ -391,6 +391,80 @@ internal sealed class StructureGallery : Panel
                     Box(rx2 - r.Width * .12f, rt, inw, inh, false);
                     Box(rx1 - r.Width * .12f, rb, inw, inh, false);
                     Box(rx2 - r.Width * .12f, rb, inw, inh, false);
+                    break;
+
+                case StructureVariant.FamilyTree:
+                    float ftw = r.Width * .24f, fth = r.Height * .24f;
+                    float fTopY = r.Top + fth / 2f + 2f;
+                    float fBotY = r.Bottom - fth / 2f - 2f;
+                    float p1X = cx - ftw * .68f, p2X = cx + ftw * .68f;
+                    float fBusY = (fTopY + fth / 2f + fBotY - fth / 2f) / 2f;
+                    float c1X = r.Left + ftw * .62f, c2X = cx, c3X = r.Right - ftw * .62f;
+                    g.DrawLine(linePen, p1X + ftw / 2f, fTopY, p2X - ftw / 2f, fTopY);
+                    g.DrawLine(linePen, cx, fTopY, cx, fBusY);
+                    g.DrawLine(linePen, c1X, fBusY, c3X, fBusY);
+                    g.DrawLine(linePen, c1X, fBusY, c1X, fBotY - fth / 2f);
+                    g.DrawLine(linePen, c2X, fBusY, c2X, fBotY - fth / 2f);
+                    g.DrawLine(linePen, c3X, fBusY, c3X, fBotY - fth / 2f);
+                    Box(p1X, fTopY, ftw, fth, true);
+                    Box(p2X, fTopY, ftw, fth, true);
+                    Box(c1X, fBotY, ftw * .86f, fth * .88f, false);
+                    Box(c2X, fBotY, ftw * .86f, fth * .88f, false);
+                    Box(c3X, fBotY, ftw * .86f, fth * .88f, false);
+                    break;
+
+                case StructureVariant.Venn:
+                    float vr = Math.Min(r.Width, r.Height) * .31f;
+                    (float dx, float dy, Color col)[] vc =
+                    [
+                        (0f, -vr * .42f, Color.FromArgb(65, 37, 99, 235)),
+                        (-vr * .48f, vr * .36f, Color.FromArgb(65, 22, 163, 74)),
+                        (vr * .48f, vr * .36f, Color.FromArgb(65, 217, 119, 6))
+                    ];
+                    foreach (var (dx, dy, col) in vc)
+                    {
+                        using var vb = new SolidBrush(col);
+                        using var vp = new Pen(Color.FromArgb(190, col.R, col.G, col.B), 1.3f);
+                        g.FillEllipse(vb, cx + dx - vr, cy + dy - vr, vr * 2f, vr * 2f);
+                        g.DrawEllipse(vp, cx + dx - vr, cy + dy - vr, vr * 2f, vr * 2f);
+                    }
+                    break;
+
+                case StructureVariant.Concentric:
+                    float maxR = Math.Min(r.Width, r.Height) * .44f;
+                    Color[] ringCols = [Color.FromArgb(40, 217, 119, 6), Color.FromArgb(50, 5, 150, 105), Color.FromArgb(65, 37, 99, 235)];
+                    float[] ringScales = [1.0f, 0.70f, 0.40f];
+                    for (int ri = 0; ri < 3; ri++)
+                    {
+                        float rr = maxR * ringScales[ri];
+                        using var rbBrush = new SolidBrush(ringCols[ri]);
+                        using var rpPen = new Pen(Color.FromArgb(180, ringCols[ri].R, ringCols[ri].G, ringCols[ri].B), 1.2f);
+                        g.FillEllipse(rbBrush, cx - rr, cy - rr, rr * 2f, rr * 2f);
+                        g.DrawEllipse(rpPen, cx - rr, cy - rr, rr * 2f, rr * 2f);
+                    }
+                    float coreR = maxR * .18f;
+                    g.FillEllipse(rootBrush, cx - coreR, cy - coreR, coreR * 2f, coreR * 2f);
+                    break;
+
+                case StructureVariant.PieChart:
+                    float pr = Math.Min(r.Width, r.Height) * .41f;
+                    var pieRect = new RectangleF(cx - pr, cy - pr, pr * 2f, pr * 2f);
+                    (float start, float sweep, Color col)[] wedges =
+                    [
+                        (-90f, 145f, Color.FromArgb(220, 37, 99, 235)),
+                        (55f, 105f, Color.FromArgb(220, 5, 150, 105)),
+                        (160f, 65f, Color.FromArgb(220, 217, 119, 6)),
+                        (225f, 45f, Color.FromArgb(220, 124, 58, 237))
+                    ];
+                    using (var gapPen = new Pen(t.Raised, 1.3f))
+                    {
+                        foreach (var (st, sw, col) in wedges)
+                        {
+                            using var wb = new SolidBrush(col);
+                            g.FillPie(wb, pieRect, st, sw);
+                            g.DrawPie(gapPen, pieRect, st, sw);
+                        }
+                    }
                     break;
             }
         }

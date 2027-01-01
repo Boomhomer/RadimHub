@@ -268,9 +268,9 @@ internal static class Mastermind091Tests
 
     public static void RunTemplatesAndUi(string? shotDir)
     {
-        Require(MapTemplates.BuiltIn.Length == 20, $"Expected 20 built-in templates, got {MapTemplates.BuiltIn.Length}");
-        Require(MapTemplates.BuiltIn.Select(t => t.Id).Distinct(StringComparer.Ordinal).Count() == 20, "Duplicate template IDs");
-        Require(MapTemplates.BuiltIn.Select(t => t.Name).Distinct(StringComparer.CurrentCultureIgnoreCase).Count() == 20, "Duplicate template names");
+        Require(MapTemplates.BuiltIn.Length == 24, $"Expected 24 built-in templates, got {MapTemplates.BuiltIn.Length}");
+        Require(MapTemplates.BuiltIn.Select(t => t.Id).Distinct(StringComparer.Ordinal).Count() == 24, "Duplicate template IDs");
+        Require(MapTemplates.BuiltIn.Select(t => t.Name).Distinct(StringComparer.CurrentCultureIgnoreCase).Count() == 24, "Duplicate template names");
 
         string[] newIds = ["pestle", "project-plan", "product-roadmap", "option-comparison"];
         string root = Path.Combine(Path.GetTempPath(), "rh-mm091-tpl-" + Guid.NewGuid().ToString("N"));

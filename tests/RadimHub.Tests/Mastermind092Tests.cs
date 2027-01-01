@@ -170,7 +170,7 @@ internal static class Mastermind092Tests
             string mapPath = Path.Combine(root, "svg-map.mmind");
             MapFile.Write(mapPath, map, null);
             var loaded = MapFile.Read(mapPath, out _);
-            Require(loaded.Version == MapFile.CurrentVersion && loaded.Version == 8, $"Expected v8, got v{loaded.Version}");
+            Require(loaded.Version == MapFile.CurrentVersion && loaded.Version >= 8, $"Expected >= v8, got v{loaded.Version}");
             var loadedPicNode = loaded.Map.Nodes.Single(n => n.Id == picNode);
             Require(loadedPicNode.Picture is { IsSvg: true } && loadedPicNode.Picture.Bytes.SequenceEqual(SampleSvgIllustrationBytes),
                 "SVG picture lost after v8 save/load");
@@ -191,7 +191,7 @@ internal static class Mastermind092Tests
                     byte[] payload = ms.ToArray();
                     if (ze.FullName == "map.json")
                     {
-                        string text = Encoding.UTF8.GetString(payload).Replace("\"version\":8", "\"version\":7", StringComparison.Ordinal);
+                        string text = Encoding.UTF8.GetString(payload).Replace($"\"version\":{MapFile.CurrentVersion}", "\"version\":7", StringComparison.Ordinal);
                         payload = Encoding.UTF8.GetBytes(text);
                     }
                     using var d = dstZip.CreateEntry(ze.FullName).Open();

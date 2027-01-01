@@ -45,13 +45,17 @@ internal sealed record NodeCardMetrics(
     string[] FooterLines,
     float RequiredContentWidth,
     float TopExtraHeight,
-    float BottomExtraHeight)
+    float BottomExtraHeight,
+    string LifeDatesText = "",
+    string PieShareText = "")
 {
     public static float TagPillHeight => 19f;
     public static float TagRowGap => 4f;
     public static float StatusRowHeight => 22f;
     public static float FieldRowHeight => 18f;
     public static float FooterRowHeight => 17f;
+    public static float LifeDatesHeight => 17f;
+    public static float PieShareHeight => 20f;
 }
 
 internal static class NodeCardLayout
@@ -113,7 +117,16 @@ internal static class NodeCardLayout
         return list.ToArray();
     }
 
-    public static NodeCardMetrics Measure(Node n, ViewMode mode, float titleWidth, Style? resolvedStyle = null)
+    public static string FormatLifeDates(Node n)
+    {
+        bool hasBirth = !string.IsNullOrWhiteSpace(n.BirthDate);
+        bool hasDeath = !string.IsNullOrWhiteSpace(n.DeathDate);
+        if (!hasBirth && !hasDeath) return "";
+        if (hasBirth && hasDeath) return $"* {n.BirthDate.Trim()}  † {n.DeathDate.Trim()}";
+        return hasBirth ? $"* {n.BirthDate.Trim()}" : $"† {n.DeathDate.Trim()}";
+    }
+
+    public static NodeCardMetrics Measure(Node n, ViewMode mode, float titleWidth, Style? resolvedStyle = null, string? pieShareText = null)
     {
         var s = resolvedStyle ?? n.Style;
         bool showPic = mode != ViewMode.Compact && n.Picture != null;
@@ -122,6 +135,8 @@ internal static class NodeCardLayout
         var structured = BuildStructuredBadges(n, mode);
         bool hasTopBadgeRow = showGraphicIcon || structured.Length > 0;
         float topExtra = (showPic ? 108f : 0f) + (hasTopBadgeRow ? 26f : 0f);
+        string lifeDates = mode != ViewMode.Compact ? FormatLifeDates(n) : "";
+        string shareText = pieShareText ?? "";
 
         float reqWidth = Math.Max(32f, titleWidth);
         if (showPic) reqWidth = Math.Max(reqWidth, 168f);
@@ -130,11 +145,19 @@ internal static class NodeCardLayout
 
         if (mode == ViewMode.Compact)
         {
-            return new NodeCardMetrics(mode, false, showGraphicIcon, badges, structured, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, 0f);
+            float compactBottom = 0f;
+            if (shareText.Length > 0)
+            {
+                using var shFont = new SKFont(Box.TypefaceFor(s.Family, true, false), 11.5f) { Subpixel = true, LinearMetrics = true };
+                reqWidth = Math.Max(reqWidth, shFont.MeasureText(shareText) + 16f);
+                compactBottom += 4f + NodeCardMetrics.PieShareHeight;
+            }
+            return new NodeCardMetrics(mode, false, showGraphicIcon, badges, structured, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, compactBottom, "", shareText);
         }
 
         // Fast path for legacy / plain nodes in Standard mode -> exact 0.4.0 dimensions
         bool hasRichContent = n.Subtitle.Length > 0 || n.Tags.Length > 0 || n.Status.Length > 0
+            || lifeDates.Length > 0 || shareText.Length > 0
             || n.Progress.HasValue || (mode == ViewMode.Expanded && (n.Fields.Length > 0 || n.Attachments.Length > 0 || n.InternalLink != null));
         if (!hasRichContent)
         {
@@ -143,6 +166,23 @@ internal static class NodeCardLayout
 
         float maxCardWidth = mode == ViewMode.Expanded ? Math.Max(280f, Math.Max(reqWidth, s.Size * 15f)) : Math.Max(230f, Math.Max(reqWidth, s.Size * 12f));
         float bottomExtra = 0f;
+
+        // 0a. Life dates (FamilyTree: * narození  † úmrtí)
+        if (lifeDates.Length > 0)
+        {
+            using var dateFont = new SKFont(Box.TypefaceFor(s.Family, false, false), 11.5f) { Subpixel = true, LinearMetrics = true };
+            lifeDates = Truncate(lifeDates, dateFont, maxCardWidth);
+            reqWidth = Math.Max(reqWidth, dateFont.MeasureText(lifeDates));
+            bottomExtra += 3f + NodeCardMetrics.LifeDatesHeight;
+        }
+
+        // 0b. Pie chart share badge (e.g. "45 %")
+        if (shareText.Length > 0)
+        {
+            using var shFont = new SKFont(Box.TypefaceFor(s.Family, true, false), 11.5f) { Subpixel = true, LinearMetrics = true };
+            reqWidth = Math.Max(reqWidth, shFont.MeasureText(shareText) + 16f);
+            bottomExtra += 4f + NodeCardMetrics.PieShareHeight;
+        }
 
         // 1. Subtitle
         string[] subLines = [];
@@ -273,7 +313,7 @@ internal static class NodeCardLayout
             mode, showPic, showGraphicIcon, badges, structured, subLines, subFontSize, subLineHeight,
             pills.ToArray(), tagRows, showStatusRow, statusText, n.Progress,
             fieldRows.ToArray(), fieldsOverflow, footerLines.ToArray(),
-            reqWidth, topExtra, bottomExtra);
+            reqWidth, topExtra, bottomExtra, lifeDates, shareText);
     }
 
     private static string Truncate(string text, SKFont font, float maxWidth)

@@ -33,7 +33,11 @@ internal static class MapTemplates
         new("pestle", "PESTLE", "Analýza", "Analýza vnějšího prostředí v šesti oblastech: politické, ekonomické, sociální, technologické, právní a ekologické.", Pestle),
         new("project-plan", "Projektový plán", "Plánování", "Strukturovaný plán projektu po etapách, milnících, úkolech a rizicích.", ProjectPlan),
         new("product-roadmap", "Produktová roadmapa", "Plánování", "Časová osa rozvoje produktu napříč kvartály Q1–Q4 s konkrétními dodávkami.", ProductRoadmap),
-        new("option-comparison", "Porovnání variant", "Analýza", "Přehledné srovnání variant podle přínosů, nákladů a rizik před rozhodnutím.", OptionComparison)
+        new("option-comparison", "Porovnání variant", "Analýza", "Přehledné srovnání variant podle přínosů, nákladů a rizik před rozhodnutím.", OptionComparison),
+        new("family-tree", "Rodokmen", "Organizace", "Třígenerační rodokmen s páry, daty narození a přehledným generačním členěním.", FamilyTree),
+        new("venn-diagram", "Vennův diagram", "Analýza", "Tři překrývající se kruhy se samostatnými prvky i společným průnikem.", VennDiagram),
+        new("concentric-circles", "Soustředné kruhy", "Souvislosti", "Jádro ve středu a soustředné vrstvy témat rozvíjející se směrem ven.", ConcentricCircles),
+        new("pie-chart", "Koláčový graf", "Analýza", "Rozdělení celku na barevné výseče s váhami a automatickými procenty.", PieChart)
     ];
 
     public static Map Plan() => Create("Plán projektu", Structure.Mind, MapTheme.Forest,
@@ -358,6 +362,109 @@ internal static class MapTemplates
             ("Doporučení", ["Zvolená varianta", "Další krok"])
         ], BranchPalette.WarmEarth);
 
+    public static Map FamilyTree()
+    {
+        var map = Map.New() with { Layout = Structure.FamilyTree };
+        map = map.Change([map.RootId], n => n with { Text = "Karel Novák", BirthDate = "1946", DeathDate = "2022", InheritStyle = true });
+        map = map.AddPartner(map.RootId, out var anna).Change([anna], n => n with { Text = "Anna Nováková", BirthDate = "1949", InheritStyle = true });
+
+        map = map.Add(map.RootId, default, out var petr).Change([petr], n => n with { Text = "Petr Novák", BirthDate = "1974", InheritStyle = true });
+        map = map.AddPartner(petr, out var jana).Change([jana], n => n with { Text = "Jana Nováková", BirthDate = "1976", InheritStyle = true });
+
+        map = map.Add(map.RootId, default, out var eva).Change([eva], n => n with { Text = "Eva Svobodová", BirthDate = "1978", InheritStyle = true });
+        map = map.AddPartner(eva, out var tomas).Change([tomas], n => n with { Text = "Tomáš Svoboda", BirthDate = "1975", InheritStyle = true });
+
+        map = map.Add(petr, default, out var lukas).Change([lukas], n => n with { Text = "Lukáš Novák", BirthDate = "2002", InheritStyle = true });
+        map = map.Add(petr, default, out var klara).Change([klara], n => n with { Text = "Klára Nováková", BirthDate = "2005", InheritStyle = true });
+        map = map.Add(eva, default, out var matej).Change([matej], n => n with { Text = "Matěj Svoboda", BirthDate = "2006", InheritStyle = true });
+
+        map = MapTheme.Sand.Apply(map);
+        return map.Change([map.RootId], n => n with { Style = n.Style with { Shape = Shape.Rounded }, LocalStyle = new StyleOverride { Shape = Shape.Rounded } });
+    }
+
+    public static Map VennDiagram()
+    {
+        var map = Map.New() with { Layout = Structure.Venn };
+        map = map.Change([map.RootId], n => n with { Text = "Návrh produktu", InheritStyle = true });
+
+        map = map.Add(map.RootId, default, out var tech).Change([tech], n => n with
+        {
+            Text = "Technologie", InheritStyle = false,
+            Style = new Style { Fill = 0x2563eb, Ink = 0xffffff, Line = 0x2563eb, Border = 0x2563eb, Weight = 0, Bold = true, Size = 15, Padding = 10 }
+        });
+        map = map.Add(map.RootId, default, out var users).Change([users], n => n with
+        {
+            Text = "Uživatelé", InheritStyle = false,
+            Style = new Style { Fill = 0x059669, Ink = 0xffffff, Line = 0x059669, Border = 0x059669, Weight = 0, Bold = true, Size = 15, Padding = 10 }
+        });
+        map = map.Add(map.RootId, default, out var biz).Change([biz], n => n with
+        {
+            Text = "Byznys", InheritStyle = false,
+            Style = new Style { Fill = 0xd97706, Ink = 0xffffff, Line = 0xd97706, Border = 0xd97706, Weight = 0, Bold = true, Size = 15, Padding = 10 }
+        });
+
+        map = map.Add(tech, default, out var t1).Change([t1], n => n with { Text = "Architektura" });
+        map = map.Add(tech, default, out var t2).Change([t2], n => n with { Text = "Spolehlivost" });
+        map = map.Add(users, default, out var u1).Change([u1], n => n with { Text = "Jednoduchost" });
+        map = map.Add(users, default, out var u2).Change([u2], n => n with { Text = "Přístupnost" });
+        map = map.Add(biz, default, out var b1).Change([b1], n => n with { Text = "Udržitelnost" });
+        map = map.Add(biz, default, out var b2).Change([b2], n => n with { Text = "Návratnost" });
+        map = map.Add(tech, default, out var shared).Change([shared], n => n with
+        {
+            Text = "Skvělý produkt",
+            Tags = [new NodeTag("Společné", 0x7c3aed)]
+        });
+
+        return MapTheme.NordicPro.Apply(map);
+    }
+
+    public static Map ConcentricCircles()
+    {
+        var map = Map.New() with { Layout = Structure.Concentric };
+        map = map.Change([map.RootId], n => n with { Text = "Jádro produktu", InheritStyle = true });
+        (string Layer, int Fill, string[] Items)[] rings =
+        [
+            ("Jádrové funkce", 0x2563eb, ["Editor map", "Rychlé vyhledávání", "Offline data"]),
+            ("Rozšíření", 0x059669, ["Export PDF a SVG", "Šablony", "Motivy a palety"]),
+            ("Ekosystém", 0xd97706, ["Výměnný JSON", "Zálohování", "Napojení na Hub"])
+        ];
+        foreach (var (layer, fill, items) in rings)
+        {
+            map = map.Add(map.RootId, default, out var lid).Change([lid], n => n with
+            {
+                Text = layer, InheritStyle = false,
+                Style = new Style { Fill = fill, Ink = 0xffffff, Line = fill, Border = fill, Weight = 0, Bold = true, Size = 14, Padding = 10 }
+            });
+            foreach (var item in items)
+                map = map.Add(lid, default, out var cid).Change([cid], n => n with { Text = item, InheritStyle = true });
+        }
+        return MapTheme.Blue.Apply(map);
+    }
+
+    public static Map PieChart()
+    {
+        var map = Map.New() with { Layout = Structure.PieChart };
+        map = map.Change([map.RootId], n => n with { Text = "Rozpočet projektu", InheritStyle = true });
+        (string Name, double Weight, int Fill, string[] Sub)[] slices =
+        [
+            ("Vývoj", 45, 0x2563eb, ["Jádro a UI", "Testování"]),
+            ("Provoz a cloud", 25, 0x059669, ["Hosting a zálohy"]),
+            ("Design a UX", 18, 0xd97706, ["Návrh obrazovek"]),
+            ("Rezerva", 12, 0x7c3aed, [])
+        ];
+        foreach (var (name, weight, fill, subs) in slices)
+        {
+            map = map.Add(map.RootId, default, out var sid).Change([sid], n => n with
+            {
+                Text = name, WeightValue = weight, InheritStyle = false,
+                Style = new Style { Fill = fill, Ink = 0xffffff, Line = fill, Border = fill, Weight = 0, Bold = true, Size = 14, Padding = 10 }
+            });
+            foreach (var sub in subs)
+                map = map.Add(sid, default, out var cid).Change([cid], n => n with { Text = sub });
+        }
+        return MapTheme.Executive.Apply(map);
+    }
+
     private static Map CreateNested(string title, Structure layout, MapTheme theme, (string Branch, string[] Items)[] branches, BranchPalette? palette = null)
     {
         var map = Map.New();
@@ -431,6 +538,7 @@ internal static class MapTemplates
             {
                 Guid newId = nodeIdMap[n.Id];
                 Guid? newParent = n.ParentId is Guid p && nodeIdMap.TryGetValue(p, out var np) ? np : null;
+                Guid? newPartner = n.PartnerId is Guid part && nodeIdMap.TryGetValue(part, out var npart) ? npart : null;
                 InternalLink? link = RemapTemplateLink(n.InternalLink, sheetIdMap, nodeIdMap) ?? (self == null ? null : n.InternalLink);
                 if (self is { } own && link is { Kind: InternalLinkKind.Document } && link.TargetDocumentId == own.Document)
                     link = link with
@@ -444,8 +552,11 @@ internal static class MapTemplates
                 {
                     Id = newId,
                     ParentId = newParent,
+                    PartnerId = newPartner,
                     Text = opt.KeepText ? n.Text : (n.Id == s.RootId ? "Centrální téma" : "Téma"),
                     Subtitle = opt.KeepText ? n.Subtitle : "",
+                    BirthDate = opt.KeepText ? n.BirthDate : "",
+                    DeathDate = opt.KeepText ? n.DeathDate : "",
                     Note = opt.IncludeNotes ? n.Note : "",
                     RichNote = opt.IncludeNotes ? n.RichNote : null,
                     Attachments = opt.IncludeAttachments

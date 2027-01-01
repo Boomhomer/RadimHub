@@ -237,7 +237,7 @@ internal static class MastermindGraphicsStylesTests
 
     public static void RunBlock04TemplatesAndFloatingPalette()
     {
-        Require(MapTemplates.BuiltIn.Length == 20, $"Expected 20 built-in templates, got {MapTemplates.BuiltIn.Length}");
+        Require(MapTemplates.BuiltIn.Length == 24, $"Expected 24 built-in templates, got {MapTemplates.BuiltIn.Length}");
         foreach (var bt in MapTemplates.BuiltIn)
         {
             var m = bt.Create();

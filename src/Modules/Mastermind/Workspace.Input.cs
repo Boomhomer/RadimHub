@@ -944,6 +944,13 @@ internal sealed partial class Workspace
             if (GraphicMembership.ValidSummary(Document.Active, selected)) Item("Přidat souhrn", () => CreateGraphic(GraphicKind.Summary, false));
             if (selected.Count == 1) Item("Přidat komentář", () => CreateGraphic(GraphicKind.Callout, false));
             Item("Podtéma    Tab", () => Add(Primary));
+            if (selected.Count == 1 && Document.Layout == Structure.FamilyTree)
+            {
+                Item("Přidat partnera", AddPartnerToSelected);
+                var famNode = Document.Nodes.FirstOrDefault(n => n.Id == Primary);
+                if (famNode != null && (famNode.PartnerId != null || Document.Nodes.Any(o => o.PartnerId == famNode.Id)))
+                    Item("Odpojit partnera", UnlinkPartnerFromSelected);
+            }
             if (selected.Count == 1) Item("Upravit text    F2", Edit);
             if (selected.Count == 1)
             {
@@ -1004,6 +1011,7 @@ internal sealed partial class Workspace
         }
         if (key == Keys.Escape && (graphicText.ContainsFocus || relationLabel.ContainsFocus || contentNote.ContainsFocus || contentLink.ContainsFocus
             || metaSubtitle.ContainsFocus || metaStatus.ContainsFocus || metaProgressValue.ContainsFocus
+            || familyBirthBox.ContainsFocus || familyDeathBox.ContainsFocus || pieWeightBox.ContainsFocus
             || graphicOpacity.ContainsFocus || graphicWeight.ContainsFocus || graphicSize.ContainsFocus || graphicThickness.ContainsFocus || relationWidth.ContainsFocus))
         {
             SyncInspector();

@@ -672,6 +672,16 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("Mastermind MM-NC-06 kvalifikace, benchmark 200 uzlů a snímky", () => MastermindNodeContentQualify.Run(ncQualifyFolder));
         }
+        else if (args is ["--mastermind-0100", ..])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int shotIdx = Array.IndexOf(args, "--screenshots");
+            string? shotDir = shotIdx >= 0 && shotIdx + 1 < args.Length ? args[shotIdx + 1] : null;
+            Run("Mastermind 0.10.0: Rodokmen, Vennův diagram, Soustředné kruhy a Koláčový graf", Mastermind0100Tests.RunLayoutsAndInteractions);
+            Run("Mastermind 0.10.0: Formát .mmind v9, JSON v3, validace, 24 šablon a exporty", Mastermind0100Tests.RunStorageExchangeAndTemplates);
+            Run("Mastermind 0.10.0: Kontextový inspektor, galerie a vizuální ověření UI", () => Mastermind0100Tests.RunUiAndScreenshots(shotDir));
+        }
         else if (args is ["--mastermind-093", ..])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

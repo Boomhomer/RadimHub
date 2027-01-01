@@ -9,7 +9,7 @@ namespace RadimHub.Mastermind;
 internal static class ExchangeJson
 {
     internal const string FormatName = "radimnexus-mastermind";
-    internal const int Version = 2;
+    internal const int Version = 3;
 
     private sealed record Document(string Format, int Version, SheetData[] Sheets);
     private sealed record SheetData(string Name, TopicData[] Topics)
@@ -38,6 +38,10 @@ internal static class ExchangeJson
         public Symbol? Symbol { get; init; }
         public Structure? Structure { get; init; }
         public string? IncomingLabel { get; init; }
+        public string? BirthDate { get; init; }
+        public string? DeathDate { get; init; }
+        public string? Partner { get; init; }
+        public double? Weight { get; init; }
         public bool? Collapsed { get; init; }
         public TopicData[]? Children { get; init; }
     }
@@ -107,7 +111,11 @@ internal static class ExchangeJson
                 Tags = n.Tags.Length == 0 ? null : [.. n.Tags.Select(t => new TagData(t.Name) { Color = t.Color is int c ? $"#{c:X6}" : null })],
                 Fields = n.Fields.Length == 0 ? null : [.. n.Fields.Select(f => new FieldData(f.Name, f.Type, f.Value))],
                 Icon = n.GraphicIcon?.BuiltInId, Symbol = n.Icon == Symbol.None ? null : n.Icon,
-                Structure = n.BranchLayout, IncomingLabel = Some(n.IncomingLabel), Collapsed = n.Folded ? true : null,
+                Structure = n.BranchLayout, IncomingLabel = Some(n.IncomingLabel),
+                BirthDate = Some(n.BirthDate), DeathDate = Some(n.DeathDate),
+                Partner = n.PartnerId is Guid pid && topicIds.TryGetValue(pid, out var pTid) ? pTid : null,
+                Weight = n.WeightValue,
+                Collapsed = n.Folded ? true : null,
                 Children = below.Length == 0 ? null : below
             };
         }
@@ -144,7 +152,7 @@ internal static class ExchangeJson
                     && format.ValueKind == JsonValueKind.String && format.GetString() == FormatName,
                     $"Soubor není výměnný JSON Mastermindu. Na začátku musí být \"format\": \"{FormatName}\".");
                 Need(head.RootElement.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.Number
-                    && version.TryGetInt32(out int number) && number is 1 or Version,
+                    && version.TryGetInt32(out int number) && number is >= 1 and <= Version,
                     $"Tuto verzi výměnného JSON neumí Mastermind načíst. Podporovaná je verze 1 až {Version}.");
             }
             document = JsonSerializer.Deserialize<Document>(text, Options)!;
@@ -160,6 +168,7 @@ internal static class ExchangeJson
         var topics = new Dictionary<string, (int Sheet, Guid Id)>(StringComparer.Ordinal);
         var sheetNames = new Dictionary<string, int>(StringComparer.Ordinal);
         var targets = new Dictionary<Guid, TargetData>();
+        var partners = new Dictionary<Guid, string>();
         var maps = new List<Map>();
         for (int at = 0; at < document.Sheets.Length; at++)
         {
@@ -173,6 +182,11 @@ internal static class ExchangeJson
                     && sheet.Direction == null && sheet.AxisLabels == null,
                     "Verze 1 výměnného JSON nepodporuje struktury ani vlastnosti verze 2.");
             }
+            if (document.Version < 3)
+            {
+                Need(sheet.Structure is not (Structure.FamilyTree or Structure.Venn or Structure.Concentric or Structure.PieChart),
+                    "Starší verze výměnného JSON nepodporuje struktury verze 3.");
+            }
             if (sheet.AxisLabels != null)
             {
                 Need(sheet.AxisLabels.Length == 4 && sheet.AxisLabels.All(a => a is { Length: <= 80 } && !a.Any(char.IsControl)),
@@ -185,10 +199,15 @@ internal static class ExchangeJson
                 if (document.Version == 1)
                     Need(data!.IncomingLabel == null && data.Structure is not (Structure.Process or Structure.Matrix or Structure.Cycle or Structure.Network),
                         "Verze 1 výměnného JSON nepodporuje položky verze 2.");
+                if (document.Version < 3)
+                    Need(data!.BirthDate == null && data.DeathDate == null && data.Partner == null && data.Weight == null
+                        && data.Structure is not (Structure.FamilyTree or Structure.Venn or Structure.Concentric or Structure.PieChart),
+                        "Starší verze výměnného JSON nepodporuje položky verze 3.");
                 var node = builder.Add(parent, order, depth, data!.Text);
                 if (data.Id != null) Need(topics.TryAdd(data.Id, (at, node.Id)), $"Identita tématu „{data.Id}“ se opakuje.");
                 builder.Fill(Content(node, data, notes));
                 if (data.Target != null) targets[node.Id] = data.Target;
+                if (data.Partner != null) partners[node.Id] = data.Partner;
                 var below = data.Children ?? [];
                 for (int i = 0; i < below.Length; i++) Visit(below[i], node, i, depth + 1);
             }
@@ -228,7 +247,17 @@ internal static class ExchangeJson
             maps[at] = maps[at] with
             {
                 Relations = [.. relations],
-                Nodes = [.. maps[at].Nodes.Select(n => targets.TryGetValue(n.Id, out var target) ? n with { InternalLink = Link(target) } : n)]
+                Nodes = [.. maps[at].Nodes.Select(n =>
+                {
+                    var cur = targets.TryGetValue(n.Id, out var target) ? n with { InternalLink = Link(target) } : n;
+                    if (partners.TryGetValue(cur.Id, out var partnerKey))
+                    {
+                        Need(topics.TryGetValue(partnerKey, out var partnerTarget) && partnerTarget.Sheet == at && partnerTarget.Id != cur.Id,
+                            $"Partner „{partnerKey}“ neexistuje na listu „{maps[at].Name}“ nebo odkazuje na totéž téma.");
+                        cur = cur with { PartnerId = partnerTarget.Id };
+                    }
+                    return cur;
+                })]
             };
         }
         var map = maps[0] with { Others = [.. maps.Skip(1).Select(m => m.Active)] };
@@ -274,12 +303,19 @@ internal static class ExchangeJson
         if (data.Icon != null && !IconLibrary.IsBuiltIn(data.Icon)) notes.Add("Neznámá ikona se nepřevzala");
         string incomingLabel = Exchange.Lines(data.IncomingLabel ?? "");
         Need(incomingLabel.Length <= 4096, $"Popisek vstupní šipky je příliš dlouhý u tématu: {topic}");
+        string birthDate = data.BirthDate ?? "", deathDate = data.DeathDate ?? "";
+        Need(birthDate.Length <= 40 && !birthDate.Any(char.IsControl), $"Neplatné datum narození u tématu: {topic}");
+        Need(deathDate.Length <= 40 && !deathDate.Any(char.IsControl), $"Neplatné datum úmrtí u tématu: {topic}");
+        Need(data.Weight is null || (double.IsFinite(data.Weight.Value) && data.Weight.Value > 0 && data.Weight.Value <= 1_000_000_000d),
+            $"Hodnota výseče musí být kladné číslo u tématu: {topic}");
         return node with
         {
             Subtitle = subtitle, Note = SheetBuilder.CheckNote(data.Note ?? "", data.Text), Link = link, Status = status,
             Progress = data.Progress, Priority = data.Priority ?? 0, Done = data.Done, Tags = tags, Fields = fields,
             GraphicIcon = IconLibrary.IsBuiltIn(data.Icon) ? NodeIcon.FromBuiltIn(data.Icon!) : null,
-            Icon = data.Symbol ?? Symbol.None, BranchLayout = data.Structure, IncomingLabel = incomingLabel, Folded = data.Collapsed ?? false
+            Icon = data.Symbol ?? Symbol.None, BranchLayout = data.Structure, IncomingLabel = incomingLabel,
+            BirthDate = birthDate, DeathDate = deathDate, WeightValue = data.Weight,
+            Folded = data.Collapsed ?? false
         };
     }
 }

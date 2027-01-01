@@ -22,7 +22,7 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
     public static SKFont FontFor(Style s) =>
         new(TypefaceFor(s.Family, s.Bold, s.Italic), s.Size) { Subpixel = true, LinearMetrics = true };
 
-    public static Box Measure(Node n, bool children, ViewMode viewMode = ViewMode.Standard, Style? resolvedStyle = null)
+    public static Box Measure(Node n, bool children, ViewMode viewMode = ViewMode.Standard, Style? resolvedStyle = null, string? pieShareText = null)
     {
         var s = resolvedStyle ?? n.Style;
         using var font = FontFor(s);
@@ -51,7 +51,7 @@ internal sealed record Box(Node Node, string[] Lines, float LineHeight, SKRect B
         }
         float height = font.Spacing;
         float titleWidth = Math.Max(32, lines.Max(l => font.MeasureText(l)));
-        var card = NodeCardLayout.Measure(n, viewMode, titleWidth, s);
+        var card = NodeCardLayout.Measure(n, viewMode, titleWidth, s, pieShareText);
         float w = card.RequiredContentWidth + 2 * s.Padding + s.Weight + 8;
         float h = height * lines.Count + 2 * s.Padding + s.Weight + card.TopExtraHeight + card.BottomExtraHeight;
         (w, h) = NodeShapes.ExpandBounds(s.Shape, w, h);
@@ -122,6 +122,18 @@ internal sealed partial class Geometry
                     MathF.Max(spine.Start.X, spine.End.X),
                     MathF.Max(spine.Start.Y, spine.End.Y)));
             }
+            foreach (var vc in VennCircles)
+                rect = SKRect.Union(rect, new SKRect(vc.Center.X - vc.Radius - 6f, vc.Center.Y - vc.Radius - 6f, vc.Center.X + vc.Radius + 6f, vc.Center.Y + vc.Radius + 6f));
+            foreach (var cr in ConcentricRings)
+                rect = SKRect.Union(rect, new SKRect(cr.Center.X - cr.OuterRadius - 6f, cr.Center.Y - cr.OuterRadius - 6f, cr.Center.X + cr.OuterRadius + 6f, cr.Center.Y + cr.OuterRadius + 6f));
+            foreach (var ps in PieSlices)
+                rect = SKRect.Union(rect, new SKRect(ps.Center.X - ps.Radius - 8f, ps.Center.Y - ps.Radius - 8f, ps.Center.X + ps.Radius + 8f, ps.Center.Y + ps.Radius + 8f));
+            foreach (var br in FamilyBranches)
+            {
+                rect = SKRect.Union(rect, new SKRect(br.StemTop.X - 4f, MathF.Min(br.StemTop.Y, br.BusY) - 4f, br.StemTop.X + 4f, MathF.Max(br.StemTop.Y, br.BusY) + 4f));
+                foreach (var ct in br.ChildTops)
+                    rect = SKRect.Union(rect, new SKRect(ct.X - 4f, MathF.Min(ct.Y, br.BusY) - 4f, ct.X + 4f, MathF.Max(ct.Y, br.BusY) + 4f));
+            }
             foreach (var v in GraphicVisuals.Values)
             {
                 if (v.Arc is RadialArc arc)
@@ -139,7 +151,14 @@ internal sealed partial class Geometry
         }
     }
     public bool TryRelationLabel(Relation relation, out SKRect bounds) => relationLabels.TryGetValue(relation, out bounds);
-    public Box? Hit(SKPoint p) => Boxes.Values.LastOrDefault(b => b.Contains(p));
+    public Box? Hit(SKPoint p)
+    {
+        var box = Boxes.Values.LastOrDefault(b => b.Contains(p));
+        if (box != null) return box;
+        if (PieSlices.Count > 0 && HitPieSlice(p) is Guid sliceId && Boxes.TryGetValue(sliceId, out var sliceBox))
+            return sliceBox;
+        return null;
+    }
 
     public static SKPoint Anchor(Box a, Box b, bool vertical) => vertical
         ? new(a.Center.X, a.Center.Y < b.Center.Y ? a.Bounds.Bottom : a.Bounds.Top)
@@ -366,6 +385,22 @@ internal sealed partial class Geometry
         else if (map.Layout == Structure.Cycle)
         {
             LayoutCycle(map, children, expand);
+        }
+        else if (map.Layout == Structure.FamilyTree)
+        {
+            LayoutFamilyTree(map, children, expand);
+        }
+        else if (map.Layout == Structure.Venn)
+        {
+            LayoutVenn(map, children, expand);
+        }
+        else if (map.Layout == Structure.Concentric)
+        {
+            LayoutConcentric(map, children, expand);
+        }
+        else if (map.Layout == Structure.PieChart)
+        {
+            LayoutPieChart(map, children, expand);
         }
         else if (StructureRules.SupportsBranchLayout(map.Layout)
             && map.Nodes.Any(n => n.BranchLayout is { } b && StructureRules.IsValidBranchLayout(b)))

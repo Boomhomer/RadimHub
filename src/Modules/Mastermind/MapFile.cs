@@ -17,7 +17,7 @@ internal sealed record Source(string Path, string Revision)
 
 internal sealed record MapFile(int Version, Map Map, Source? Original)
 {
-    internal const int CurrentVersion = 8;
+    internal const int CurrentVersion = 9;
     internal const int Limit = 16 * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -169,6 +169,19 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
     private static bool IsV7Structure(Structure s) =>
         s is Structure.Process or Structure.Matrix or Structure.Cycle or Structure.Network;
 
+    private static bool IsV9Structure(Structure s) =>
+        s is Structure.FamilyTree or Structure.Venn or Structure.Concentric or Structure.PieChart;
+
+    private static bool HasV9NodeContent(Node n) =>
+        !string.IsNullOrEmpty(n.BirthDate)
+        || !string.IsNullOrEmpty(n.DeathDate)
+        || n.PartnerId != null
+        || n.WeightValue != null
+        || (n.BranchLayout is { } bl && IsV9Structure(bl));
+
+    private static bool HasV9SheetContent(Sheet s) =>
+        IsV9Structure(s.Layout) || s.Nodes.Any(HasV9NodeContent);
+
     private static bool HasV7IncomingContent(Node n) =>
         !string.IsNullOrEmpty(n.IncomingLabel)
         || n.IncomingRoute != null
@@ -219,7 +232,7 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         if (!entries.Remove("map.json", out var entry)) throw new InvalidDataException("Chybí map.json.");
         byte[] bytes = ReadEntry(entry);
         var doc = JsonSerializer.Deserialize<MapFile>(bytes, Options);
-        if (doc is not { Version: 1 or 2 or 3 or 4 or 5 or 6 or 7 or 8, Map: not null } || doc.Original != null &&
+        if (doc is not { Version: 1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9, Map: not null } || doc.Original != null &&
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
         doc.Map.Validate(loading: true);
@@ -233,6 +246,8 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
             throw new InvalidDataException("Starší verze schématu nesmí obsahovat grafické ikony nebo styly v6.");
         if (doc.Version < 7 && doc.Map.Sheets.Any(HasV7SheetContent))
             throw new InvalidDataException("Starší verze schématu nesmí obsahovat diagramy, tvary ani vedení spojnic v7.");
+        if (doc.Version < 9 && doc.Map.Sheets.Any(HasV9SheetContent))
+            throw new InvalidDataException("Starší verze schématu nesmí obsahovat diagramy ani pole v9.");
         var attachmentBlobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var iconBlobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         long totalUniqueAttachmentBytes = 0;
