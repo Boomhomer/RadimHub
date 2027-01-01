@@ -125,6 +125,11 @@ internal sealed partial class MemoirWorkspace
         bool open = _page is not null && removed.Contains(_page);
         if (open) { ClearCanvas(); _page = null; }
         notebook.Pages.RemoveAll(removed.Contains);
+        HashSet<Guid> goneIds = [.. removed.Select(p => p.Id)];
+        _recentPages.RemoveAll(goneIds.Contains);
+        _navBack.RemoveAll(goneIds.Contains);
+        _navForward.RemoveAll(goneIds.Contains);
+        _layoutDirty = true;
         _tree.Rebuild(Document);
         if (open)
         {
@@ -203,6 +208,8 @@ internal sealed partial class MemoirWorkspace
     {
         _notebookMenu.Items.AddRange([
             Item("MemoirNotebookNewPage", "Nová stránka…", () => NewPage(_menuNotebook ?? _notebook)),
+            Item("MemoirNotebookNewFromTemplate", "Nová stránka ze šablony…", () => OpenTemplateGallery(_menuNotebook ?? _notebook)),
+            Item("MemoirNotebookImportMarkdown", "Importovat z Markdownu…", () => ImportMarkdownAction(_menuNotebook ?? _notebook)),
             Item("MemoirNotebookNew", "Nový blok…", () => NewNotebook()),
             Item("MemoirRenameNotebook", "Přejmenovat blok…", () => RenameNotebook(_menuNotebook ?? _notebook), "F2"),
             new ToolStripSeparator(),
@@ -214,7 +221,18 @@ internal sealed partial class MemoirWorkspace
             Item("MemoirRedo", "Znovu", () => RunHistory(undo: false), "Ctrl+Y"),
             new ToolStripSeparator() { Name = "MemoirHistoryEnd" },
             Item("MemoirNewSubpage", "Nová podstránka…", () => { if (_menuPage is { } page) NewPage(NotebookOf(page), TopicOf(page)); }),
+            Item("MemoirNewFromTemplate", "Nová ze šablony…", () => { if (_menuPage is { } page) OpenTemplateGallery(NotebookOf(page), page.ParentId is null ? page : TopicOf(page)); }),
             Item("MemoirRenamePage", "Přejmenovat stránku…", () => RenamePage(_menuPage), "F2"),
+            Item("MemoirDuplicatePage", "Duplikovat stránku", () => DuplicatePageAction(_menuPage)),
+            new ToolStripSeparator(),
+            Item("MemoirFavoriteToggle", "Oblíbená stránka", () => ToggleFavoritePage(_menuPage)),
+            Item("MemoirPageTags", "Štítky stránky…", () => OpenPageTagsDialog(_menuPage)),
+            Item("MemoirVersionHistory", "Historie verzí…", () => OpenVersionHistoryDialog(_menuPage)),
+            Item("MemoirSaveAsTemplate", "Uložit jako šablonu…", () => OpenSaveTemplateDialog(_menuPage)),
+            new ToolStripSeparator(),
+            Item("MemoirExportMarkdown", "Exportovat do Markdownu…", () => ExportPageMarkdownAction(_menuPage)),
+            Item("MemoirExportPdf", "Exportovat do PDF…", () => ExportPagePdfAction(_menuPage)),
+            Item("MemoirImportMarkdown", "Importovat z Markdownu…", () => ImportMarkdownAction(_menuPage is { } p ? NotebookOf(p) : _notebook)),
             new ToolStripSeparator(),
             Item("MemoirPageUp", "Posunout nahoru", () => { if (_menuPage is { } page) ShiftPage(page, -1); }, "Alt+Shift+↑"),
             Item("MemoirPageDown", "Posunout dolů", () => { if (_menuPage is { } page) ShiftPage(page, 1); }, "Alt+Shift+↓"),
@@ -222,6 +240,9 @@ internal sealed partial class MemoirWorkspace
             new ToolStripMenuItem("Přesunout pod téma") { Name = "MemoirDemotePage" },
             new ToolStripMenuItem("Přesunout do bloku") { Name = "MemoirMovePage" },
             new ToolStripSeparator(),
+            Item("MemoirArchivePage", "Archivovat stránku", () => ArchivePageAction(_menuPage)),
+            Item("MemoirTrashPage", "Přesunout do koše", () => TrashPageAction(_menuPage)),
+            Item("MemoirRestorePage", "Obnovit stránku", () => RestorePageAction(_menuPage)),
             Item("MemoirDeletePage", "Odstranit stránku…", () => DeletePage(_menuPage), "Delete"),
             new ToolStripSeparator { Name = "MemoirFocusSeparator" },
             Item("MemoirFitBoard", "Zobrazit vše", FitBoard),
@@ -254,6 +275,15 @@ internal sealed partial class MemoirWorkspace
         move.Enabled &= editable;
         ToolStripItem focus = _pageMenu.Items["MemoirFocusMode"]!;
         focus.Enabled = true;
+        bool active = page.State == PageState.Active;
+        _pageMenu.Items["MemoirFavoriteToggle"]!.Text = page.Favorite ? "Odebrat z oblíbených" : "Přidat do oblíbených";
+        _pageMenu.Items["MemoirFavoriteToggle"]!.Visible = active;
+        _pageMenu.Items["MemoirVersionHistory"]!.Enabled = true;
+        _pageMenu.Items["MemoirExportMarkdown"]!.Enabled = true;
+        _pageMenu.Items["MemoirExportPdf"]!.Enabled = true;
+        _pageMenu.Items["MemoirArchivePage"]!.Visible = active;
+        _pageMenu.Items["MemoirTrashPage"]!.Visible = page.State != PageState.Trashed;
+        _pageMenu.Items["MemoirRestorePage"]!.Visible = !active;
         ToolStripItem fit = _pageMenu.Items["MemoirFitBoard"]!;
         fit.Visible = page == _page && !Flowing;
         fit.Enabled = _blocks.Count > 0;

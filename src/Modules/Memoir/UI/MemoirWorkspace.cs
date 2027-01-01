@@ -89,10 +89,11 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         BuildFormatBar();
         BuildMedia();
         BuildTables();
+        BuildKnowledgeUi();
         _selectionBar = BuildSelectionBar();
         _zoomBar = BuildZoomBar();
         _stage.Controls.AddRange([_viewer, _formatBar, _pictureBar, _tableBar, _selectionBar, _boardBar, _zoomBar, _canvas]);
-        Controls.AddRange([_nav, _header, _notice, _stage]);
+        Controls.AddRange([_nav, _header, _notice, _metaBar, _stage]);
         _append.TabIndex = 10_000; // after every note
 
         // The motif belongs to the empty state only: written pages and boards stay clean, as in the mockups.
@@ -238,6 +239,12 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
             case Keys.Delete when _blocks.Find(block => block.Face is { Focused: true }) is { } face:
                 if (!ReadOnlyNow) DeleteNote(face);
                 return true;
+            case Keys.Alt | Keys.Left or Keys.BrowserBack:
+                if (NavigateBack()) return true;
+                return false;
+            case Keys.Alt | Keys.Right or Keys.BrowserForward:
+                if (NavigateForward()) return true;
+                return false;
             case Keys.Control | Keys.K:
                 SetFocusMode(false);
                 SetNavigation(true);
@@ -271,15 +278,24 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         if (nav)
         {
             _nav.SetBounds(0, 0, left, Height);
-            int inner = left - 2 * pad, plus = Px(26), top0 = Px(64), row = Px(32), list = top0 + row + Px(2);
-            _searchField.SetBounds(pad, Px(14), inner, Px(36));
+            int inner = left - 2 * pad, plus = Px(26), qTop = Px(54), qH = Px(26), top0 = qTop + qH + Px(6), row = Px(30), list = top0 + row + Px(2);
+            _searchField.SetBounds(pad, Px(12), inner, Px(36));
+            _kmQuickRow.SetBounds(pad, qTop, inner, qH);
+            int qx = 0;
+            foreach (QuietButton qb in new[] { _quickFav, _quickTags, _quickRecent })
+            {
+                int qw = Px(30);
+                qb.SetBounds(qx, 0, qw, qH);
+                qx += qw + Px(3);
+            }
+            _quickArchive.SetBounds(qx, 0, Math.Max(Px(60), inner - qx), qH);
             _notebooksTitle.Location = new(pad + Px(5), top0 + (row - _notebooksTitle.Height) / 2);
             _addNotebook.SetBounds(pad + inner - Px(4) - plus, top0 + (row - plus) / 2, plus, plus);
             _noNotebooks.Location = new(pad + Px(5), list + Px(6));
             _tree.SetBounds(pad, list, inner, Math.Max(1, Height - list - Px(12)));
         }
         _header.SetBounds(left, 0, width, head);
-        _toggleNav.Visible = !_focusMode;
+        _toggleNav.Visible = _navBackBtn.Visible = _navForwardBtn.Visible = !_focusMode;
         // Without a page there is nothing to switch and no menu to open.
         _modePage.Visible = _modeBoard.Visible = _pageMenuButton.Visible = !_focusMode && _page is not null;
         _leaveFocus.Visible = _focusMode;
@@ -294,12 +310,27 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         else
         {
             _toggleNav.SetBounds(x, middle, Px(32), Px(32));
-            x += Px(40);
+            x += Px(36);
+            _navBackBtn.SetBounds(x, middle, Px(28), Px(32));
+            x += Px(30);
+            _navForwardBtn.SetBounds(x, middle, Px(28), Px(32));
+            x += Px(34);
         }
         if (!_focusMode && _page is not null)
         {
             _pageMenuButton.SetBounds(right - Px(32), middle, Px(32), Px(32));
-            right -= Px(32) + Px(12);
+            right -= Px(32) + Px(8);
+            if (_favButton.Visible)
+            {
+                _favButton.SetBounds(right - Px(28), middle, Px(28), Px(32));
+                right -= Px(32);
+            }
+            if (_backlinksButton.Visible)
+            {
+                int bw = Math.Max(Px(44), _backlinksButton.ContentWidth());
+                _backlinksButton.SetBounds(right - bw, middle, bw, Px(32));
+                right -= bw + Px(8);
+            }
             foreach (QuietButton mode in new[] { _modeBoard, _modePage })
             {
                 int tab = mode.ContentWidth();
@@ -323,6 +354,12 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
                 TextFormatFlags.WordBreak).Height + _notice.Padding.Vertical;
             _notice.SetBounds(left, top, width, height);
             top += height;
+        }
+        if (_metaBar.Visible)
+        {
+            int mh = Px(36);
+            _metaBar.SetBounds(left, top, width, mh);
+            top += mh;
         }
         _stage.SetBounds(left, top, width, Math.Max(1, Height - top));
         _canvas.SetBounds(0, 0, _stage.Width, _stage.Height);
@@ -364,7 +401,8 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     private void SaveLayout()
     {
         if (!_layoutDirty || _session.Frozen) return;
-        if (_session.SaveView(_session.View with { Navigation = _navigation, Grid = _grid, Page = _page?.Id, Collapsed = [.. _tree.Collapsed] })) _layoutDirty = false;
+        Guid[]? recent = _recentPages.Count > 0 ? [.. _recentPages] : null;
+        if (_session.SaveView(_session.View with { Navigation = _navigation, Grid = _grid, Page = _page?.Id, Collapsed = [.. _tree.Collapsed], RecentPages = recent })) _layoutDirty = false;
     }
 
     private void UpdateCommands()
@@ -382,6 +420,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         UpdateSelectionBar();
         UpdatePictureBar();
         UpdateTableBar();
+        UpdateKnowledgeHeader();
     }
 
     // ---- Saving ----------------------------------------------------------------------------------------------------
@@ -467,21 +506,33 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
 
     // ---- Search ----------------------------------------------------------------------------------------------------
 
-    internal void RunSearch()
+    internal void RunSearch(bool includeArchiveTrash = false)
     {
         CommitBlocks();
         foreach (ToolStripItem old in _results.Items.Cast<ToolStripItem>().ToArray()) old.Dispose();
         _results.Items.Clear();
-        IReadOnlyList<MemoirDocument.Hit> hits = Document.Search(SearchBox.Text);
+        const int maxShown = 40;
+        IReadOnlyList<MemoirDocument.Hit> hits = Document.Search(SearchBox.Text, maxShown + 1, includeArchived: includeArchiveTrash, includeTrashed: includeArchiveTrash);
         if (SearchBox.Text.Trim().Length == 0) return;
         if (hits.Count == 0) _results.Items.Add(new ToolStripMenuItem("Nic nenalezeno") { Enabled = false });
-        foreach (MemoirDocument.Hit hit in hits)
+        int count = Math.Min(hits.Count, maxShown);
+        for (int i = 0; i < count; i++)
         {
-            string where = hit.Page is null ? "Blok " + hit.Notebook.Name : hit.Notebook.Name + " › " + hit.Page.Title;
+            MemoirDocument.Hit hit = hits[i];
+            string where = hit.Page is null ? "Blok " + hit.Notebook.Name : MemoirKnowledge.FormatLocation(hit.Notebook, hit.Page);
             string text = hit.Note is null ? where : where + ":  " + hit.Snippet;
             var item = new ToolStripMenuItem(text.Length > 110 ? text[..109] + "…" : text) { ToolTipText = text };
             item.Click += (_, _) => Reveal(hit);
             _results.Items.Add(item);
+        }
+        if (hits.Count > maxShown)
+            _results.Items.Add(new ToolStripMenuItem($"Zobrazeno prvních {maxShown} výsledků — upřesněte hledání") { Enabled = false });
+        if (!includeArchiveTrash && Document.Notebooks.SelectMany(n => n.Pages).Any(p => p.State != PageState.Active))
+        {
+            _results.Items.Add(new ToolStripSeparator());
+            var inc = new ToolStripMenuItem("Hledat také v Archivu a Koši");
+            inc.Click += (_, _) => RunSearch(includeArchiveTrash: true);
+            _results.Items.Add(inc);
         }
         _results.Show(_searchField, new Point(0, _searchField.Height));
     }
@@ -614,6 +665,7 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
         ThemeFormatBar();
         ThemeMedia();
         ThemeTables();
+        ThemeKnowledgeUi();
         Invalidate(true);
     }
 

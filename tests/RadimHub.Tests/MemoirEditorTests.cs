@@ -113,7 +113,7 @@ internal static partial class RadimNexusTests
         store.FailNextWrite = () => new IOException("Disk je plný.");
         Check(!store.Save(load.Document, out _) && File.ReadAllBytes(file).SequenceEqual(before), "Failed upgrade changed the file");
         Check(store.Save(load.Document, out string? error), "Upgrade save: " + error);
-        Check(JsonDocument.Parse(File.ReadAllBytes(file)).RootElement.GetProperty("schema").GetInt32() == 3, "The first change did not write schema 3");
+        Check(JsonDocument.Parse(File.ReadAllBytes(file)).RootElement.GetProperty("schema").GetInt32() == MemoirDocument.Schema, $"The first change did not write schema {MemoirDocument.Schema}");
         MemoirDocument again = new MemoirStore(temp.Root).Load().Document;
         CheckOldNotes(again, "after the upgrade");
         Check(again.Notebooks[0].Pages[1] is { Mode: PageMode.Page } sub && sub.ParentId == OldPage, "Subpage lost");
@@ -170,7 +170,7 @@ internal static partial class RadimNexusTests
         Bad("too many items", d => d.Notebooks[0].Pages[1].Notes[^1].Items = [.. Enumerable.Range(0, MemoirDocument.MaxItems + 1).Select(_ => new MemoirItem())]);
 
         // Schema 1 never contained the new fields; a file claiming both is not trusted.
-        string mixed = Encoding.UTF8.GetString(json).Replace("\"schema\": 3", "\"schema\": 1", StringComparison.Ordinal);
+        string mixed = Encoding.UTF8.GetString(json).Replace($"\"schema\": {MemoirDocument.Schema}", "\"schema\": 1", StringComparison.Ordinal);
         Check(Fails(() => MemoirDocument.FromJson(Encoding.UTF8.GetBytes(mixed))) is InvalidDataException, "Schema 1 with schema 2 fields accepted");
         Check(Fails(() => MemoirDocument.FromJson("{\"schema\":0,\"notebooks\":[]}"u8)) is InvalidDataException, "Schema 0 accepted");
     }
@@ -192,7 +192,7 @@ internal static partial class RadimNexusTests
         schema1 = schema1.Replace("\"kind\": \"text\",", "\"kind\": \"text\", \"title\": null, \"color\": null,", StringComparison.Ordinal);
         JsonElement one = Json(schema1);
         BackupAdapter adapter = MemoirTransfer.Backup(temp.Root);
-        Check(adapter is { PayloadVersion: 3, MinimumPayloadVersion: 1 }, "Payload versions");
+        Check(adapter is { PayloadVersion: MemoirTransfer.PayloadVersion, MinimumPayloadVersion: 1 }, "Payload versions");
         adapter.Validate(1, one);
         CheckOldNotes(MemoirTransfer.Decode(1, one), "payload 1");
         CheckOldNotes(Restored(temp.Root, Component(1, one), RestoreMode.Replace), "payload 1 replace");
@@ -201,14 +201,16 @@ internal static partial class RadimNexusTests
         MemoirDocument document = EditorDocument();
         var store = new MemoirStore(temp.Root); store.Load();
         Check(store.Save(document, out string? error), "Seed: " + error);
-        JsonElement three = JsonSerializer.SerializeToElement(MemoirTransfer.ToPortable(MemoirTransfer.Read(temp.Root)),
+        JsonElement currentPayload = JsonSerializer.SerializeToElement(MemoirTransfer.ToPortable(MemoirTransfer.Read(temp.Root)),
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        JsonElement three = Json(currentPayload.GetRawText().Replace($"\"schemaVersion\":{MemoirDocument.Schema}", "\"schemaVersion\":3", StringComparison.Ordinal));
         JsonElement two = Json(three.GetRawText().Replace("\"schemaVersion\":3", "\"schemaVersion\":2", StringComparison.Ordinal));
         adapter.Validate(2, two);
         adapter.Validate(3, three);
+        adapter.Validate(MemoirTransfer.PayloadVersion, currentPayload);
         Check(Restored(temp.Root, Component(2, two), RestoreMode.Replace).ToJson().SequenceEqual(document.ToJson()), "Payload 2 replace differs");
         Check(Restored(temp.Root, Component(3, three), RestoreMode.Replace).ToJson().SequenceEqual(document.ToJson()), "Payload 3 replace differs");
-        Check(Restored(temp.Root, Component(3, three), RestoreMode.Merge).ToJson().SequenceEqual(document.ToJson()), "Merge of the same data changed it");
+        Check(Restored(temp.Root, Component(MemoirTransfer.PayloadVersion, currentPayload), RestoreMode.Merge).ToJson().SequenceEqual(document.ToJson()), "Merge of the same data changed it");
 
         // Merge adds the old notebook after the local ones and keeps the local subpages and checklist.
         MemoirDocument merged = Restored(temp.Root, Component(1, one), RestoreMode.Merge);
@@ -227,7 +229,7 @@ internal static partial class RadimNexusTests
         string text = three.GetRawText(), older = two.GetRawText();
         foreach (var (name, version, payload) in new (string, int, string)[]
         {
-            ("payload 2 as 1", 1, older), ("payload 1 as 2", 2, schema1), ("payload 3 as 2", 2, text), ("payload 2 as 3", 3, older), ("payload 4", 4, text),
+            ("payload 2 as 1", 1, older), ("payload 1 as 2", 2, schema1), ("payload 3 as 2", 2, text), ("payload 2 as 3", 3, older), ("payload future", MemoirTransfer.PayloadVersion + 1, text),
             ("image in payload 2", 2, older.Replace("\"checklist\"", "\"image\"", StringComparison.Ordinal)), ("image without content", 3, text.Replace("\"checklist\"", "\"image\"", StringComparison.Ordinal)),
             ("mode in payload 1", 1, schema1.Replace("\"title\": \"Týdenní plán\",", "\"title\": \"Týdenní plán\", \"mode\": \"page\",", StringComparison.Ordinal)),
             ("checklist in payload 1", 1, schema1.Replace("\"sticky\"", "\"checklist\"", StringComparison.Ordinal)),
@@ -1044,7 +1046,7 @@ internal static partial class RadimNexusTests
         ManagedPlan renewed = Draft(registry) with { Id = plan.Id, Revision = plan.Revision + 1 };
         current.ConfigureManaged(profile, revision, renewed);
         LocalRun second = Pooled(() => current.CaptureManagedAsync(profile, renewed.Id, renewed.Revision));
-        Check(second.Outcome == LocalOutcome.Verified && second.Artifact?.Payloads.Single().Version == 3, "After saving again " + second.Outcome);
+        Check(second.Outcome == LocalOutcome.Verified && second.Artifact?.Payloads.Single().Version == MemoirTransfer.PayloadVersion, "After saving again " + second.Outcome);
         foreach (Guid id in new[] { first.Artifact!.Id, second.Artifact!.Id })
             using (Pooled(() => current.OpenManagedAsync(profile, id))) { }
         Check(current.InspectManaged(profile).Backups.Length == 2, "Backups in the evidence");

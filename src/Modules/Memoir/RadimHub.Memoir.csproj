@@ -15,6 +15,9 @@
     <ProjectReference Include="../../Shared/Controls/RadimHub.Controls.csproj" />
     <!-- Stejná verze jako v RadimHub.XmlFeeds, který k ní přibaluje i licenční podklady. -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="[10.0.15]" />
+    <!-- Stejná připnutá verze jako v Mastermindu (pro vektorový PDF export). -->
+    <PackageReference Include="SkiaSharp" Version="[3.119.4]" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="[3.119.4]" />
     <Compile Include="../../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

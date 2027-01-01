@@ -36,6 +36,47 @@ public sealed record MemoirMedia(string Sha256, string Name, string Type, long B
 /// <summary>How a page shows its notes: placed freely on a board, or flowing below each other as a page (schema 2).</summary>
 public enum PageMode { Board, Page }
 
+/// <summary>Lifecycle state of a page (schema 4): active in the main tree, archived or in the recycle bin.</summary>
+public enum PageState { Active, Archived, Trashed }
+
+/// <summary>A colour tag attached to pages (schema 4).</summary>
+public sealed class MemoirTag
+{
+    public const int MaxName = 40;
+    public static readonly string[] Colors = ["blue", "green", "yellow", "orange", "pink", "purple", "teal", "gray"];
+
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Color { get; set; } = "blue";
+}
+
+/// <summary>A point-in-time snapshot of a page stored in its local version history (schema 4).</summary>
+public sealed class MemoirSnapshot
+{
+    public const int MaxPerPage = 10, MaxLabel = 100, MaxTotalRtf = 512_000;
+
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTimeOffset Created { get; set; }
+    public string Label { get; set; } = "";
+    public string Title { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public PageMode Mode { get; set; }
+    public List<MemoirNote> Notes { get; set; } = [];
+}
+
+/// <summary>A reusable custom page template stored in the document (schema 4).</summary>
+public sealed class MemoirTemplate
+{
+    public const int MaxCustom = 32, MaxName = 80, MaxDescription = 200;
+
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public PageMode Mode { get; set; } = PageMode.Page;
+    public List<MemoirNote> Notes { get; set; } = [];
+}
+
 /// <summary>One item of a checklist; the ID is unique in the whole document like every other ID.</summary>
 public sealed class MemoirItem
 {
@@ -92,6 +133,8 @@ public sealed class MemoirNote
 
 public sealed class MemoirPage
 {
+    public const int MaxTags = 20;
+
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = "";
     public DateTimeOffset Modified { get; set; }
@@ -100,7 +143,28 @@ public sealed class MemoirPage
     public PageMode Mode { get; set; }
     /// <summary>The topic this subpage belongs to (same notebook, itself without a parent); null for a topic.</summary>
     public Guid? ParentId { get; set; }
+    /// <summary>Starred page (schema 4).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Favorite { get; set; }
+    /// <summary>Tag IDs referencing <see cref="MemoirDocument.Tags"/> (schema 4).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Guid>? TagIds { get; set; }
+    /// <summary>Active, Archived or Trashed (schema 4).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public PageState State { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? StateChanged { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? OriginalNotebookId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? OriginalParentId { get; set; }
+    /// <summary>Local version snapshots of this page (schema 4).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<MemoirSnapshot>? Snapshots { get; set; }
     public List<MemoirNote> Notes { get; set; } = [];
+
+    [JsonIgnore]
+    public bool IsActive => State == PageState.Active;
 }
 
 public sealed class MemoirNotebook
@@ -110,8 +174,10 @@ public sealed class MemoirNotebook
     /// <summary>Flat list; its order is the order of the topics and of the subpages below each topic.</summary>
     public List<MemoirPage> Pages { get; set; } = [];
 
-    public IEnumerable<MemoirPage> Topics() => Pages.Where(page => page.ParentId is null);
-    public IEnumerable<MemoirPage> Subpages(MemoirPage topic) => Pages.Where(page => page.ParentId == topic.Id);
+    public IEnumerable<MemoirPage> Topics() => Pages.Where(page => page.ParentId is null && page.State == PageState.Active);
+    public IEnumerable<MemoirPage> Subpages(MemoirPage topic) => Pages.Where(page => page.ParentId == topic.Id && page.State == PageState.Active);
+    public IEnumerable<MemoirPage> AllTopics() => Pages.Where(page => page.ParentId is null);
+    public IEnumerable<MemoirPage> AllSubpages(MemoirPage topic) => Pages.Where(page => page.ParentId == topic.Id);
 }
 
 /// <summary>A memoir.json written by a newer build; it is never overwritten.</summary>
@@ -128,8 +194,8 @@ public sealed class MemoirSchemaException(int schema)
 /// </summary>
 public sealed class MemoirDocument
 {
-    public const int Schema = 3, OriginalSchema = 1;
-    public const int MaxItems = 500, MaxItemText = 1000;
+    public const int Schema = 4, OriginalSchema = 1;
+    public const int MaxItems = 500, MaxItemText = 1000, MaxTags = 100;
     public const int MaxName = 200, MaxRtf = 4_000_000, MinWidth = 140, MinHeight = 90, RowHeight = 54, MaxSize = 4000, MaxPosition = 50_000;
     /// <summary>Sticky note colour keys in menu order.</summary>
     public static readonly string[] StickyColors = ["yellow", "green", "blue", "pink", "purple", "orange"];
@@ -138,6 +204,10 @@ public sealed class MemoirDocument
     internal static int LeastHeight(NoteKind kind) => kind is NoteKind.File or NoteKind.Link ? RowHeight : MinHeight;
 
     public List<MemoirNotebook> Notebooks { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<MemoirTag>? Tags { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<MemoirTemplate>? Templates { get; set; }
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -149,12 +219,14 @@ public sealed class MemoirDocument
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
 
-    private sealed record FileModel(int Schema, List<MemoirNotebook>? Notebooks);
+    private sealed record FileModel(int Schema, List<MemoirNotebook>? Notebooks, List<MemoirTag>? Tags = null, List<MemoirTemplate>? Templates = null);
 
     public byte[] ToJson()
     {
         Validate(this);
-        return JsonSerializer.SerializeToUtf8Bytes(new FileModel(Schema, Notebooks), Options);
+        return JsonSerializer.SerializeToUtf8Bytes(new FileModel(Schema, Notebooks,
+            Tags is { Count: > 0 } ? Tags : null,
+            Templates is { Count: > 0 } ? Templates : null), Options);
     }
 
     public static MemoirDocument FromJson(ReadOnlySpan<byte> bytes)
@@ -170,9 +242,14 @@ public sealed class MemoirDocument
         }
         FileModel model = JsonSerializer.Deserialize<FileModel>(bytes, Options)
             ?? throw new InvalidDataException("Soubor poznámek je prázdný.");
-        var document = new MemoirDocument { Notebooks = model.Notebooks ?? throw new InvalidDataException("Chybí seznam bloků.") };
+        var document = new MemoirDocument
+        {
+            Notebooks = model.Notebooks ?? throw new InvalidDataException("Chybí seznam bloků."),
+            Tags = model.Tags,
+            Templates = model.Templates
+        };
         Validate(document);
-        if (version < 2 && UsesSchema2(document) || version < 3 && UsesSchema3(document))
+        if (version < 2 && UsesSchema2(document) || version < 3 && UsesSchema3(document) || version < 4 && UsesSchema4(document))
             throw new InvalidDataException($"Soubor poznámek schématu {version} obsahuje údaje novějšího schématu.");
         DeriveTexts(document);
         return document;
@@ -184,33 +261,143 @@ public sealed class MemoirDocument
     private static bool UsesSchema3(MemoirDocument document) => document.Notebooks.SelectMany(notebook => notebook.Pages)
         .Any(page => page.Notes.Any(note => note.Kind > NoteKind.Checklist));
 
+    private static bool UsesSchema4(MemoirDocument document) =>
+        document.Tags is { Count: > 0 }
+        || document.Templates is { Count: > 0 }
+        || document.Notebooks.SelectMany(notebook => notebook.Pages).Any(page =>
+            page.Favorite
+            || page.TagIds is { Count: > 0 }
+            || page.State != PageState.Active
+            || page.StateChanged is not null
+            || page.OriginalNotebookId is not null
+            || page.OriginalParentId is not null
+            || page.Snapshots is { Count: > 0 }
+            || page.Notes.Any(note => note.Kind == NoteKind.Link && MemoirTarget.IsInternal(note.Target)));
+
     /// <summary>The searched text of a checklist or a table follows its items or cells and of an image, file or link its name or target, whatever the source said.</summary>
     internal static void DeriveTexts(MemoirDocument document)
     {
-        foreach (MemoirNote note in document.Notebooks.SelectMany(notebook => notebook.Pages).SelectMany(page => page.Notes))
-            if (note.Items is { } items) note.Text = MemoirNote.ItemsText(items);
-            else if (note.Media is { } media) note.Text = media.Name;
-            else if (note.Target is { } target) note.Text = target;
-            else if (note.Table is { } table) note.Text = table.ToText();
+        static void DeriveList(IEnumerable<MemoirNote> notes)
+        {
+            foreach (MemoirNote note in notes)
+                if (note.Items is { } items) note.Text = MemoirNote.ItemsText(items);
+                else if (note.Media is { } media) note.Text = media.Name;
+                else if (note.Target is { } target) note.Text = target;
+                else if (note.Table is { } table) note.Text = table.ToText();
+        }
+        foreach (MemoirPage page in document.Notebooks.SelectMany(notebook => notebook.Pages))
+        {
+            DeriveList(page.Notes);
+            if (page.Snapshots is { } snaps)
+                foreach (MemoirSnapshot snap in snaps) DeriveList(snap.Notes);
+        }
+        if (document.Templates is { } templates)
+            foreach (MemoirTemplate tpl in templates) DeriveList(tpl.Notes);
     }
 
-    /// <summary>The stored contents the notes refer to.</summary>
-    internal HashSet<string> UsedContents() => [.. Notebooks.SelectMany(notebook => notebook.Pages).SelectMany(page => page.Notes)
-        .Where(note => note.Media is not null).Select(note => note.Media!.Sha256)];
+    /// <summary>The stored contents the notes, archive, trash, snapshots and templates refer to.</summary>
+    internal HashSet<string> UsedContents()
+    {
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        void Collect(IEnumerable<MemoirNote> notes)
+        {
+            foreach (MemoirNote note in notes)
+                if (note.Media is not null) used.Add(note.Media.Sha256);
+        }
+        foreach (MemoirPage page in Notebooks.SelectMany(notebook => notebook.Pages))
+        {
+            Collect(page.Notes);
+            if (page.Snapshots is { } snaps)
+                foreach (MemoirSnapshot snap in snaps) Collect(snap.Notes);
+        }
+        if (Templates is { } templates)
+            foreach (MemoirTemplate tpl in templates) Collect(tpl.Notes);
+        return used;
+    }
+
+    private static void ValidateNote(MemoirNote note, Action<Guid> checkId, bool allowPinned)
+    {
+        if (note is null) throw new InvalidDataException("Prázdná poznámka.");
+        checkId(note.Id);
+        if (note.Title is not null && note.Title.Length > MaxName) throw new InvalidDataException("Neplatný název.");
+        if (!allowPinned && note.Pinned) throw new InvalidDataException("Šablona nebo verze nesmí mít připnutou poznámku.");
+        if (!Enum.IsDefined(note.Kind)) throw new InvalidDataException("Neznámý typ poznámky.");
+        if (note.Rtf is null || note.Text is null || note.Rtf.Length > MaxRtf) throw new InvalidDataException("Neplatný obsah poznámky.");
+        if (note.Kind == NoteKind.Sticky ? !StickyColors.Contains(note.Color) : note.Color is not null)
+            throw new InvalidDataException("Neplatná barva poznámky.");
+        if (note.X is < 0 or > MaxPosition || note.Y is < 0 or > MaxPosition ||
+            note.Width is < MinWidth or > MaxSize || note.Height < LeastHeight(note.Kind) || note.Height > MaxSize)
+            throw new InvalidDataException("Neplatná poloha nebo velikost poznámky.");
+        if (note.Kind == NoteKind.Checklist ? note.Items is null || note.Items.Count > MaxItems || note.Rtf.Length > 0 : note.Items is not null)
+            throw new InvalidDataException("Neplatný checklist.");
+        if (note.Kind is NoteKind.Image or NoteKind.File
+            ? note.Media is not { IsValid: true } media || !(note.Kind == NoteKind.Image ? media.IsImage : media.IsFile) || note.Rtf.Length > 0 : note.Media is not null)
+            throw new InvalidDataException("Neplatný obrázek nebo soubor.");
+        if (note.Kind == NoteKind.Link ? !MemoirTarget.IsValid(note.Target) || note.Rtf.Length > 0 : note.Target is not null)
+            throw new InvalidDataException("Neplatný odkaz.");
+        if (note.Kind == NoteKind.Callout ? note.Callout is not { } callout || !Enum.IsDefined(callout) : note.Callout is not null)
+            throw new InvalidDataException("Neplatný rámeček.");
+        if (note.Kind == NoteKind.Table ? note.Table is not { IsValid: true } || note.Rtf.Length > 0 : note.Table is not null)
+            throw new InvalidDataException("Neplatná tabulka.");
+        foreach (MemoirItem item in note.Items ?? [])
+        {
+            if (item?.Text is null || item.Text.Length > MaxItemText) throw new InvalidDataException("Neplatná položka checklistu.");
+            checkId(item.Id);
+        }
+    }
 
     /// <summary>
     /// Refuses missing or duplicate IDs, empty names, unknown kinds, modes or colours, sizes outside the limits, invalid
-    /// checklist items and a parent that is missing, in another notebook or itself a subpage.
+    /// checklist items, tags, snapshots, templates and a parent that is missing, in another notebook or itself a subpage.
     /// </summary>
     public static void Validate(MemoirDocument document)
     {
         var ids = new HashSet<Guid>();
         void Id(Guid id) { if (id == Guid.Empty || !ids.Add(id)) throw new InvalidDataException("Duplicitní nebo chybějící ID."); }
-        static void Name(string? name, bool required)
+        static void Name(string? name, bool required, int max = MaxName)
         {
-            if (name is null ? required : name.Length > MaxName || required && string.IsNullOrWhiteSpace(name))
+            if (name is null ? required : name.Length > max || required && string.IsNullOrWhiteSpace(name))
                 throw new InvalidDataException("Neplatný název.");
         }
+
+        // Validate document-level tags (schema 4)
+        var tagIds = new HashSet<Guid>();
+        var tagNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (document.Tags is { } tags)
+        {
+            if (tags.Count > MaxTags) throw new InvalidDataException("Příliš mnoho štítků.");
+            foreach (MemoirTag tag in tags)
+            {
+                if (tag is null) throw new InvalidDataException("Prázdný štítek.");
+                Id(tag.Id);
+                Name(tag.Name, true, MemoirTag.MaxName);
+                if (tag.Name.Any(char.IsControl) || !tagNames.Add(tag.Name.Trim()))
+                    throw new InvalidDataException("Neplatný nebo duplicitní název štítku.");
+                if (!MemoirTag.Colors.Contains(tag.Color))
+                    throw new InvalidDataException("Neplatná barva štítku.");
+                tagIds.Add(tag.Id);
+            }
+        }
+
+        // Validate custom templates (schema 4)
+        if (document.Templates is { } templates)
+        {
+            if (templates.Count > MemoirTemplate.MaxCustom) throw new InvalidDataException("Příliš mnoho vlastních šablon.");
+            foreach (MemoirTemplate tpl in templates)
+            {
+                if (tpl is null) throw new InvalidDataException("Prázdná šablona.");
+                Id(tpl.Id);
+                Name(tpl.Name, true, MemoirTemplate.MaxName);
+                if (tpl.Description is null || tpl.Description.Length > MemoirTemplate.MaxDescription)
+                    throw new InvalidDataException("Neplatný popis šablony.");
+                if (!Enum.IsDefined(tpl.Mode)) throw new InvalidDataException("Neznámý režim šablony.");
+                var localIds = new HashSet<Guid>();
+                void LocalId(Guid id) { if (id == Guid.Empty || !localIds.Add(id)) throw new InvalidDataException("Duplicitní nebo chybějící ID v šabloně."); }
+                foreach (MemoirNote note in tpl.Notes ?? throw new InvalidDataException("Chybí poznámky šablony."))
+                    ValidateNote(note, LocalId, allowPinned: false);
+            }
+        }
+
         foreach (MemoirNotebook notebook in document.Notebooks ?? throw new InvalidDataException("Chybí seznam bloků."))
         {
             if (notebook is null) throw new InvalidDataException("Prázdný blok.");
@@ -220,44 +407,48 @@ public sealed class MemoirDocument
                 if (page is null) throw new InvalidDataException("Prázdná stránka.");
                 Id(page.Id); Name(page.Title, true);
                 if (!Enum.IsDefined(page.Mode)) throw new InvalidDataException("Neznámý režim stránky.");
-                foreach (MemoirNote note in page.Notes ?? throw new InvalidDataException("Chybí poznámky."))
+                if (!Enum.IsDefined(page.State)) throw new InvalidDataException("Neznámý stav stránky.");
+                if (page.TagIds is { } pageTags)
                 {
-                    if (note is null) throw new InvalidDataException("Prázdná poznámka.");
-                    Id(note.Id); Name(note.Title, false);
-                    if (!Enum.IsDefined(note.Kind)) throw new InvalidDataException("Neznámý typ poznámky.");
-                    if (note.Rtf is null || note.Text is null || note.Rtf.Length > MaxRtf) throw new InvalidDataException("Neplatný obsah poznámky.");
-                    if (note.Kind == NoteKind.Sticky ? !StickyColors.Contains(note.Color) : note.Color is not null)
-                        throw new InvalidDataException("Neplatná barva poznámky.");
-                    if (note.X is < 0 or > MaxPosition || note.Y is < 0 or > MaxPosition ||
-                        note.Width is < MinWidth or > MaxSize || note.Height < LeastHeight(note.Kind) || note.Height > MaxSize)
-                        throw new InvalidDataException("Neplatná poloha nebo velikost poznámky.");
-                    if (note.Kind == NoteKind.Checklist ? note.Items is null || note.Items.Count > MaxItems || note.Rtf.Length > 0 : note.Items is not null)
-                        throw new InvalidDataException("Neplatný checklist.");
-                    if (note.Kind is NoteKind.Image or NoteKind.File
-                        ? note.Media is not { IsValid: true } media || !(note.Kind == NoteKind.Image ? media.IsImage : media.IsFile) || note.Rtf.Length > 0 : note.Media is not null)
-                        throw new InvalidDataException("Neplatný obrázek nebo soubor.");
-                    if (note.Kind == NoteKind.Link ? !MemoirTarget.IsValid(note.Target) || note.Rtf.Length > 0 : note.Target is not null)
-                        throw new InvalidDataException("Neplatný odkaz.");
-                    if (note.Kind == NoteKind.Callout ? note.Callout is not { } callout || !Enum.IsDefined(callout) : note.Callout is not null)
-                        throw new InvalidDataException("Neplatný rámeček.");
-                    if (note.Kind == NoteKind.Table ? note.Table is not { IsValid: true } || note.Rtf.Length > 0 : note.Table is not null)
-                        throw new InvalidDataException("Neplatná tabulka.");
-                    foreach (MemoirItem item in note.Items ?? [])
+                    if (pageTags.Count > MemoirPage.MaxTags) throw new InvalidDataException("Příliš mnoho štítků na stránce.");
+                    var seen = new HashSet<Guid>();
+                    foreach (Guid tid in pageTags)
+                        if (!tagIds.Contains(tid) || !seen.Add(tid)) throw new InvalidDataException("Neplatný nebo duplicitní štítek na stránce.");
+                }
+                if (page.Snapshots is { } snaps)
+                {
+                    if (snaps.Count > MemoirSnapshot.MaxPerPage) throw new InvalidDataException("Příliš mnoho verzí stránky.");
+                    foreach (MemoirSnapshot snap in snaps)
                     {
-                        if (item?.Text is null || item.Text.Length > MaxItemText) throw new InvalidDataException("Neplatná položka checklistu.");
-                        Id(item.Id);
+                        if (snap is null) throw new InvalidDataException("Prázdná verze stránky.");
+                        Id(snap.Id);
+                        Name(snap.Title, true);
+                        if (snap.Label is null || snap.Label.Length > MemoirSnapshot.MaxLabel)
+                            throw new InvalidDataException("Neplatný popisek verze stránky.");
+                        if (!Enum.IsDefined(snap.Mode)) throw new InvalidDataException("Neznámý režim verze stránky.");
+                        var snapIds = new HashSet<Guid>();
+                        void SnapId(Guid id) { if (id == Guid.Empty || !snapIds.Add(id)) throw new InvalidDataException("Duplicitní nebo chybějící ID ve verzi stránky."); }
+                        long rtfSum = 0;
+                        foreach (MemoirNote note in snap.Notes ?? throw new InvalidDataException("Chybí poznámky verze."))
+                        {
+                            ValidateNote(note, SnapId, allowPinned: false);
+                            rtfSum += note.Rtf.Length;
+                        }
+                        if (rtfSum > MemoirSnapshot.MaxTotalRtf) throw new InvalidDataException("Verze stránky překračuje povolenou velikost.");
                     }
                 }
+                foreach (MemoirNote note in page.Notes ?? throw new InvalidDataException("Chybí poznámky."))
+                    ValidateNote(note, Id, allowPinned: true);
             }
-            HashSet<Guid> topics = [.. notebook.Topics().Select(page => page.Id)];
+            HashSet<Guid> topics = [.. notebook.AllTopics().Select(page => page.Id)];
             if (notebook.Pages.Any(page => page.ParentId is { } parent && !topics.Contains(parent)))
                 throw new InvalidDataException("Neplatné zařazení podstránky.");
         }
     }
 
-    /// <summary>The pinned notes in document order (notebook, page, note) with their place.</summary>
+    /// <summary>The pinned notes on active pages in document order (notebook, page, note) with their place.</summary>
     public IEnumerable<(MemoirNotebook Notebook, MemoirPage Page, MemoirNote Note)> PinnedNotes() =>
-        Notebooks.SelectMany(notebook => notebook.Pages.SelectMany(page =>
+        Notebooks.SelectMany(notebook => notebook.Pages.Where(page => page.State == PageState.Active).SelectMany(page =>
             page.Notes.Where(note => note.Pinned).Select(note => (notebook, page, note))));
 
     /// <summary>The notebook and page of a note, or null when it no longer exists.</summary>
@@ -269,28 +460,85 @@ public sealed class MemoirDocument
         return null;
     }
 
+    /// <summary>Finds a page by stable GUID anywhere in the document (including archive and trash).</summary>
+    public (MemoirNotebook Notebook, MemoirPage Page)? FindPage(Guid pageId)
+    {
+        foreach (MemoirNotebook notebook in Notebooks)
+            foreach (MemoirPage page in notebook.Pages)
+                if (page.Id == pageId) return (notebook, page);
+        return null;
+    }
+
+    /// <summary>Finds a note by stable GUID anywhere in the document (including archive and trash).</summary>
+    public (MemoirNotebook Notebook, MemoirPage Page, MemoirNote Note)? FindNote(Guid noteId)
+    {
+        foreach (MemoirNotebook notebook in Notebooks)
+            foreach (MemoirPage page in notebook.Pages)
+                foreach (MemoirNote note in page.Notes)
+                    if (note.Id == noteId) return (notebook, page, note);
+        return null;
+    }
+
     /// <summary>Where a search hit lies; <see cref="Note"/> is null for a notebook or page name.</summary>
     public sealed record Hit(MemoirNotebook Notebook, MemoirPage? Page, MemoirNote? Note, string Snippet, int Index);
 
     /// <summary>
-    /// Case- and accent-insensitive search in notebook names, page titles, note titles and the plain note text (never in
-    /// RTF control words). At most <paramref name="limit"/> hits in document order.
+    /// Case- and accent-insensitive search in notebook names, page titles, tag names, note titles and the plain note text
+    /// (never in RTF control words). By default searches active pages only; archive/trash and filters are optional.
     /// </summary>
-    public IReadOnlyList<Hit> Search(string query, int limit = 40)
+    public IReadOnlyList<Hit> Search(string query, int limit = 40, bool includeArchived = false, bool includeTrashed = false, Guid? tagId = null, bool favoritesOnly = false)
     {
         query = query.Trim();
         var hits = new List<Hit>();
-        if (query.Length == 0) return hits;
+        bool hasFilter = tagId is not null || favoritesOnly || includeArchived || includeTrashed;
+        if (query.Length == 0 && !hasFilter) return hits;
         // The invariant comparison treats č, ř, š, ž as accented letters (Czech collation does not), so "zluty" finds "žlutý".
         CompareInfo compare = CultureInfo.InvariantCulture.CompareInfo;
         const CompareOptions options = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
         int Find(string? text) => text is null ? -1 : compare.IndexOf(text, query, options);
+        var tagNamesById = (Tags ?? []).ToDictionary(t => t.Id, t => t.Name);
+
         foreach (MemoirNotebook notebook in Notebooks)
         {
-            if (Find(notebook.Name) >= 0) hits.Add(new(notebook, null, null, notebook.Name, -1));
+            if (query.Length > 0 && tagId is null && !favoritesOnly && Find(notebook.Name) >= 0)
+            {
+                hits.Add(new(notebook, null, null, notebook.Name, -1));
+                if (hits.Count >= limit) return hits;
+            }
             foreach (MemoirPage page in notebook.Pages)
             {
-                if (Find(page.Title) >= 0) hits.Add(new(notebook, page, null, page.Title, -1));
+                if (page.State == PageState.Archived && !includeArchived) continue;
+                if (page.State == PageState.Trashed && !includeTrashed) continue;
+                if (favoritesOnly && !page.Favorite) continue;
+                if (tagId is { } wantedTag && (page.TagIds is null || !page.TagIds.Contains(wantedTag))) continue;
+
+                if (query.Length == 0)
+                {
+                    hits.Add(new(notebook, page, null, page.Title, -1));
+                    if (hits.Count >= limit) return hits;
+                    continue;
+                }
+
+                bool pageHit = false;
+                if (Find(page.Title) >= 0)
+                {
+                    hits.Add(new(notebook, page, null, page.Title, -1));
+                    pageHit = true;
+                }
+                else if (page.TagIds is { Count: > 0 } pTags)
+                {
+                    foreach (Guid tid in pTags)
+                    {
+                        if (tagNamesById.TryGetValue(tid, out string? tName) && Find(tName) >= 0)
+                        {
+                            hits.Add(new(notebook, page, null, "#" + tName, -1));
+                            pageHit = true;
+                            break;
+                        }
+                    }
+                }
+                if (hits.Count >= limit) return hits;
+
                 foreach (MemoirNote note in page.Notes)
                 {
                     int index = Find(note.Text);
@@ -298,6 +546,7 @@ public sealed class MemoirDocument
                     else if (Find(note.Title) >= 0) hits.Add(new(notebook, page, note, note.Title!, -1));
                     if (hits.Count >= limit) return hits;
                 }
+                _ = pageHit;
             }
         }
         return hits;

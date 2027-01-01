@@ -80,7 +80,7 @@ internal sealed class MemoirTree : TreeView
     /// <summary>Shows the current structure; the scroll position and the open rows stay. Unchanged structure is not rebuilt.</summary>
     public void Rebuild(MemoirDocument document)
     {
-        string shape = string.Join('\n', document.Notebooks.SelectMany(notebook => notebook.Pages.Select(page => $"{page.Id}{page.ParentId}{page.Title}")
+        string shape = string.Join('\n', document.Notebooks.SelectMany(notebook => notebook.Pages.Select(page => $"{page.Id}{page.ParentId}{page.State}{page.Favorite}{page.Title}")
             .Prepend($"#{notebook.Id}{notebook.Name}")));
         if (shape == _shape) { Invalidate(); return; }
         _shape = shape;
@@ -96,8 +96,8 @@ internal sealed class MemoirTree : TreeView
                 TreeNode root = Node(notebook.Name, notebook);
                 foreach (MemoirPage topic in notebook.Topics())
                 {
-                    TreeNode node = Node(topic.Title, topic);
-                    foreach (MemoirPage page in notebook.Subpages(topic)) node.Nodes.Add(Node(page.Title, page));
+                    TreeNode node = Node(topic.Favorite ? "★ " + topic.Title : topic.Title, topic);
+                    foreach (MemoirPage page in notebook.Subpages(topic)) node.Nodes.Add(Node(page.Favorite ? "★ " + page.Title : page.Title, page));
                     if (!_collapsed.Contains(topic.Id)) node.Expand();
                     root.Nodes.Add(node);
                 }

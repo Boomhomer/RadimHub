@@ -8,7 +8,7 @@ namespace RadimHub.Modules.Memoir.Data;
 /// checklists that show their finished items below the others (<see cref="DoneLast"/>) and the zoom of the boards in
 /// percent, by the page; a page at 100 % is not listed.
 /// </summary>
-public sealed record MemoirLayout(bool Navigation = true, bool Grid = false, Guid? Page = null, Guid[]? Collapsed = null, Guid[]? DoneLast = null, Dictionary<Guid, int>? Zoom = null);
+public sealed record MemoirLayout(bool Navigation = true, bool Grid = false, Guid? Page = null, Guid[]? Collapsed = null, Guid[]? DoneLast = null, Dictionary<Guid, int>? Zoom = null, Guid[]? RecentPages = null);
 
 /// <summary>
 /// memoir-layout.json next to the notes (MEM-EW): presentation only, never part of the notes or a backup. A missing or

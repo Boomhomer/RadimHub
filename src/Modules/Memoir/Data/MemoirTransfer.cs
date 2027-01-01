@@ -63,6 +63,35 @@ public sealed record MemoirPortableNotebookV3(Guid Id, string Name, MemoirPortab
 /// <summary>Memoir in the backup, payload 3: payload 2 plus images, files, links, callouts and tables.</summary>
 public sealed record MemoirPortableV3(int SchemaVersion, MemoirPortableNotebookV3[] Notebooks);
 
+/// <summary>A tag in the backup, payload 4 (MEM-KM).</summary>
+public sealed record MemoirPortableTag(Guid Id, string Name, string Color);
+
+/// <summary>A page version snapshot in the backup, payload 4 (MEM-KM).</summary>
+public sealed record MemoirPortableSnapshot(Guid Id, DateTimeOffset Created, string Label, string Title, MemoirPortableNoteV3[] Notes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mode = null);
+
+/// <summary>A custom page template in the backup, payload 4 (MEM-KM).</summary>
+public sealed record MemoirPortableTemplate(Guid Id, string Name, string Description, MemoirPortableNoteV3[] Notes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mode = null);
+
+public sealed record MemoirPortablePageV4(Guid Id, string Title, DateTimeOffset Modified, MemoirPortableNoteV3[] Notes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ParentId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Favorite = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid[]? TagIds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? State = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? StateChanged = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? OriginalNotebookId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? OriginalParentId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MemoirPortableSnapshot[]? Snapshots = null);
+
+public sealed record MemoirPortableNotebookV4(Guid Id, string Name, MemoirPortablePageV4[] Pages);
+
+/// <summary>Memoir in the backup, payload 4: payload 3 plus tags, favorites, archive/trash, snapshots, internal links and custom templates.</summary>
+public sealed record MemoirPortableV4(int SchemaVersion, MemoirPortableNotebookV4[] Notebooks,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MemoirPortableTag[]? Tags = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MemoirPortableTemplate[]? Templates = null);
+
 /// <summary>
 /// Backup and restore of Memoir without its UI (MEM-02C), like Calendar's: reading creates no folder or file, a missing
 /// file is an empty Memoir, a damaged, newer or redirected file refuses the selection and is never replaced. The Home board
@@ -73,7 +102,7 @@ public sealed record MemoirPortableV3(int SchemaVersion, MemoirPortableNotebookV
 public static class MemoirTransfer
 {
     public const string TargetId = "memoir.notes";
-    public const int PayloadVersion = 3, MinimumPayloadVersion = 1;
+    public const int PayloadVersion = 4, MinimumPayloadVersion = 1;
 
     private static readonly JsonSerializerOptions PayloadJson = new()
     {
@@ -84,7 +113,7 @@ public static class MemoirTransfer
 
     public static string FilePath(string directory) => Path.Combine(directory, MemoirStore.FileName);
 
-    public static BackupAdapter Backup(string directory) => BackupAdapter.Create<MemoirPortableV3>(BackupComponentIds.Memoir,
+    public static BackupAdapter Backup(string directory) => BackupAdapter.Create<MemoirPortableV4>(BackupComponentIds.Memoir,
         PayloadVersion, _ => ValueTask.FromResult(ToPortable(Read(directory))), portable => ToDocument(portable), MinimumPayloadVersion, Upgrade);
 
     public static IRestoreTarget Restore(string directory) => new MemoirRestoreTarget(directory);
@@ -113,27 +142,54 @@ public static class MemoirTransfer
 
     private static string AlignName(CellAlign align) => align switch { CellAlign.Center => "center", CellAlign.Right => "right", _ => "left" };
 
-    public static MemoirPortableV3 ToPortable(MemoirDocument document) => new(MemoirDocument.Schema,
-        [.. document.Notebooks.Select(notebook => new MemoirPortableNotebookV3(notebook.Id, notebook.Name,
-            [.. notebook.Pages.Select(page => new MemoirPortablePageV3(page.Id, page.Title, page.Modified,
-                [.. page.Notes.Select(note => new MemoirPortableNoteV3(note.Id, KindName(note.Kind),
-                    note.Title, note.Rtf, note.Text, note.Color, note.X, note.Y, note.Width, note.Height, note.Pinned,
-                    note.Items is { } items ? [.. items.Select(item => new MemoirPortableItem(item.Id, item.Text, item.Done))] : null,
-                    note.Media is { } media ? new(media.Sha256, media.Name, media.Type, media.Bytes, media.Width, media.Height, SizeName(media.Size)) : null,
-                    note.Target, note.Callout is { } callout ? CalloutName(callout) : null,
-                    note.Table is { } table ? new(table.Header, [.. table.Columns.Select(column => new MemoirPortableColumn(column.Width, AlignName(column.Align)))], table.Rows) : null))],
-                page.Mode == PageMode.Page ? "page" : null, page.ParentId))]))]);
+    private static string StateName(PageState state) => state switch { PageState.Archived => "archived", PageState.Trashed => "trashed", _ => "active" };
+
+    private static MemoirPortableNoteV3 ToPortableNote(MemoirNote note) => new(note.Id, KindName(note.Kind),
+        note.Title, note.Rtf, note.Text, note.Color, note.X, note.Y, note.Width, note.Height, note.Pinned,
+        note.Items is { } items ? [.. items.Select(item => new MemoirPortableItem(item.Id, item.Text, item.Done))] : null,
+        note.Media is { } media ? new(media.Sha256, media.Name, media.Type, media.Bytes, media.Width, media.Height, SizeName(media.Size)) : null,
+        note.Target, note.Callout is { } callout ? CalloutName(callout) : null,
+        note.Table is { } table ? new(table.Header, [.. table.Columns.Select(column => new MemoirPortableColumn(column.Width, AlignName(column.Align)))], table.Rows) : null);
+
+    public static MemoirPortableV4 ToPortable(MemoirDocument document) => new(MemoirDocument.Schema,
+        [.. document.Notebooks.Select(notebook => new MemoirPortableNotebookV4(notebook.Id, notebook.Name,
+            [.. notebook.Pages.Select(page => new MemoirPortablePageV4(page.Id, page.Title, page.Modified,
+                [.. page.Notes.Select(ToPortableNote)],
+                page.Mode == PageMode.Page ? "page" : null, page.ParentId, page.Favorite,
+                page.TagIds is { Count: > 0 } ? [.. page.TagIds] : null,
+                page.State == PageState.Active ? null : StateName(page.State),
+                page.StateChanged, page.OriginalNotebookId, page.OriginalParentId,
+                page.Snapshots is { Count: > 0 } snaps ? [.. snaps.Select(s => new MemoirPortableSnapshot(s.Id, s.Created, s.Label, s.Title,
+                    [.. s.Notes.Select(ToPortableNote)], s.Mode == PageMode.Page ? "page" : null))] : null))]))],
+        document.Tags is { Count: > 0 } tags ? [.. tags.Select(t => new MemoirPortableTag(t.Id, t.Name, t.Color))] : null,
+        document.Templates is { Count: > 0 } tpls ? [.. tpls.Select(t => new MemoirPortableTemplate(t.Id, t.Name, t.Description,
+            [.. t.Notes.Select(ToPortableNote)], t.Mode == PageMode.Page ? "page" : null))] : null);
 
     /// <summary>
-    /// Converts payload 1 or 2 to payload 3. An old payload is first read strictly by its original contract, so new fields and
+    /// Converts payload 1, 2 or 3 to payload 4. An old payload is first read strictly by its original contract, so new fields and
     /// kinds never pass in it; the pages of payload 1 become topics shown as boards.
     /// </summary>
     public static JsonElement Upgrade(int version, JsonElement payload) => version switch
     {
-        1 => UpgradeSecond(UpgradeFirst(payload)),
-        2 => UpgradeSecond(payload),
+        1 => UpgradeThird(UpgradeSecond(UpgradeFirst(payload))),
+        2 => UpgradeThird(UpgradeSecond(payload)),
+        3 => UpgradeThird(payload),
         _ => throw new InvalidDataException("Nepodporovaná verze zálohy Memoiru.")
     };
+
+    private static JsonElement UpgradeThird(JsonElement payload)
+    {
+        MemoirPortableV3 original = payload.Deserialize<MemoirPortableV3>(PayloadJson)
+            ?? throw new InvalidDataException("Záloha Memoiru neobsahuje data.");
+        if (original.SchemaVersion != 3) throw new InvalidDataException("Záloha Memoiru uvádí nepodporované schéma.");
+        if (original.Notebooks is null || original.Notebooks.Any(notebook => notebook?.Pages is null ||
+            notebook.Pages.Any(page => page?.Notes is null || page.Notes.Any(note => note is null
+                || (note.Kind == "link" && MemoirTarget.IsInternal(note.Target))))))
+            throw new InvalidDataException(InvalidContent);
+        var upgraded = new MemoirPortableV4(MemoirDocument.Schema, [.. original.Notebooks.Select(notebook => new MemoirPortableNotebookV4(notebook.Id, notebook.Name,
+            [.. notebook.Pages.Select(page => new MemoirPortablePageV4(page.Id, page.Title, page.Modified, page.Notes, page.Mode, page.ParentId))]))]);
+        return JsonSerializer.SerializeToElement(upgraded, PayloadJson);
+    }
 
     private static JsonElement UpgradeSecond(JsonElement payload)
     {
@@ -143,7 +199,7 @@ public static class MemoirTransfer
         if (original.Notebooks is null || original.Notebooks.Any(notebook => notebook?.Pages is null ||
             notebook.Pages.Any(page => page?.Notes is null || page.Notes.Any(note => note?.Kind is not ("text" or "sticky" or "checklist")))))
             throw new InvalidDataException(InvalidContent);
-        var upgraded = new MemoirPortableV3(MemoirDocument.Schema, [.. original.Notebooks.Select(notebook => new MemoirPortableNotebookV3(notebook.Id, notebook.Name,
+        var upgraded = new MemoirPortableV3(3, [.. original.Notebooks.Select(notebook => new MemoirPortableNotebookV3(notebook.Id, notebook.Name,
             [.. notebook.Pages.Select(page => new MemoirPortablePageV3(page.Id, page.Title, page.Modified,
                 [.. page.Notes.Select(note => new MemoirPortableNoteV3(note.Id, note.Kind, note.Title, note.Rtf, note.Text, note.Color,
                     note.X, note.Y, note.Width, note.Height, note.Pinned, note.Items))], page.Mode, page.ParentId))]))]);
@@ -165,7 +221,7 @@ public static class MemoirTransfer
         return JsonSerializer.SerializeToElement(upgraded, PayloadJson);
     }
 
-    /// <summary>The validated document of a payload 1 to 3; anything else is refused.</summary>
+    /// <summary>The validated document of a payload 1 to 4; anything else is refused.</summary>
     public static MemoirDocument Decode(int version, JsonElement payload)
     {
         JsonElement current = version switch
@@ -174,61 +230,103 @@ public static class MemoirTransfer
             >= MinimumPayloadVersion and < PayloadVersion => Upgrade(version, payload),
             _ => throw new InvalidDataException("Nepodporovaná verze zálohy Memoiru.")
         };
-        MemoirPortableV3 portable = current.Deserialize<MemoirPortableV3>(PayloadJson)
+        MemoirPortableV4 portable = current.Deserialize<MemoirPortableV4>(PayloadJson)
             ?? throw new InvalidDataException("Záloha Memoiru neobsahuje data.");
         return ToDocument(portable);
     }
 
     private const string InvalidContent = "Záloha Memoiru neobsahuje platný seznam bloků, stránek a poznámek.";
 
-    public static MemoirDocument ToDocument(MemoirPortableV3 portable)
+    private static MemoirNote FromPortableNote(MemoirPortableNoteV3 note)
+    {
+        if (note is null || note.Items?.Any(item => item is null) == true ||
+            note.Table is { } tbl && (tbl.Columns is null || tbl.Columns.Any(column => column is null)))
+            throw new InvalidDataException(InvalidContent);
+        return new MemoirNote
+        {
+            Id = note.Id, Title = note.Title, Rtf = note.Rtf, Text = note.Text, Color = note.Color,
+            X = note.X, Y = note.Y, Width = note.Width, Height = note.Height, Pinned = note.Pinned,
+            Items = note.Items is { } items ? [.. items.Select(item => new MemoirItem { Id = item.Id, Text = item.Text, Done = item.Done })] : null,
+            Media = note.Media is { } media ? new(media.Sha256, media.Name, media.Type, media.Bytes, media.Width, media.Height, media.Size switch
+            {
+                "small" => MediaSize.Small, "medium" => MediaSize.Medium, "full" => MediaSize.Full,
+                _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámou velikost obrázku.")
+            }) : null,
+            Target = note.Target,
+            Callout = note.Callout switch
+            {
+                null => null, "info" => CalloutKind.Info, "tip" => CalloutKind.Tip, "warning" => CalloutKind.Warning, "quote" => CalloutKind.Quote, "decision" => CalloutKind.Decision,
+                _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý druh rámečku.")
+            },
+            Table = note.Table is { } table ? new(table.Header, [.. table.Columns.Select(column => new MemoirColumn(column.Width, column.Align switch
+            {
+                "left" => CellAlign.Left, "center" => CellAlign.Center, "right" => CellAlign.Right,
+                _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámé zarovnání sloupce.")
+            }))], table.Rows) : null,
+            Kind = note.Kind switch
+            {
+                "text" => NoteKind.Text, "sticky" => NoteKind.Sticky, "checklist" => NoteKind.Checklist, "image" => NoteKind.Image,
+                "file" => NoteKind.File, "link" => NoteKind.Link, "callout" => NoteKind.Callout, "table" => NoteKind.Table,
+                _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý typ poznámky.")
+            }
+        };
+    }
+
+    private static PageMode ParseMode(string? mode) => mode switch
+    {
+        null or "board" => PageMode.Board,
+        "page" => PageMode.Page,
+        _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý režim stránky.")
+    };
+
+    private static PageState ParseState(string? state) => state switch
+    {
+        null or "active" => PageState.Active,
+        "archived" => PageState.Archived,
+        "trashed" => PageState.Trashed,
+        _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý stav stránky.")
+    };
+
+    public static MemoirDocument ToDocument(MemoirPortableV4 portable)
     {
         if (portable.SchemaVersion != MemoirDocument.Schema) throw new InvalidDataException("Záloha Memoiru uvádí nepodporované schéma.");
         if (portable.Notebooks is null || portable.Notebooks.Any(notebook => notebook?.Pages is null ||
-            notebook.Pages.Any(page => page?.Notes is null || page.Notes.Any(note => note is null || note.Items?.Any(item => item is null) == true ||
-                note.Table is { } table && (table.Columns is null || table.Columns.Any(column => column is null))))))
+            notebook.Pages.Any(page => page?.Notes is null)))
             throw new InvalidDataException(InvalidContent);
+        if (portable.Tags?.Any(t => t is null) == true || portable.Templates?.Any(t => t is null || t.Notes is null) == true)
+            throw new InvalidDataException(InvalidContent);
+
         var document = new MemoirDocument
         {
+            Tags = portable.Tags is { Length: > 0 } tags ? [.. tags.Select(t => new MemoirTag { Id = t.Id, Name = t.Name, Color = t.Color })] : null,
+            Templates = portable.Templates is { Length: > 0 } tpls ? [.. tpls.Select(t => new MemoirTemplate
+            {
+                Id = t.Id, Name = t.Name, Description = t.Description, Mode = ParseMode(t.Mode),
+                Notes = [.. t.Notes.Select(FromPortableNote)]
+            })] : null,
             Notebooks = [.. portable.Notebooks.Select(notebook => new MemoirNotebook
             {
                 Id = notebook.Id, Name = notebook.Name,
                 Pages = [.. notebook.Pages.Select(page => new MemoirPage
                 {
                     Id = page.Id, Title = page.Title, Modified = page.Modified, ParentId = page.ParentId,
-                    Mode = page.Mode switch
+                    Mode = ParseMode(page.Mode),
+                    Favorite = page.Favorite,
+                    TagIds = page.TagIds is { Length: > 0 } ? [.. page.TagIds] : null,
+                    State = ParseState(page.State),
+                    StateChanged = page.StateChanged,
+                    OriginalNotebookId = page.OriginalNotebookId,
+                    OriginalParentId = page.OriginalParentId,
+                    Snapshots = page.Snapshots is { Length: > 0 } snaps ? [.. snaps.Select(s =>
                     {
-                        null or "board" => PageMode.Board, "page" => PageMode.Page,
-                        _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý režim stránky.")
-                    },
-                    Notes = [.. page.Notes.Select(note => new MemoirNote
-                    {
-                        Id = note.Id, Title = note.Title, Rtf = note.Rtf, Text = note.Text, Color = note.Color,
-                        X = note.X, Y = note.Y, Width = note.Width, Height = note.Height, Pinned = note.Pinned,
-                        Items = note.Items is { } items ? [.. items.Select(item => new MemoirItem { Id = item.Id, Text = item.Text, Done = item.Done })] : null,
-                        Media = note.Media is { } media ? new(media.Sha256, media.Name, media.Type, media.Bytes, media.Width, media.Height, media.Size switch
+                        if (s is null || s.Notes is null) throw new InvalidDataException(InvalidContent);
+                        return new MemoirSnapshot
                         {
-                            "small" => MediaSize.Small, "medium" => MediaSize.Medium, "full" => MediaSize.Full,
-                            _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámou velikost obrázku.")
-                        }) : null,
-                        Target = note.Target,
-                        Callout = note.Callout switch
-                        {
-                            null => null, "info" => CalloutKind.Info, "tip" => CalloutKind.Tip, "warning" => CalloutKind.Warning, "quote" => CalloutKind.Quote, "decision" => CalloutKind.Decision,
-                            _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý druh rámečku.")
-                        },
-                        Table = note.Table is { } table ? new(table.Header, [.. table.Columns.Select(column => new MemoirColumn(column.Width, column.Align switch
-                        {
-                            "left" => CellAlign.Left, "center" => CellAlign.Center, "right" => CellAlign.Right,
-                            _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámé zarovnání sloupce.")
-                        }))], table.Rows) : null,
-                        Kind = note.Kind switch
-                        {
-                            "text" => NoteKind.Text, "sticky" => NoteKind.Sticky, "checklist" => NoteKind.Checklist, "image" => NoteKind.Image,
-                            "file" => NoteKind.File, "link" => NoteKind.Link, "callout" => NoteKind.Callout, "table" => NoteKind.Table,
-                            _ => throw new InvalidDataException("Záloha Memoiru obsahuje neznámý typ poznámky.")
-                        }
-                    })]
+                            Id = s.Id, Created = s.Created, Label = s.Label, Title = s.Title,
+                            Mode = ParseMode(s.Mode), Notes = [.. s.Notes.Select(FromPortableNote)]
+                        };
+                    })] : null,
+                    Notes = [.. page.Notes.Select(FromPortableNote)]
                 })]
             })]
         };
@@ -251,7 +349,14 @@ public static class MemoirRestorePlanner
     {
         var conflicts = new List<RestoreConflict>();
         List<MemoirNotebook> result;
-        if (mode == RestoreMode.Replace) result = [.. incoming.Notebooks];
+        List<MemoirTag>? mergedTags;
+        List<MemoirTemplate>? mergedTemplates;
+        if (mode == RestoreMode.Replace)
+        {
+            result = [.. incoming.Notebooks];
+            mergedTags = incoming.Tags is { Count: > 0 } ? [.. incoming.Tags] : null;
+            mergedTemplates = incoming.Templates is { Count: > 0 } ? [.. incoming.Templates] : null;
+        }
         else
         {
             var decisions = resolutions.ToDictionary(resolution => resolution.Key);
@@ -269,8 +374,35 @@ public static class MemoirRestorePlanner
                     default: conflicts.Add(new(key, $"Blok „{notebook.Name}“ se stejným ID má v záloze jiný obsah.")); break;
                 }
             }
+            var tagList = new List<MemoirTag>(local.Tags ?? []);
+            foreach (MemoirTag t in incoming.Tags ?? [])
+                if (tagList.All(e => e.Id != t.Id && !string.Equals(e.Name.Trim(), t.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    tagList.Add(t);
+            // Remap any incoming page TagIds whose name matched a local tag with a different ID
+            var localTagByName = tagList.ToDictionary(t => t.Name.Trim(), t => t.Id, StringComparer.OrdinalIgnoreCase);
+            var incomingTagById = (incoming.Tags ?? []).ToDictionary(t => t.Id, t => t.Name.Trim());
+            var validTagIds = tagList.Select(t => t.Id).ToHashSet();
+            foreach (MemoirPage page in result.SelectMany(n => n.Pages))
+            {
+                if (page.TagIds is not { Count: > 0 }) continue;
+                var mapped = new List<Guid>(page.TagIds.Count);
+                foreach (Guid tid in page.TagIds)
+                {
+                    Guid resolved = validTagIds.Contains(tid) ? tid
+                        : incomingTagById.TryGetValue(tid, out string? name) && localTagByName.TryGetValue(name, out Guid localId) ? localId
+                        : Guid.Empty;
+                    if (resolved != Guid.Empty && !mapped.Contains(resolved)) mapped.Add(resolved);
+                }
+                page.TagIds = mapped.Count > 0 ? mapped : null;
+            }
+            mergedTags = tagList.Count > 0 ? tagList : null;
+
+            var tplList = new List<MemoirTemplate>(local.Templates ?? []);
+            foreach (MemoirTemplate tpl in incoming.Templates ?? [])
+                if (tplList.All(e => e.Id != tpl.Id)) tplList.Add(tpl);
+            mergedTemplates = tplList.Count > 0 ? tplList : null;
         }
-        var candidate = new MemoirDocument { Notebooks = result };
+        var candidate = new MemoirDocument { Notebooks = result, Tags = mergedTags, Templates = mergedTemplates };
         try { MemoirDocument.Validate(candidate); }
         catch (InvalidDataException error)
         {

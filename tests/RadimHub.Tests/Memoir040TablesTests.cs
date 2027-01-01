@@ -59,7 +59,7 @@ internal static partial class RadimNexusTests
         Check(MemoirDocument.FromJson(json).ToJson().SequenceEqual(json) && MemoirDocument.FromJson(json).Notebooks[0].Pages[0].Notes[0].Table!.Same(table), "Schema 3 round trip");
         Check(MemoirTransfer.ToDocument(MemoirTransfer.ToPortable(all)).ToJson().SequenceEqual(json), "Portable round trip");
         var payload = System.Text.Json.JsonSerializer.SerializeToElement(MemoirTransfer.ToPortable(all), new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
-        Check(MemoirTransfer.Decode(3, payload).ToJson().SequenceEqual(json), "Round trip through the backup");
+        Check(MemoirTransfer.Decode(MemoirTransfer.PayloadVersion, payload).ToJson().SequenceEqual(json), "Round trip through the backup");
         Check(all.Search("nadrazi").Count == 1 && all.Search("nadrazi")[0].Note!.Title == "Co koupit", "Search in cells");
         MemoirNote copy = all.Notebooks[0].Pages[0].Notes[0].Copy();
         Check(copy.Table!.Same(table) && copy.Id != all.Notebooks[0].Pages[0].Notes[0].Id, "Copy");

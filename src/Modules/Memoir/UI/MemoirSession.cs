@@ -98,7 +98,8 @@ internal sealed class MemoirSession : IDisposable
         Guid[] lists = [.. Document.Notebooks.SelectMany(notebook => notebook.Pages).SelectMany(page => page.Notes)
             .Where(note => note.Items is not null && _doneLast.Contains(note.Id)).Select(note => note.Id)];
         return _layout.Save(view with { Collapsed = [.. (view.Collapsed ?? []).Where(rows.Contains)], DoneLast = lists.Length == 0 ? null : lists,
-            Zoom = _zoom.Where(entry => rows.Contains(entry.Key) && entry.Value != 100).ToDictionary() is { Count: > 0 } zoom ? zoom : null });
+            Zoom = _zoom.Where(entry => rows.Contains(entry.Key) && entry.Value != 100).ToDictionary() is { Count: > 0 } zoom ? zoom : null,
+            RecentPages = view.RecentPages?.Where(rows.Contains).ToArray() is { Length: > 0 } recent ? recent : null });
     }
 
     /// <summary>The steps of the zoom of a board in percent.</summary>
@@ -137,7 +138,11 @@ internal sealed class MemoirSession : IDisposable
             list.Relayout();
         }
         if (block.Picture is { } picture) picture.Source = Pictures;
-        if (block.Row is { } row) row.Stored = Media.Has;
+        if (block.Row is { } row)
+        {
+            row.Stored = Media.Has;
+            row.ResolveInternal = target => MemoirKnowledge.ResolveInternalLink(Document, target);
+        }
         block.TextEdited += edited => Of(edited)?.Typed(edited.Note);
         block.TitleEdited += edited => Of(edited)?.Titled(edited.Note);
         block.ItemsEdited += (edited, before, typed) => Of(edited)?.ItemsChanged(edited.Note, before, typed);
@@ -158,7 +163,14 @@ internal sealed class MemoirSession : IDisposable
     {
         if (ReadOnly) return;
         _dirty = true;
-        if (page is not null) { _touched.Add(page); page.Modified = DateTimeOffset.Now; }
+        if (page is not null)
+        {
+            DateTimeOffset now = DateTimeOffset.Now;
+            if (page.Notes.Count > 0 && page.Modified != default && now - page.Modified >= MemoirKnowledge.AutoSnapshotInterval)
+                MemoirKnowledge.CaptureSnapshot(page, "Automatická verze", now, automatic: true);
+            _touched.Add(page);
+            page.Modified = now;
+        }
         StatusText = SaveFailed ? "Neuloženo – " + LastError : "Neuloženo";
         _timer.Stop();
         _timer.Start();

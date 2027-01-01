@@ -115,7 +115,7 @@ internal static partial class RadimNexusTests
         Check(document.Search("SEDOZELENY").Count == 1 && document.Search("prodejny").Count == 1, "Search in the name and the caption");
         Check(document.UsedContents().SetEquals([AnySha]), "Used contents");
         string text = System.Text.Encoding.UTF8.GetString(json);
-        Check(Fails(() => MemoirDocument.FromJson(System.Text.Encoding.UTF8.GetBytes(text.Replace("\"schema\": 3", "\"schema\": 2").Replace("\"schema\":3", "\"schema\":2")))) is InvalidDataException, "Image in schema 2");
+        Check(Fails(() => MemoirDocument.FromJson(System.Text.Encoding.UTF8.GetBytes(text.Replace($"\"schema\": {MemoirDocument.Schema}", "\"schema\": 2").Replace($"\"schema\":{MemoirDocument.Schema}", "\"schema\":2")))) is InvalidDataException, "Image in schema 2");
         foreach (var (name, note) in new (string, MemoirNote)[]
         {
             ("without content", Image(null)), ("bad hash", Image(media with { Sha256 = "x" })), ("other type", Image(media with { Type = "exe" })), ("no size", Image(media with { Width = 0 })),

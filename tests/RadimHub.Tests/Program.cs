@@ -356,6 +356,16 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             CookbookTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
         }
+        else if (args is ["--memoir-050", ..])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int shotIdx = Array.IndexOf(args, "--screenshots");
+            string? shotDir = shotIdx >= 0 && shotIdx + 1 < args.Length ? Path.GetFullPath(args[shotIdx + 1]) : null;
+            Run("Memoir 0.5.0: Štítky, oblíbené, interní/zpětné odkazy, šablony, historie verzí a archiv/koš", Memoir050Tests.RunKnowledgeModelAndLifecycle);
+            Run("Memoir 0.5.0: Český Markdown round-trip, bezpečnost, vektorový PDF export a Backup V2 payload 4", Memoir050Tests.RunMarkdownPdfAndBackupV4);
+            Run("Memoir 0.5.0: UI navigace, zpětné odkazy, pruh štítků/archivu a vizuální snímky", () => Memoir050Tests.RunUiNavigationAndScreenshots(shotDir));
+        }
         else if (args.Contains("--memoir"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

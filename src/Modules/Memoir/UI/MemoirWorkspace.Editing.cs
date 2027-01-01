@@ -6,7 +6,7 @@ using RadimHub.Modules.Memoir.Data;
 namespace RadimHub.Modules.Memoir.UI;
 
 /// <summary>What the insert menu adds: a kind of note, or a form of the text.</summary>
-internal enum InsertKind { Text, Heading, Subheading, Bullets, Numbers, Checklist, Sticky, Callout, Image, File, Table, Link }
+internal enum InsertKind { Text, Heading, Subheading, Bullets, Numbers, Checklist, Sticky, Callout, Image, File, Table, Link, InternalLink }
 
 /// <summary>Writing: the format bar at the selected text, inserting with a slash or the plus button, undo and links.</summary>
 internal sealed partial class MemoirWorkspace
@@ -150,6 +150,7 @@ internal sealed partial class MemoirWorkspace
         Item("MemoirInsertFile", "Soubor", "kopie v Memoiru", InsertKind.File);
         Item("MemoirInsertTable", "Tabulka", "nebo vložit z Excelu", InsertKind.Table);
         Item("MemoirInsertLink", "Odkaz", "web, soubor, složka", InsertKind.Link);
+        Item("MemoirInsertInternalLink", "Interní odkaz…", "stránka nebo blok Memoiru", InsertKind.InternalLink);
         _insertMenu.Opening += (_, e) => e.Cancel = ReadOnlyNow || _page is null;
         _insertMenu.Opened += (_, _) => _insertMenu.Items[0].Select();
     }
@@ -158,7 +159,7 @@ internal sealed partial class MemoirWorkspace
     {
         InsertKind.Heading or InsertKind.Subheading => MemoirIcon.Heading, InsertKind.Bullets => MemoirIcon.Bullets, InsertKind.Numbers => MemoirIcon.Numbers,
         InsertKind.Checklist => MemoirIcon.Check, InsertKind.Sticky => MemoirIcon.Sticky, InsertKind.Image => MemoirIcon.Image,
-        InsertKind.Callout => MemoirIcon.Info, InsertKind.File => MemoirIcon.Attachment, InsertKind.Table => MemoirIcon.Table, InsertKind.Link => MemoirIcon.Link, _ => MemoirIcon.Text
+        InsertKind.Callout => MemoirIcon.Info, InsertKind.File => MemoirIcon.Attachment, InsertKind.Table => MemoirIcon.Table, InsertKind.Link or InsertKind.InternalLink => MemoirIcon.Link, _ => MemoirIcon.Text
     };
 
     private void ThemeInsertMenu()
@@ -201,6 +202,7 @@ internal sealed partial class MemoirWorkspace
         bool empty = slash is { Note: { Kind: NoteKind.Text, Pinned: false } } && slash.Editor.TextLength == 0 && slash.TitleBox.TextLength == 0;
         if (kind is InsertKind.Image or InsertKind.File) { PickPictures(slash ?? _insertAfter, empty ? slash : null, asFiles: kind == InsertKind.File); return; }
         if (kind == InsertKind.Link) { AddLink(slash ?? _insertAfter, empty ? slash : null); return; }
+        if (kind == InsertKind.InternalLink) { AddInternalLink(slash ?? _insertAfter, empty ? slash : null); return; }
         NoteKind? note = kind switch { InsertKind.Checklist => NoteKind.Checklist, InsertKind.Sticky => NoteKind.Sticky, InsertKind.Callout => NoteKind.Callout, InsertKind.Table => NoteKind.Table, _ => null };
         if (slash is not null && note is null) { Shape(slash, kind); slash.Editor.Focus(); return; }
         AddNote(note ?? NoteKind.Text, slash ?? _insertAfter, kind, replace: empty ? slash : null);

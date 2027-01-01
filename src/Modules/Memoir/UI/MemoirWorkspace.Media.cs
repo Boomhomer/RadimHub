@@ -137,8 +137,16 @@ internal sealed partial class MemoirWorkspace
         _pictureBar.Visible = false;
     }
 
-    /// <summary>The content or the target of the link in its usual program.</summary>
-    internal void OpenOutside(NoteBlock block) => _ = NoteOpener.OpenAsync(_session, block.Note, Tell);
+    /// <summary>The content or the target of the link in its usual program (or inside Memoir for internal links).</summary>
+    internal void OpenOutside(NoteBlock block)
+    {
+        if (block.Note.Kind == NoteKind.Link && MemoirTarget.IsInternal(block.Note.Target))
+        {
+            OpenInternalLink(block);
+            return;
+        }
+        _ = NoteOpener.OpenAsync(_session, block.Note, Tell);
+    }
 
     internal void SaveCopy(NoteBlock block)
     {

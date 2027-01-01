@@ -29,15 +29,17 @@ internal sealed partial class MemoirWorkspace
     private void ShowPage(MemoirPage? page)
     {
         if (page == _page && (page is null || _blocks.Count == page.Notes.Count)) { _tree.Show(page); UpdatePageTitle(); UpdateCommands(); return; }
+        MemoirPage? previous = _page;
         LeavePage();
         ClearCanvas();
         _page = page;
-        if (page is not null && _notebook is not null) { _lastPage[_notebook] = page; _layoutDirty = true; }
+        if (page is not null && _notebook is not null && page.State == PageState.Active) { _lastPage[_notebook] = page; _layoutDirty = true; }
         _tree.Show(page);
         _canvas.SuspendLayout();
         _canvas.AutoScrollPosition = Point.Empty;
         if (page is not null) foreach (MemoirNote note in page.Notes) AddBlock(note, _blocks.Count);
         _canvas.ResumeLayout();
+        TrackPageNavigation(previous, page);
         UpdatePageTitle();
         UpdateCommands();
         PlaceBlocks();
@@ -81,7 +83,8 @@ internal sealed partial class MemoirWorkspace
 
     private NoteBlock AddBlock(MemoirNote note, int index)
     {
-        var block = new NoteBlock(note, _tips) { ReadOnly = ReadOnlyNow, Look = Flowing ? NoteLook.Page : NoteLook.Board, Snap = SnapToGrid, Zoom = Zoom };
+        bool ro = ReadOnlyNow || _page is { State: PageState.Trashed };
+        var block = new NoteBlock(note, _tips) { ReadOnly = ro, Look = Flowing ? NoteLook.Page : NoteLook.Board, Snap = SnapToGrid, Zoom = Zoom };
         block.ApplyTheme(_dark);
         _session.Track(block);
         block.Changed += _ => { MarkDirty(_page); UpdateFormatBar(); };

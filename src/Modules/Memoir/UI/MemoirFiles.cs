@@ -107,6 +107,9 @@ internal sealed class NoteRow : NoteHandle
     /// <summary>Says whether the content is stored.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<string, bool>? Stored { get; set { field = value; Reload(); } }
+    /// <summary>Resolves internal memoir:// links against the live document.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string, ResolvedLink>? ResolveInternal { get; set { field = value; Reload(); } }
     /// <summary>The part at the bottom right that belongs to the resizing of the card.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<Rectangle>? Corner { get; set; }
@@ -116,12 +119,20 @@ internal sealed class NoteRow : NoteHandle
     public event Action? Opened;
     public event Action<Point>? MenuRequested;
 
-    private bool Missing => _note.Media is { } media && !(_stored ??= Stored?.Invoke(media.Sha256) ?? true);
-    internal string Heading => _note.Title ?? _note.Media?.Name ?? MemoirTarget.NameOf(_note.Target!);
+    private bool IsInternalLink => _note.Kind == NoteKind.Link && MemoirTarget.IsInternal(_note.Target);
+    private ResolvedLink? ResolvedInternal => IsInternalLink ? ResolveInternal?.Invoke(_note.Target!) : null;
+    private bool Missing => _note.Media is { } media
+        ? !(_stored ??= Stored?.Invoke(media.Sha256) ?? true)
+        : ResolvedInternal is { Found: false };
+    internal string Heading => _note.Title ?? _note.Media?.Name ?? (ResolvedInternal is { Found: true } res ? res.DisplayTitle : MemoirTarget.NameOf(_note.Target!));
     /// <summary>The second line: what the row is and whether a backup holds it.</summary>
     internal string Detail => _note.Media is { } media
         ? Missing ? MissingText : string.Join(" · ", new[] { _note.Title is null ? "" : media.Name, media.Type.ToUpperInvariant(), SizeText(media.Bytes), "kopie v Memoiru" }.Where(part => part.Length > 0))
-        : Leads is null ? Shown + " · " + Outside : Shown;
+        : IsInternalLink
+            ? ResolvedInternal is { } r
+                ? r.Found ? "Interní odkaz · " + r.Location : "Cíl odkazu chybí · klikněte pro výběr náhrady"
+                : "Interní odkaz Memoiru"
+            : Leads is null ? Shown + " · " + Outside : Shown;
     private Uri? Leads => MemoirTarget.Web(_note.Target!);
     private string Shown => MemoirTarget.Shown(_note.Target!);
 
@@ -165,7 +176,7 @@ internal sealed class NoteRow : NoteHandle
         int y = (Height - bold.Height - small.Height) / 2;
         TextRenderer.DrawText(g, Heading, bold, new Rectangle(x, y, room, bold.Height), _palette.Text, surface, flags);
         y += bold.Height;
-        if (_note.Target is null || Leads is not null) { TextRenderer.DrawText(g, Detail, small, new Rectangle(x, y, room, small.Height), Missing ? _palette.Error : _palette.Muted, surface, flags); return; }
+        if (_note.Target is null || Leads is not null || IsInternalLink) { TextRenderer.DrawText(g, Detail, small, new Rectangle(x, y, room, small.Height), Missing ? _palette.Error : _palette.Muted, surface, flags); return; }
         // A long path gets shorter, never the words that it is not in a backup.
         string outside = " · " + Outside;
         const TextFormatFlags whole = flags & ~TextFormatFlags.EndEllipsis; // with an ellipsis it would measure the shortened text
@@ -178,7 +189,9 @@ internal sealed class NoteRow : NoteHandle
     {
         MemoirMedia? media = _note.Media;
         FileTypeIcon? known = media is null ? null : FileTypeIcons.FromPath("x." + media.Type);
-        Color back = media is not null ? known?.Color ?? Color.FromArgb(0x54, 0x6E, 0x7A) : Leads is not null ? Color.FromArgb(0x4F, 0x7A, 0x12) : Color.FromArgb(0x7A, 0x62, 0x40);
+        Color back = media is not null ? known?.Color ?? Color.FromArgb(0x54, 0x6E, 0x7A)
+            : IsInternalLink ? (Missing ? Color.FromArgb(0xDC, 0x26, 0x26) : Color.FromArgb(0x25, 0x63, 0xEB))
+            : Leads is not null ? Color.FromArgb(0x4F, 0x7A, 0x12) : Color.FromArgb(0x7A, 0x62, 0x40);
         using (GraphicsPath path = MemoirIcons.Rounded(tile, Px(7))) using (var fill = new SolidBrush(back)) g.FillPath(fill, path);
         string label = known?.ShortLabel ?? media?.Type.ToUpperInvariant() ?? "";
         if (label.Length is 0 or > 4)
