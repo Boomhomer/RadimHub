@@ -2,6 +2,11 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**1. 1. 2027 · Arcade 0.1.0 (Minihry se Sudoku)**
+- **Arcade (`RadimHub.Arcade`)** **0.1.0** (první vydání modulu miniher: Sudoku s garantovaně jediným řešením ve 4 obtížnostech + deterministická Denní výzva, 3×3 poznámky tužkou s auto-čištěním, Undo/Redo, nápověda, stopky s pauzou, statistiky, automatické uložení rozehrané partie do `Modules/Arcade/arcade.json` schéma 1 a podpora Backup V2 `Replace`/`Merge`).
+- **Shell (`RadimHub.Shell`)** 1.5.0 → **1.6.0** (MINOR: aktivní modul Arcade v nové kategorii *Zábava a minihry* na Domů, vlastní vektorový artwork `SET-R17`, volitelná komponenta v Backup V2 a přibalený changelog v *O aplikaci*).
+- **Beze změny:** `RadimHub.Core` (`0.8.1`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
+
 **1. 1. 2027 · Shell 1.5.0 UX (`RH-017`)**
 - **Shell (`RadimHub.Shell`)** 1.4.0 → **1.5.0** (MINOR: Příkazová paleta a read-only globální lokální hledání `Ctrl+P`/`Ctrl+Shift+P` napříč Memoirem, Calendarem, Mastermindem, Heritage, Pathfinderem a Cookbookem; přepínač tmavého/světlého motivu v hlavičce; volitelné obnovení otevřených záložek v *Nastavení › Obecné*; klikací záznamy Calendaru a přímý odkaz *Otevřít zálohy* v InfoCentru i přehledu Domů; aktualizované popisy Scribe/`PdfProcessing`). Formát `settings.json` (`schemaVersion: 1`) ani Backup V2 se nemění.
 - **Core (`RadimHub.Core`)** 0.8.0 → **0.8.1** (PATCH: volitelné klíče `restoreTabs` a `lastTabs` v `ShellSettings` / `ShellSettingsStore` při zachování schématu 1).
