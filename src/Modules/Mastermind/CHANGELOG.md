@@ -1,5 +1,17 @@
 # Mastermind
 
+## 0.10.0 – 2027-01-01
+
+Spojené vydání etap **Práce s velkou mapou (0.9.3)** a **Rodokmen, Vennův diagram, Soustředné kruhy a Koláčový graf (0.10.0)**:
+
+- **Rodokmen (`FamilyTree`):** generační řádky shora dolů, partneři vedle sebe spojení vodorovnou spojnicí páru se společnými dětmi pod jejím středem, portrétní fotka na kartě osoby, volitelná data narození a úmrtí (`*` / `†`), akce *Přidat partnera* / *Odpojit partnera* v kontextové sekci inspektoru i kontextovém menu.
+- **Vennův diagram (`Venn`):** 2–4 průsvitné barevné překrývající se kruhy, položky v nepřekrytých oblastech a sdílené/průnikové položky v těžišti překryvu (přes vztah na 2+ kruhy nebo označení *Průnik* / *Společné*).
+- **Soustředné kruhy (`Concentric`):** kořen jako jádro ve středu, soustředná barevná mezikruží směrem ven (přerovnatelná přes `Alt+šipky`) s podtématy rozloženými uvnitř svého prstence bez překryvů.
+- **Koláčový graf (`PieChart`):** barevné výseče podle kladné hodnoty v inspektoru, automatické procentní podíly se součtem přesně `100 %`, vodicí čáry k editovatelným popisům i přímý výběr kliknutím na výseč.
+- **Galerie struktur, šablony a minimapa:** 17 voleb ve 4 skupinách galerie struktur s vektorovými miniaturami, 4 nové vestavěné šablony (*Rodokmen*, *Vennův diagram*, *Soustředné kruhy*, *Koláčový graf* — celkem **24**), vykreslování nových diagramů v minimapě a 4×4 mřížka galerie motivů zobrazující všech 16 motivů najednou.
+- **Práce s velkou mapou (0.9.3):** živý režim **Osnova** (`Ctrl+Shift+O`, úpravy textu, vkládání podtémat/sourozenců, `Alt+šipky`, mazání i Undo/Redo sdílené s plátnem), **Focus na větev** (`Ctrl+Shift+B`) s horním pásem návratu, **Filtr témat** (`Ctrl+Shift+L` — stav, priorita, štítek, ikona, splněno/nesplněno s režimem *Ztlumit* / *Jen shody*), **přímý proklik na odkaz** (badge na tématu) se zásobníkem **← Zpět** (`Alt+Backspace` / `BrowserBack`) a **Vyčlenit větev do nové mapy…** z kontextového menu.
+- **Formát `.mmind` v9 a výměnný JSON v3:** starší mapy `.mmind` v1–v8 a JSON v1–v2 se čtou beze změny; starší verze schématu obsahující nová pole či struktury jsou bezpečně odmítnuty. Ostatní komponenty, Shell (`1.4.0`) ani Backup V2 se nemění.
+
 ## 0.9.2 – 2027-01-01
 
 Etapa **Vlastní SVG ikony, SVG ilustrace a vektorové značky**:
