@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><Version>1.5.0</Version></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><Version>1.6.0</Version></PropertyGroup>
 <PropertyGroup Condition="'$(CalendarCandidate)' == 'true'">
   <DefineConstants>$(DefineConstants);CAL_EVT_CANDIDATE</DefineConstants>
   <CalendarCandidateRoot Condition="'$(CalendarCandidateRoot)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\cal-evt\data</CalendarCandidateRoot>
@@ -76,6 +76,7 @@
 <ProjectReference Include="../Modules/Archivist/Archivist.Module/RadimHub.Archivist.csproj" />
 <ProjectReference Include="../Modules/PdfConverter/RadimHub.PdfConverter.csproj" />
 <ProjectReference Include="../Modules/Harvester/Harvester.Module/RadimHub.Harvester.csproj" />
+<ProjectReference Include="../Modules/Arcade/RadimHub.Arcade.csproj" />
 <ProjectReference Include="$(XmlWorkerProject)" ReferenceOutputAssembly="false" Private="false"
                   SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="$(XmlWorkerIndependentProperties)" />
 </ItemGroup>
@@ -102,6 +103,7 @@
 <EmbeddedResource Include="../Modules/Memoir/CHANGELOG.md" LogicalName="RadimHub.Changelog.Memoir" />
 <EmbeddedResource Include="../Modules/Cookbook/CHANGELOG.md" LogicalName="RadimHub.Changelog.Cookbook" />
 <EmbeddedResource Include="../Modules/Harvester/Harvester.Module/CHANGELOG.md" LogicalName="RadimHub.Changelog.Harvester" />
+<EmbeddedResource Include="../Modules/Arcade/CHANGELOG.md" LogicalName="RadimHub.Changelog.Arcade" />
 <EmbeddedResource Include="../Modules/Mastermind/CHANGELOG.md" LogicalName="RadimHub.Changelog.Mastermind" />
 <EmbeddedResource Include="../Modules/Archivist/CHANGELOG.md" LogicalName="RadimHub.Changelog.Heritage" />
 <EmbeddedResource Include="../Modules/ArchiveTool/CHANGELOG.md" LogicalName="RadimHub.Changelog.Singularity" />

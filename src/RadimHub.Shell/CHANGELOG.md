@@ -1,5 +1,11 @@
 # RadimHub Shell
 
+## 1.6.0 – 2027-01-01
+
+Formát nastavení (`schemaVersion: 1`) ani starší zálohy Backup V2 se nemění; Arcade je v Backup V2 volitelná součást, takže automatické zálohy běží dál bez zásahu.
+
+- **Nový modul Arcade 0.1.0 (minihry):** přibyla sekce **Zábava a minihry** na obrazovce Domů, vlastní vektorový artwork, přibalená historie změn v *O aplikaci* a podpora **Backup V2** (statistiky, předvolby a rozehraná partie Sudoku).
+
 ## 1.5.0 – 2027-01-01
 
 Formát nastavení (`schemaVersion: 1`) ani záloh Backup V2 se nemění, automatické zálohy běží dál bez zásahu.

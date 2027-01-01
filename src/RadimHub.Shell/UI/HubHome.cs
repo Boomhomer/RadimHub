@@ -22,6 +22,7 @@ public sealed class HubHome : Panel
         // SET-R13: Mastermind belongs with the catalogues; this one source serves all four layouts.
         "Mastermind" or "Archivist" or "Cookbook" => "Katalogy a sbírky",
         "ArchiveTool" => "Soubory a úložiště",
+        "Arcade" => "Zábava a minihry",
         _ => "Aplikace"
     };
 
@@ -139,7 +140,7 @@ public sealed class HubHome : Panel
     {
         _time = time ?? TimeProvider.System;
         string[] order = ["ImageConverter", "XmlFeedExplorer", "PdfConverter", "Harvester", "Rozcestnik", "Kalendar", "Memoir",
-            "AddressBook", "Mastermind", "Archivist", "Cookbook", "ArchiveTool"];
+            "AddressBook", "Mastermind", "Archivist", "Cookbook", "ArchiveTool", "Arcade"];
         int Rank(string id)
         {
             int index = Array.IndexOf(order, id);

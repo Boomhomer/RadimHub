@@ -6,6 +6,7 @@ using RadimHub.Contracts;
 using RadimHub.Controls;
 using RadimHub.Core;
 using RadimHub.Mastermind;
+using RadimHub.Modules.Arcade;
 using RadimHub.Modules.ArchiveTool;
 using RadimHub.Modules.Archivist;
 using RadimHub.Modules.Cookbook;
@@ -27,6 +28,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
         BackupComponentIds.XmlFeedExplorer => "Synapse", BackupComponentIds.Kalendar => "Calendar", BackupComponentIds.Memoir => "Memoir",
         MastermindModule.Id => "Mastermind", ArchiveToolModule.Id => "Singularity", ArchivistModule.Id => "Heritage", ScribeModule.Id => "Scribe",
         CookbookModule.Id => "Cookbook", MemoirMediaTransfer.ComponentId => "Memoir – obrázky a soubory", HarvesterModule.Id => "Harvester",
+        ArcadeModule.Id => "Arcade",
         _ => "Neznámá komponenta"
     };
     internal static string Describe(string id) => id switch
@@ -37,6 +39,7 @@ internal abstract class V2Page(V2Session lab, string title) : SettingsPage(title
         MastermindModule.Id => "spravované mapy, knihovna a motivy", ArchiveToolModule.Id => "profily komprese a extrakce", ArchivistModule.Id => "katalogy bez obrázků",
         ScribeModule.Id => "profily převodu a výstupní složka", CookbookModule.Id => "recepty, suroviny, kolekce a fotografie",
         MemoirMediaTransfer.ComponentId => "obsah vložený do poznámek", HarvesterModule.Id => "seznam produktů a výstupní složka",
+        ArcadeModule.Id => "statistiky, předvolby a rozehraná partie Sudoku",
         _ => "rozsah nedoložen"
     };
     internal static string Warn(Warning w) => w is { ComponentId: BackupComponentIds.Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }

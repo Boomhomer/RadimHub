@@ -4,7 +4,7 @@ namespace RadimHub.Shell.UI;
 
 // Simple glyphs of planned modules are temporary, not final module artwork.
 public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook, Harvester,
-    Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning, Singularity, Search, Sun, Moon }
+    Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning, Singularity, Search, Sun, Moon, Arcade }
 
 internal static class HubDrawing
 {
@@ -237,6 +237,13 @@ internal static class HubDrawing
                     g.DrawPath(pen, sheets);
                 }
                 g.DrawLines(pen, [new PointF(11.8f, 9.5f), new PointF(14, 6.5f), new PointF(16.7f, 9.5f)]);
+                break;
+            case HubIcon.Arcade:
+                using (var pad = Rounded(new RectangleF(3, 7, 18, 11), 4)) g.DrawPath(pen, pad);
+                g.DrawLine(pen, 6.5f, 12.5f, 10.5f, 12.5f);
+                g.DrawLine(pen, 8.5f, 10.5f, 8.5f, 14.5f);
+                g.DrawEllipse(pen, 14.5f, 10.2f, 1.8f, 1.8f);
+                g.DrawEllipse(pen, 16.5f, 12.4f, 1.8f, 1.8f);
                 break;
             case HubIcon.Home:
                 g.DrawLines(pen, [new PointF(3.5f, 11.5f), new PointF(12, 4), new PointF(20.5f, 11.5f)]);

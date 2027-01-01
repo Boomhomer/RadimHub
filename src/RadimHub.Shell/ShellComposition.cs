@@ -3,6 +3,7 @@ using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Mastermind;
+using RadimHub.Modules.Arcade;
 using RadimHub.Modules.ArchiveTool;
 using RadimHub.Modules.ArchiveTool.Data;
 using RadimHub.Modules.Archivist;
@@ -127,7 +128,8 @@ internal sealed class ShellComposition
         var scribe = new ScribeModule(Scribe);
         var cookbook = new CookbookModule(Lifecycle.EnterWriter);
         var harvester = new HarvesterModule(new HarvesterServices(Paths.ModuleDirectory(HarvesterServices.ComponentId), Lifecycle.EnterWriter, HarvestRunner, SiteChecker));
-        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, scribe, cookbook, harvester], Paths, Tasks);
+        var arcade = new ArcadeModule(Lifecycle.EnterWriter);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar, memoir, mastermind, archiveTool, archivist, scribe, cookbook, harvester, arcade], Paths, Tasks);
         var settings = CreateSettingsStore();
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
@@ -168,7 +170,10 @@ internal sealed class ShellComposition
                 () => Hold(cookbook.TryFreezeForRestore())),
             new(HarvesterModule.Id, true,
                 "Harvester právě stahuje. Nechte stahování dokončit nebo ho zrušte a obnovu spusťte znovu.",
-                () => Hold(harvester.TryFreezeForRestore()))
+                () => Hold(harvester.TryFreezeForRestore())),
+            new(ArcadeModule.Id, true,
+                "Arcade ukládá rozehranou hru. Zkuste obnovu spustit znovu.",
+                () => Hold(arcade.TryFreezeForRestore()))
         ], () =>
         {
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.

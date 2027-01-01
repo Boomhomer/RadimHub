@@ -1,0 +1,382 @@
+using System.Diagnostics;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using RadimHub.Backup;
+using RadimHub.Contracts;
+using RadimHub.Controls;
+using RadimHub.Core;
+using RadimHub.Modules.Arcade;
+using RadimHub.Modules.Arcade.Data;
+using RadimHub.Modules.Arcade.Sudoku;
+using RadimHub.Modules.Arcade.UI;
+using RadimHub.Modules.Kalendar;
+using RadimHub.Modules.Memoir;
+using RadimHub.Restore;
+using RadimHub.Shell;
+
+internal static class ArcadeSudokuTests
+{
+    [DllImport("user32.dll")]
+    private static extern bool PrintWindow(nint handle, nint hdc, uint flags);
+
+    internal static void Register(Action<string, Action> run, string? screenshots)
+    {
+        run("Arcade 0.1.0: Sudoku generátor (4 obtížnosti + Denní výzva) a garance jediného řešení", SudokuEngineAndDaily);
+        run("Arcade 0.1.0: Hratelnost Sudoku — poznámky tužkou, auto-čištění, Undo/Redo, nápověda, pauza a výhra", SudokuGameplay);
+        run("Arcade 0.1.0: Ukládání arcade.json a Backup V2 (Replace + Merge)", ArcadePersistenceAndBackupV2);
+        run("Arcade 0.1.0: UI integrace v Shellu, obnova rozehrané partie a vizuální snímky", () => ArcadeUiAndVisuals(screenshots));
+    }
+
+    private static void SudokuEngineAndDaily()
+    {
+        foreach (SudokuDifficulty diff in Enum.GetValues<SudokuDifficulty>())
+        {
+            SudokuPuzzle p = SudokuEngine.Generate(diff, seed: 100 + (int)diff);
+            Check(SudokuEngine.IsCompleteAndValid(p.Solution), $"Invalid solution for {diff}");
+            Check(SudokuEngine.CountSolutions(p.Givens, limit: 2) == 1, $"Puzzle for {diff} does not have a unique solution");
+            for (int i = 0; i < 81; i++)
+                if (p.Givens[i] != 0) Check(p.Givens[i] == p.Solution[i], $"Given at {i} disagrees with solution");
+            int clues = p.Givens.Count(v => v != 0);
+            int target = SudokuEngine.TargetClues(diff);
+            Check(clues <= target + 4 && clues >= target - 3, $"Unexpected clue count {clues} for {diff} (target {target})");
+        }
+
+        DateOnly d1 = new(2027, 1, 1);
+        DateOnly d2 = new(2027, 1, 2);
+        SudokuPuzzle dailyA = SudokuEngine.GenerateDaily(d1);
+        SudokuPuzzle dailyB = SudokuEngine.GenerateDaily(d1);
+        SudokuPuzzle dailyNext = SudokuEngine.GenerateDaily(d2);
+        Check(dailyA.DailyDate == d1 && dailyA.Givens.SequenceEqual(dailyB.Givens), "Daily Sudoku is not deterministic");
+        Check(!dailyA.Givens.SequenceEqual(dailyNext.Givens), "Different days generated identical daily Sudoku");
+        Check(SudokuEngine.CountSolutions(dailyA.Givens, 2) == 1, "Daily Sudoku does not have unique solution");
+
+        int[] conflictBoard = new int[81];
+        conflictBoard[0] = 5;
+        conflictBoard[8] = 5; // same row
+        conflictBoard[10] = 3;
+        conflictBoard[20] = 3; // same 3x3 box
+        bool[] conflicts = SudokuEngine.FindConflicts(conflictBoard);
+        Check(conflicts[0] && conflicts[8] && conflicts[10] && conflicts[20] && !conflicts[1], "Conflict detection failed");
+    }
+
+    private static void SudokuGameplay()
+    {
+        SudokuPuzzle puzzle = SudokuEngine.Generate(SudokuDifficulty.Easy, seed: 777);
+        var game = new SudokuGame(puzzle);
+
+        int emptyA = Array.FindIndex(game.Givens, v => v == 0);
+        int rowA = emptyA / 9;
+        // Find another empty cell in the same row to verify auto-clear notes
+        int emptyPeer = -1;
+        for (int c = 0; c < 9; c++)
+        {
+            int idx = rowA * 9 + c;
+            if (idx != emptyA && game.Givens[idx] == 0) { emptyPeer = idx; break; }
+        }
+        Check(emptyPeer >= 0, "Expected at least two empty cells in row");
+
+        int correctDigit = game.Solution[emptyA];
+        int wrongDigit = correctDigit == 9 ? 1 : correctDigit + 1;
+
+        // Pencil notes on peer cell
+        game.PencilMode = true;
+        Check(game.InputDigit(emptyPeer, correctDigit, autoClearNotes: true), "Adding pencil note failed");
+        Check(game.InputDigit(emptyPeer, wrongDigit, autoClearNotes: true), "Adding second pencil note failed");
+        Check((game.Notes[emptyPeer] & (1 << (correctDigit - 1))) != 0, "Expected pencil bit set");
+
+        // Place correct digit in emptyA -> auto-clears correctDigit from peer notes
+        game.PencilMode = false;
+        Check(game.InputDigit(emptyA, correctDigit, autoClearNotes: true), "Entering digit failed");
+        Check(game.Values[emptyA] == correctDigit, "Digit not stored");
+        Check((game.Notes[emptyPeer] & (1 << (correctDigit - 1))) == 0, "Peer pencil note was not auto-cleared");
+        Check((game.Notes[emptyPeer] & (1 << (wrongDigit - 1))) != 0, "Unrelated pencil note should remain");
+
+        // Undo restores both emptyA and cleared peer note
+        Check(game.Undo(), "Undo failed");
+        Check(game.Values[emptyA] == 0 && (game.Notes[emptyPeer] & (1 << (correctDigit - 1))) != 0, "Undo did not restore cleared peer note");
+
+        // Redo re-applies it
+        Check(game.Redo(), "Redo failed");
+        Check(game.Values[emptyA] == correctDigit && (game.Notes[emptyPeer] & (1 << (correctDigit - 1))) == 0, "Redo failed");
+
+        // Wrong digit increments Mistakes
+        int beforeMistakes = game.Mistakes;
+        Check(game.InputDigit(emptyPeer, game.Solution[emptyPeer] == 9 ? 1 : game.Solution[emptyPeer] + 1, autoClearNotes: false), "Wrong digit entry failed");
+        Check(game.Mistakes == beforeMistakes + 1, "Mistake counter did not increment");
+
+        // Pause blocks input
+        game.Paused = true;
+        Check(!game.ClearCell(emptyPeer), "Paused game allowed cell edit");
+        game.Paused = false;
+
+        // Hint solves selected cell
+        game.SelectedIndex = emptyPeer;
+        Check(game.ApplyHint(autoClearNotes: true), "Hint failed");
+        Check(game.Values[emptyPeer] == game.Solution[emptyPeer] && game.HintsUsed == 1, "Hint did not fill correct digit");
+
+        // Restart clears user entries
+        Check(game.Restart(), "Restart failed");
+        Check(game.Values[emptyA] == 0 && game.Notes[emptyPeer] == 0, "Restart did not clear entries");
+
+        // Complete the entire board
+        for (int i = 0; i < 81; i++)
+            if (!game.IsGiven(i)) game.InputDigit(i, game.Solution[i], autoClearNotes: false);
+        Check(game.Completed, "Game was not marked completed after solving all cells");
+    }
+
+    private static void ArcadePersistenceAndBackupV2()
+    {
+        using var tempA = new TempDir();
+        using var tempB = new TempDir();
+
+        var storeA = new ArcadeStore(tempA.Root);
+        var (doc, err, canSave) = storeA.Load();
+        Check(err is null && canSave, "Fresh store load failed: " + err);
+
+        var game = new SudokuGame(SudokuEngine.GenerateDaily(new DateOnly(2027, 1, 1)));
+        game.ElapsedSeconds = 142;
+        int empty = Array.FindIndex(game.Givens, v => v == 0);
+        game.InputDigit(empty, game.Solution[empty], autoClearNotes: true);
+
+        ArcadeDocument toSave = doc with
+        {
+            SudokuStats = doc.SudokuStats
+                .RecordWin(SudokuDifficulty.Easy, 95, null)
+                .RecordWin(SudokuDifficulty.Medium, 210, new DateOnly(2026, 12, 31)),
+            ActiveSudoku = game.ToSaved()
+        };
+        Check(storeA.Save(toSave, out string? saveErr), "Save failed: " + saveErr);
+
+        var reloaded = new ArcadeStore(tempA.Root).ReadSnapshot();
+        Check(reloaded.SudokuStats.TotalWon == 2 && reloaded.SudokuStats.Easy.BestSeconds == 95, "Stats round-trip failed");
+        Check(reloaded.ActiveSudoku is { ElapsedSeconds: 142 } && reloaded.ActiveSudoku.Values[empty] == game.Solution[empty],
+            "Active game round-trip failed");
+
+        // Backup V2 capture + Merge restore into tempB that already has a different win
+        var storeB = new ArcadeStore(tempB.Root);
+        storeB.Load();
+        ArcadeDocument localB = ArcadeDocument.Empty with
+        {
+            SudokuStats = ArcadeDocument.Empty.SudokuStats
+                .RecordWin(SudokuDifficulty.Easy, 80, null)
+                .RecordWin(SudokuDifficulty.Hard, 350, new DateOnly(2027, 1, 1))
+        };
+        Check(storeB.Save(localB, out saveErr), "Local B save failed: " + saveErr);
+
+        BackupAdapter adapter = ArcadeTransfer.Backup(tempA.Root);
+        Check(adapter.Id == ArcadeStore.ComponentId && adapter.PayloadVersion == ArcadeTransfer.PayloadVersion, "Adapter metadata mismatch");
+        JsonElement payloadEl = JsonSerializer.SerializeToElement(reloaded, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        var component = new BackupComponent(adapter.Id, adapter.PayloadVersion, payloadEl, BackupComponentStatus.Supported);
+
+        IRestoreTarget targetB = ArcadeTransfer.Restore(tempB.Root);
+        TargetPreview mergePreview = targetB.Plan(component, RestoreMode.Merge, [], new PathRemapper([]));
+        ArcadeDocument merged = ArcadeDocument.Decode(mergePreview.Candidate);
+        Check(merged.SudokuStats.Easy.BestSeconds == 80, "Merge did not keep faster Easy best time");
+        Check(merged.SudokuStats.Medium.Won == 1 && merged.SudokuStats.Hard.Won == 1, "Merge lost difficulty wins");
+        Check(merged.SudokuStats.CompletedDailies.Count == 2, "Merge did not union completed dailies");
+        Check(merged.ActiveSudoku is { ElapsedSeconds: 142 }, "Merge did not preserve incoming active game when local had none");
+
+        TargetPreview replacePreview = targetB.Plan(component, RestoreMode.Replace, [], new PathRemapper([]));
+        ArcadeDocument replaced = ArcadeDocument.Decode(replacePreview.Candidate);
+        Check(replaced.SudokuStats.Easy.BestSeconds == 95 && replaced.SudokuStats.Hard.Won == 0, "Replace did not replace stats");
+    }
+
+    private static void ArcadeUiAndVisuals(string? screenshots)
+    {
+        using var temp = new TempDir();
+        string dataRoot = temp.Root;
+        var fixedTime = new FixedTimeProvider(new DateTimeOffset(2027, 1, 1, 20, 30, 0, TimeSpan.FromHours(1)));
+
+        // Session 1: verify Home card, open Arcade, interact, capture Dark/Light/840/Paused/Victory shots, start Daily and close
+        {
+            using var tasks = new TaskService();
+            using var arcade = new ArcadeModule(null, fixedTime);
+            using var memoir = new MemoirModule(null, (_, _) => false);
+            using var kalendar = new KalendarModule();
+            using var host = new ModuleHost([kalendar, memoir, arcade], new HubPaths(dataRoot), tasks);
+            using var form = new MainForm(host, tasks, new ShellSettingsStore(dataRoot));
+            form.Bounds = new Rectangle(40, 40, 1280, 860);
+            form.Show();
+            Pump();
+
+            // Verify Home category "Zábava a minihry" and Arcade card
+            Check(Descendants(form).OfType<Label>().Any(l => l.Text == "Zábava a minihry"),
+                "Home missing 'Zábava a minihry' category");
+            Capture(form, screenshots, "arcade-home-dark.png");
+            form.SetTheme(HubTheme.Light);
+            Pump();
+            Capture(form, screenshots, "arcade-home-light.png");
+            form.SetTheme(HubTheme.Dark);
+            Pump();
+
+            // Open Arcade tab
+            form.OpenModule(ArcadeModule.Id);
+            Pump();
+            Check(form.ActiveModuleId == ArcadeModule.Id, "Arcade tab did not activate");
+            ArcadeWorkspace ws = arcade.Workspace ?? throw new InvalidOperationException("ArcadeWorkspace missing");
+
+            ws.StartNewGame(SudokuDifficulty.Medium, seed: 42);
+            Pump();
+
+            // Populate a few cells to showcase rich visuals: correct user digits, pencil notes, and 1 conflict
+            SudokuGame game = ws.CurrentGame;
+            var empties = Enumerable.Range(0, 81).Where(i => !game.IsGiven(i)).ToArray();
+            game.InputDigit(empties[0], game.Solution[empties[0]], autoClearNotes: true);
+            game.InputDigit(empties[1], game.Solution[empties[1]], autoClearNotes: true);
+            game.InputDigit(empties[2], game.Solution[empties[2]], autoClearNotes: true);
+
+            // Add pencil notes on empties[3] and empties[4]
+            game.ToggleNote(empties[3], 1);
+            game.ToggleNote(empties[3], 4);
+            game.ToggleNote(empties[3], 7);
+            game.ToggleNote(empties[3], 9);
+            game.ToggleNote(empties[4], 2);
+            game.ToggleNote(empties[4], 5);
+
+            // Add a deliberate conflict on empties[5] matching a given in its row
+            int row5 = empties[5] / 9;
+            int conflictingDigit = Enumerable.Range(0, 9).Select(c => game.Values[row5 * 9 + c]).First(v => v > 0);
+            game.InputDigit(empties[5], conflictingDigit, autoClearNotes: false);
+
+            // Select empties[0] so same-number highlight lights up matching digits across the board!
+            game.SelectedIndex = empties[0];
+            game.ElapsedSeconds = 187;
+            ws.Board.Invalidate();
+            Pump();
+
+            Capture(form, screenshots, "arcade-sudoku-dark-1280.png");
+
+            form.SetTheme(HubTheme.Light);
+            Pump();
+            Capture(form, screenshots, "arcade-sudoku-light-1280.png");
+
+            form.SetTheme(HubTheme.Dark);
+            form.Size = new Size(840, 600);
+            Pump();
+            Capture(form, screenshots, "arcade-sudoku-dark-840.png");
+
+            form.Size = new Size(1280, 860);
+            Pump();
+
+            // Pause visual
+            FluentButton pauseBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuPause");
+            pauseBtn.PerformClick();
+            Pump();
+            Check(game.Paused, "Pause button did not pause game");
+            Capture(form, screenshots, "arcade-sudoku-paused-dark.png");
+            pauseBtn.PerformClick();
+            Pump();
+
+            // Solve remaining cells via Hint -> verify Victory state & stats
+            while (!game.Completed)
+            {
+                if (!game.ApplyHint(autoClearNotes: true)) break;
+            }
+            // Trigger workspace victory bookkeeping via one final Hint or direct check:
+            ws.StartNewGame(SudokuDifficulty.Easy, seed: 99);
+            SudokuGame quick = ws.CurrentGame;
+            var quickEmpty = Enumerable.Range(0, 81).Where(i => !quick.IsGiven(i)).ToArray();
+            for (int k = 0; k < quickEmpty.Length - 1; k++)
+                quick.InputDigit(quickEmpty[k], quick.Solution[quickEmpty[k]], autoClearNotes: false);
+            quick.SelectedIndex = quickEmpty[^1];
+            quick.ElapsedSeconds = 94;
+            FluentButton hintBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuHint");
+            hintBtn.PerformClick();
+            Pump();
+            Check(quick.Completed && ws.Document.SudokuStats.TotalWon == 1, "Victory did not record win in workspace");
+            Capture(form, screenshots, "arcade-sudoku-victory-dark.png");
+
+            // Now start Daily Challenge, place 1 digit, close Shell -> verify auto-save restores on next launch
+            FluentButton dailyBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuDaily");
+            dailyBtn.PerformClick();
+            Pump();
+            SudokuGame daily = ws.CurrentGame;
+            Check(daily.DailyDate == new DateOnly(2027, 1, 1), "Daily button did not start today's challenge");
+            int firstDailyEmpty = Array.FindIndex(daily.Givens, v => v == 0);
+            daily.SelectedIndex = firstDailyEmpty;
+            FluentButton digitBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuNum" + daily.Solution[firstDailyEmpty]);
+            digitBtn.PerformClick();
+            Pump();
+
+            form.Close();
+            Pump(() => form.IsDisposed);
+        }
+
+        // Session 2: reopen Arcade and verify Daily progress + stats persisted
+        {
+            using var tasks = new TaskService();
+            using var arcade = new ArcadeModule(null, fixedTime);
+            using var host = new ModuleHost([arcade], new HubPaths(dataRoot), tasks);
+            using var form = new MainForm(host, tasks, new ShellSettingsStore(dataRoot));
+            form.Show();
+            form.OpenModule(ArcadeModule.Id);
+            Pump();
+            ArcadeWorkspace ws = arcade.Workspace!;
+            Check(ws.CurrentGame.DailyDate == new DateOnly(2027, 1, 1), "Saved daily game was not restored on reopen");
+            int firstDailyEmpty = Array.FindIndex(ws.CurrentGame.Givens, v => v == 0);
+            Check(ws.CurrentGame.Values[firstDailyEmpty] == ws.CurrentGame.Solution[firstDailyEmpty],
+                "Saved digit in daily game was not restored");
+            Check(ws.Document.SudokuStats.TotalWon == 1, "Saved win count was not restored");
+            form.Close();
+            Pump(() => form.IsDisposed);
+        }
+    }
+
+    private static void Capture(Form form, string? folder, string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        Directory.CreateDirectory(folder);
+        form.Refresh();
+        Pump();
+        using var bmp = new Bitmap(Math.Max(1, form.Width), Math.Max(1, form.Height), PixelFormat.Format32bppArgb);
+        using (Graphics g = Graphics.FromImage(bmp))
+        {
+            nint hdc = g.GetHdc();
+            try { PrintWindow(form.Handle, hdc, 2); }
+            finally { g.ReleaseHdc(hdc); }
+        }
+        bmp.Save(Path.Combine(folder, fileName), ImageFormat.Png);
+    }
+
+    private static void Pump(Func<bool>? until = null, int timeoutMs = 4000)
+    {
+        var sw = Stopwatch.StartNew();
+        do
+        {
+            Application.DoEvents();
+            if (until is null || until()) return;
+            Thread.Sleep(15);
+        } while (sw.ElapsedMilliseconds < timeoutMs);
+    }
+
+    private static IEnumerable<Control> Descendants(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            yield return child;
+            foreach (Control grand in Descendants(child)) yield return grand;
+        }
+    }
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.CreateCustomTimeZone("Fixed", now.Offset, "Fixed", "Fixed");
+    }
+
+    private sealed class TempDir : IDisposable
+    {
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "RadimHub-arcade-" + Guid.NewGuid().ToString("N"));
+        public TempDir() => Directory.CreateDirectory(Root);
+        public void Dispose()
+        {
+            try { if (Directory.Exists(Root)) Directory.Delete(Root, recursive: true); } catch { }
+        }
+    }
+}
