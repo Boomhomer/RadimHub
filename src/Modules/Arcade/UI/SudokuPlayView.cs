@@ -7,41 +7,36 @@ using RadimHub.VisualIdentity;
 namespace RadimHub.Modules.Arcade.UI;
 
 /// <summary>
-/// Clean, centered Sudoku gameplay view: slim top bar, large centered 9×9 board, floating MS Office style
-/// 3×3 cell number picker on cell click, slim bottom action toolbar and subtle remaining-digit strip.
+/// Premium Sudoku play stage: ambient glowing backdrop, switchable board themes,
+/// game HUD pills, elevated 3D 9×9 board, floating pointer cell picker,
+/// vector icon action bar and circular remaining-digit progress rings.
 /// </summary>
 internal sealed class SudokuPlayView : Panel
 {
     private readonly Panel _topBar = new() { Name = "SudokuTopBar", Dock = DockStyle.Top };
     private readonly FluentButton _backBtn = new() { Name = "SudokuBackToSetup", Text = "← Zpět" };
     private readonly Label _heading = new() { Name = "SudokuHeading", AutoSize = true, UseMnemonic = false };
-    private readonly Label _metaLabel = new() { Name = "SudokuMeta", AutoSize = true, UseMnemonic = false };
     private readonly Label _timerLabel = new() { Name = "SudokuTimer", AutoSize = true, UseMnemonic = false };
     private readonly FluentButton _pauseBtn = new() { Name = "SudokuPause", Text = "Pauza", AccessibleName = "Pozastavit nebo pokračovat" };
+    private readonly FluentButton _themeBtn = new() { Name = "SudokuThemeBtn", Text = "Vzhled ▾", AccessibleName = "Výběr barevného motivu desky Sudoku" };
     private readonly FluentButton _optionsBtn = new() { Name = "SudokuOptionsBtn", Text = "Možnosti ▾", AccessibleName = "Možnosti zobrazení Sudoku" };
     private readonly FluentButton _newSetupBtn = new() { Name = "SudokuNewSetupBtn", Text = "Nová hra…" };
+
+    private readonly ContextMenuStrip _themeMenu = new() { Name = "SudokuThemeMenu" };
+    private readonly List<(string Id, ToolStripMenuItem Item)> _themeItems = [];
+
     private readonly ContextMenuStrip _optionsMenu = new() { Name = "SudokuOptionsMenu" };
     private readonly ToolStripMenuItem _miSame = new("Zvýraznit stejná čísla") { CheckOnClick = true };
     private readonly ToolStripMenuItem _miConflicts = new("Zvýraznit konflikty") { CheckOnClick = true };
     private readonly ToolStripMenuItem _miAutoNotes = new("Čistit poznámky automaticky") { CheckOnClick = true };
     private readonly ToolStripMenuItem _miTimer = new("Zobrazit stopky") { CheckOnClick = true };
 
-    private readonly Panel _arena = new() { Name = "SudokuArena", Dock = DockStyle.Fill };
-    private readonly Label _modeStatusLabel = new() { Name = "SudokuModeStatus", AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
-    private readonly Label _progressLabel = new() { Name = "SudokuProgressLabel", AutoSize = true, UseMnemonic = false };
-    private readonly ProgressStrip _progressBar = new();
+    private readonly GameStagePanel _stage = new() { Name = "SudokuArena", Dock = DockStyle.Fill };
+    private readonly SudokuHudStrip _hud = new();
     private readonly SudokuBoardControl _board = new();
     private readonly SudokuCellPicker _picker = new();
-
-    private readonly ToolbarCard _actionBar = new();
-    private readonly FluentButton _pencilBtn = new() { Name = "SudokuPencil", Text = "Tužka (N)" };
-    private readonly FluentButton _eraseBtn = new() { Name = "SudokuErase", Text = "Smazat" };
-    private readonly FluentButton _undoBtn = new() { Name = "SudokuUndo", Text = "Zpět" };
-    private readonly FluentButton _redoBtn = new() { Name = "SudokuRedo", Text = "Znovu" };
-    private readonly FluentButton _hintBtn = new() { Name = "SudokuHint", Text = "Nápověda" };
-    private readonly FluentButton _restartBtn = new() { Name = "SudokuRestart", Text = "Restart" };
-
-    private readonly RemainingStrip _remainingStrip = new();
+    private readonly SudokuIconToolbar _actionBar = new();
+    private readonly SudokuDigitRings _digitRings = new();
     private readonly Label _notice = new() { Name = "ArcadeNotice", AutoSize = false, Visible = false, UseMnemonic = false, TextAlign = ContentAlignment.MiddleCenter };
 
     private SudokuGame? _game;
@@ -70,10 +65,16 @@ internal sealed class SudokuPlayView : Panel
         DoubleBuffered = true;
 
         _heading.Font = new Font("Segoe UI", 12.5f, FontStyle.Bold);
-        _timerLabel.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
-        _metaLabel.Font = new Font("Segoe UI", 9.3f);
-        _modeStatusLabel.Font = new Font("Segoe UI", 9f);
-        _progressLabel.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+        _timerLabel.Font = new Font("Segoe UI", 13.5f, FontStyle.Bold);
+
+        foreach (var (id, label, swatch) in SudokuVisualThemes.All)
+        {
+            var mi = new ToolStripMenuItem(label) { Image = CreateSwatchIcon(swatch) };
+            string capturedId = id;
+            mi.Click += (_, _) => SelectBoardTheme(capturedId);
+            _themeItems.Add((id, mi));
+            _themeMenu.Items.Add(mi);
+        }
 
         _optionsMenu.Items.AddRange([_miSame, _miConflicts, _miAutoNotes, _miTimer]);
         foreach (ToolStripMenuItem item in new[] { _miSame, _miConflicts, _miAutoNotes, _miTimer })
@@ -82,22 +83,22 @@ internal sealed class SudokuPlayView : Panel
         _backBtn.Click += (_, _) => { _picker.HidePicker(); BackToSetupRequested?.Invoke(); };
         _newSetupBtn.Click += (_, _) => { _picker.HidePicker(); BackToSetupRequested?.Invoke(); };
         _pauseBtn.Click += (_, _) => { _picker.HidePicker(); PauseToggleRequested?.Invoke(); };
+        _themeBtn.Click += (_, _) => { _picker.HidePicker(); _themeMenu.Show(_themeBtn, new Point(0, _themeBtn.Height)); };
         _optionsBtn.Click += (_, _) => { _picker.HidePicker(); _optionsMenu.Show(_optionsBtn, new Point(0, _optionsBtn.Height)); };
 
-        _topBar.Controls.AddRange([_backBtn, _heading, _metaLabel, _timerLabel, _pauseBtn, _optionsBtn, _newSetupBtn]);
+        _topBar.Controls.AddRange([_backBtn, _heading, _timerLabel, _pauseBtn, _themeBtn, _optionsBtn, _newSetupBtn]);
         _topBar.Layout += (_, _) => LayoutTopBar();
 
-        _pencilBtn.Click += (_, _) => TogglePencilRequested?.Invoke();
-        _eraseBtn.Click += (_, _) => { _picker.HidePicker(); EraseRequested?.Invoke(); };
-        _undoBtn.Click += (_, _) => { _picker.HidePicker(); UndoRequested?.Invoke(); };
-        _redoBtn.Click += (_, _) => { _picker.HidePicker(); RedoRequested?.Invoke(); };
-        _hintBtn.Click += (_, _) => { _picker.HidePicker(); HintRequested?.Invoke(); };
-        _restartBtn.Click += (_, _) => { _picker.HidePicker(); RestartRequested?.Invoke(); };
-
-        _actionBar.Controls.AddRange([_pencilBtn, _eraseBtn, _undoBtn, _redoBtn, _hintBtn, _restartBtn]);
-        _actionBar.Layout += (_, _) => LayoutActionBar();
+        // Icon toolbar wiring
+        _actionBar.PencilClicked += () => TogglePencilRequested?.Invoke();
+        _actionBar.EraseClicked += () => { _picker.HidePicker(); EraseRequested?.Invoke(); };
+        _actionBar.UndoClicked += () => { _picker.HidePicker(); UndoRequested?.Invoke(); };
+        _actionBar.RedoClicked += () => { _picker.HidePicker(); RedoRequested?.Invoke(); };
+        _actionBar.HintClicked += () => { _picker.HidePicker(); HintRequested?.Invoke(); };
+        _actionBar.RestartClicked += () => { _picker.HidePicker(); RestartRequested?.Invoke(); };
 
         // Board & floating picker wiring
+        _board.CellSelected += _ => _digitRings.UpdateState(_game);
         _board.CellClicked += OnBoardCellClicked;
         _board.OutsideClicked += () => _picker.HidePicker();
         _board.EscapeRequested += () => _picker.HidePicker();
@@ -132,8 +133,9 @@ internal sealed class SudokuPlayView : Panel
                 TogglePencilRequested?.Invoke();
         };
         _picker.DismissRequested += () => { _picker.HidePicker(); _board.Focus(); };
+        _picker.VisibilityOrBoundsChanged += () => _stage.Invalidate();
 
-        _remainingStrip.DigitClicked += digit =>
+        _digitRings.DigitClicked += digit =>
         {
             if (_game is null || _game.Paused || _game.Completed) return;
             _picker.HidePicker();
@@ -142,11 +144,13 @@ internal sealed class SudokuPlayView : Panel
             _board.Focus();
         };
 
-        _arena.MouseDown += (_, _) => _picker.HidePicker();
-        _arena.Controls.AddRange([_picker, _modeStatusLabel, _progressLabel, _progressBar, _board, _actionBar, _remainingStrip, _notice]);
-        _arena.Layout += (_, _) => LayoutArena();
+        _stage.Picker = _picker;
+        _stage.Board = _board;
+        _stage.MouseDown += (_, _) => _picker.HidePicker();
+        _stage.Controls.AddRange([_picker, _hud, _board, _actionBar, _digitRings, _notice]);
+        _stage.Layout += (_, _) => LayoutStage();
 
-        Controls.Add(_arena);
+        Controls.Add(_stage);
         Controls.Add(_topBar);
     }
 
@@ -161,13 +165,31 @@ internal sealed class SudokuPlayView : Panel
         if (forcePencil && !_game.PencilMode) TogglePencilRequested?.Invoke();
         Rectangle cellInBoard = _board.CellBounds(cellIndex);
         if (cellInBoard.IsEmpty) return;
-        Rectangle cellInArena = new(
+        Rectangle cellInStage = new(
             _board.Left + cellInBoard.Left,
             _board.Top + cellInBoard.Top,
             cellInBoard.Width,
             cellInBoard.Height);
-        _picker.ShowForCell(_game, cellIndex, _game.PencilMode, cellInArena, _arena.ClientRectangle);
+        _picker.ShowForCell(_game, cellIndex, _game.PencilMode, cellInStage, _stage.ClientRectangle);
+        _digitRings.UpdateState(_game);
     }
+
+    internal void TriggerHint()
+    {
+        _picker.HidePicker();
+        HintRequested?.Invoke();
+    }
+
+    internal void SelectBoardTheme(string themeId)
+    {
+        string normalized = SudokuVisualThemes.Normalize(themeId);
+        if (_prefs.BoardTheme == normalized) return;
+        _prefs = _prefs with { BoardTheme = normalized };
+        ApplyBoardVisualTheme();
+        PreferencesChanged?.Invoke(_prefs);
+    }
+
+    public void NotifyMoveFeedback(int cellIndex) => _board.NotifyMoveFeedback(cellIndex);
 
     private void OnBoardCellClicked(int cellIndex, MouseButtons button)
     {
@@ -178,11 +200,9 @@ internal sealed class SudokuPlayView : Panel
         }
         if (_game.IsGiven(cellIndex))
         {
-            // Clicking a fixed given digit closes picker and highlights matching digits on the board.
             _picker.HidePicker();
             return;
         }
-        // Toggle off if left-clicking the exact cell already hosting the picker.
         if (button == MouseButtons.Left && _picker.Visible && _picker.CellIndex == cellIndex)
         {
             _picker.HidePicker();
@@ -194,21 +214,22 @@ internal sealed class SudokuPlayView : Panel
     public void Bind(SudokuGame game, ArcadePreferences prefs)
     {
         _game = game;
-        _prefs = prefs;
+        _prefs = prefs with { BoardTheme = SudokuVisualThemes.Normalize(prefs.BoardTheme) };
         _picker.HidePicker();
         _board.Game = game;
-        _board.Preferences = prefs;
+        _board.Preferences = _prefs;
 
         _syncingMenu = true;
         try
         {
-            _miSame.Checked = prefs.HighlightSameNumbers;
-            _miConflicts.Checked = prefs.HighlightConflicts;
-            _miAutoNotes.Checked = prefs.AutoClearNotes;
-            _miTimer.Checked = prefs.ShowTimer;
+            _miSame.Checked = _prefs.HighlightSameNumbers;
+            _miConflicts.Checked = _prefs.HighlightConflicts;
+            _miAutoNotes.Checked = _prefs.AutoClearNotes;
+            _miTimer.Checked = _prefs.ShowTimer;
         }
         finally { _syncingMenu = false; }
 
+        ApplyBoardVisualTheme();
         RefreshState();
     }
 
@@ -222,46 +243,23 @@ internal sealed class SudokuPlayView : Panel
     public void RefreshState()
     {
         if (_game is null) return;
-        ControlTokens tokens = ControlTokens.For(_dark);
-        Color accent = ModuleIdentity.For(ArcadeModule.Id).AccentFor(_dark);
-        Color onAccent = _dark ? ControlTokens.Dark.Canvas : Color.White;
 
         _heading.Text = _game.DailyDate is { } d
             ? $"Denní výzva · {d:d. M. yyyy}"
             : $"Sudoku · {SudokuEngine.DifficultyLabel(_game.Difficulty)}";
         _timerLabel.Visible = _prefs.ShowTimer;
         _timerLabel.Text = FormatTime(_game.ElapsedSeconds);
-        _metaLabel.Text = $"Chyby: {_game.Mistakes}  ·  Nápovědy: {_game.HintsUsed}";
-
-        int filled = _game.Values.Count(v => v > 0);
-        _progressLabel.Text = $"{filled} / 81";
-        _progressBar.Progress = filled / 81f;
-        _modeStatusLabel.Text = _game.Paused
-            ? "Pozastaveno"
-            : _game.Completed
-                ? "Vyřešeno!"
-                : _game.PencilMode
-                    ? "Tužka zapnuta · klikněte do buňky pro poznámky"
-                    : "Klikněte do buňky pro výběr čísla · klávesy 1–9";
 
         _pauseBtn.Text = _game.Paused ? "Pokračovat" : "Pauza";
         _pauseBtn.Enabled = !_game.Completed;
-        _undoBtn.Enabled = _game.CanUndo && !_game.Paused;
-        _redoBtn.Enabled = _game.CanRedo && !_game.Paused;
-        _hintBtn.Enabled = !_game.Completed && !_game.Paused;
-        _eraseBtn.Enabled = !_game.Completed && !_game.Paused;
-        _restartBtn.Enabled = !_game.Completed && !_game.Paused;
 
-        _pencilBtn.Primary = _game.PencilMode;
-        _pencilBtn.Text = _game.PencilMode ? "Tužka: ZAP" : "Tužka (N)";
-        _pencilBtn.ForeColor = _game.PencilMode ? onAccent : tokens.Text;
-        _pencilBtn.Accent = accent;
-        _pencilBtn.Invalidate();
+        _hud.UpdateState(_game);
+        _actionBar.UpdateState(_game);
+        _digitRings.UpdateState(_game);
 
         if (_game.Paused || _game.Completed) _picker.HidePicker();
         else if (_picker.Visible) _picker.SyncState(_game, _game.PencilMode);
 
-        _remainingStrip.UpdateGame(_game);
         _board.Preferences = _prefs;
         _board.Invalidate();
         LayoutTopBar();
@@ -276,20 +274,25 @@ internal sealed class SudokuPlayView : Panel
     public void ApplyTheme(bool dark)
     {
         _dark = dark;
-        ControlTokens t = ControlTokens.For(dark);
-        Color accent = ModuleIdentity.For(ArcadeModule.Id).AccentFor(dark);
-        Color onAccent = dark ? ControlTokens.Dark.Canvas : Color.White;
+        ApplyBoardVisualTheme();
+    }
 
-        BackColor = _arena.BackColor = t.Canvas;
+    private void ApplyBoardVisualTheme()
+    {
+        ControlTokens t = ControlTokens.For(_dark);
+        string boardTheme = SudokuVisualThemes.Normalize(_prefs.BoardTheme);
+        SudokuVisualPalette pal = SudokuVisualThemes.Resolve(boardTheme, _dark);
+        Color accent = pal.Accent;
+        Color onAccent = pal.OnAccent;
+
+        BackColor = pal.StageBottom;
         _topBar.BackColor = t.Panel;
-        _actionBar.ApplyTheme(dark);
-        _progressBar.ApplyTheme(dark, accent);
-        _remainingStrip.ApplyTheme(dark);
-        _picker.ApplyTheme(dark);
-
-        _heading.ForeColor = _timerLabel.ForeColor = _progressLabel.ForeColor = t.Text;
-        _metaLabel.ForeColor = _modeStatusLabel.ForeColor = t.Muted;
+        _heading.ForeColor = _timerLabel.ForeColor = t.Text;
         _notice.ForeColor = t.Error;
+
+        _themeBtn.Text = $"Vzhled: {SudokuVisualThemes.LabelFor(boardTheme)} ▾";
+        foreach (var (id, mi) in _themeItems)
+            mi.Checked = id == boardTheme;
 
         void StyleBtn(FluentButton b, bool primary, Color bg)
         {
@@ -302,20 +305,28 @@ internal sealed class SudokuPlayView : Panel
 
         StyleBtn(_backBtn, false, t.Panel);
         StyleBtn(_pauseBtn, false, t.Panel);
+        StyleBtn(_themeBtn, false, t.Panel);
         StyleBtn(_optionsBtn, false, t.Panel);
         StyleBtn(_newSetupBtn, true, t.Panel);
 
-        StyleBtn(_pencilBtn, _game?.PencilMode == true, t.Panel);
-        foreach (FluentButton b in new[] { _eraseBtn, _undoBtn, _redoBtn, _hintBtn, _restartBtn })
-            StyleBtn(b, false, t.Panel);
+        var renderer = new ToolStripProfessionalRenderer(new MenuColors(t, accent));
+        foreach (ContextMenuStrip menu in new[] { _optionsMenu, _themeMenu })
+        {
+            menu.Renderer = renderer;
+            menu.BackColor = t.Panel;
+            menu.ForeColor = t.Text;
+            foreach (ToolStripItem item in menu.Items) item.ForeColor = t.Text;
+        }
 
-        _optionsMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors(t, accent));
-        _optionsMenu.BackColor = t.Panel;
-        _optionsMenu.ForeColor = t.Text;
-        foreach (ToolStripItem item in _optionsMenu.Items) item.ForeColor = t.Text;
+        _stage.ApplyTheme(_dark, boardTheme);
+        _hud.ApplyTheme(_dark, boardTheme);
+        _board.Preferences = _prefs;
+        _board.ApplyTheme(_dark);
+        _picker.ApplyTheme(_dark, boardTheme);
+        _actionBar.ApplyTheme(_dark, boardTheme);
+        _digitRings.ApplyTheme(_dark, boardTheme);
 
-        _board.ApplyTheme(dark);
-        if (_game is not null) RefreshState();
+        LayoutTopBar();
         Invalidate(true);
     }
 
@@ -326,7 +337,8 @@ internal sealed class SudokuPlayView : Panel
             HighlightSameNumbers: _miSame.Checked,
             HighlightConflicts: _miConflicts.Checked,
             AutoClearNotes: _miAutoNotes.Checked,
-            ShowTimer: _miTimer.Checked);
+            ShowTimer: _miTimer.Checked,
+            BoardTheme: SudokuVisualThemes.Normalize(_prefs.BoardTheme));
         _board.Preferences = _prefs;
         _timerLabel.Visible = _prefs.ShowTimer;
         LayoutTopBar();
@@ -339,7 +351,7 @@ internal sealed class SudokuPlayView : Panel
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
-        _topBar.Height = Px(Width < Px(700) ? 90 : 54);
+        _topBar.Height = Px(Width < Px(780) ? 90 : 54);
         _picker.HidePicker();
     }
 
@@ -348,110 +360,102 @@ internal sealed class SudokuPlayView : Panel
         int w = _topBar.ClientSize.Width;
         int pad = Px(14);
         int ctrlH = Px(34);
-        bool twoRows = w < Px(700);
+        bool twoRows = w < Px(780);
         int row1Y = twoRows ? Px(8) : (_topBar.Height - ctrlH) / 2;
 
-        int backW = Px(76);
+        int backW = Px(74);
         _backBtn.SetBounds(pad, row1Y, backW, ctrlH);
         _heading.Location = new Point(_backBtn.Right + Px(12), row1Y + (ctrlH - _heading.PreferredHeight) / 2);
+
+        int themeW = Math.Max(Px(122), TextRenderer.MeasureText(_themeBtn.Text, _themeBtn.Font).Width + Px(24));
+        int optW = Px(94);
+        int newW = Px(92);
+        int pauseW = Px(84);
 
         if (!twoRows)
         {
             int right = w - pad;
-            int newW = Px(94), optW = Px(96), pauseW = Px(88);
             _newSetupBtn.SetBounds(right - newW, row1Y, newW, ctrlH); right -= newW + Px(8);
             _optionsBtn.SetBounds(right - optW, row1Y, optW, ctrlH); right -= optW + Px(8);
+            _themeBtn.SetBounds(right - themeW, row1Y, themeW, ctrlH); right -= themeW + Px(8);
             _pauseBtn.SetBounds(right - pauseW, row1Y, pauseW, ctrlH); right -= pauseW + Px(12);
 
             if (_timerLabel.Visible)
             {
                 int tw = Math.Max(Px(52), _timerLabel.PreferredWidth);
                 _timerLabel.Location = new Point(right - tw, row1Y + (ctrlH - _timerLabel.PreferredHeight) / 2);
-                right -= tw + Px(14);
             }
-            _metaLabel.Visible = right - _heading.Right > Px(155);
-            if (_metaLabel.Visible)
-                _metaLabel.Location = new Point(_heading.Right + Px(16), row1Y + (ctrlH - _metaLabel.PreferredHeight) / 2);
         }
         else
         {
             int right = w - pad;
-            int pauseW = Px(84);
-            _pauseBtn.SetBounds(right - pauseW, row1Y, pauseW, ctrlH); right -= pauseW + Px(8);
+            _pauseBtn.SetBounds(right - pauseW, row1Y, pauseW, ctrlH); right -= pauseW + Px(10);
             if (_timerLabel.Visible)
             {
                 int tw = Math.Max(Px(52), _timerLabel.PreferredWidth);
                 _timerLabel.Location = new Point(right - tw, row1Y + (ctrlH - _timerLabel.PreferredHeight) / 2);
             }
-            _metaLabel.Visible = false;
 
             int row2Y = row1Y + ctrlH + Px(6);
-            int optW = Px(96), newW = Px(94);
-            _optionsBtn.SetBounds(pad, row2Y, optW, ctrlH);
+            _themeBtn.SetBounds(pad, row2Y, themeW, ctrlH);
+            _optionsBtn.SetBounds(_themeBtn.Right + Px(8), row2Y, optW, ctrlH);
             _newSetupBtn.SetBounds(_optionsBtn.Right + Px(8), row2Y, newW, ctrlH);
         }
     }
 
-    private void LayoutArena()
+    private void LayoutStage()
     {
-        int w = _arena.ClientSize.Width;
-        int h = _arena.ClientSize.Height;
-        int padX = Px(16), padY = Px(12);
+        int w = _stage.ClientSize.Width;
+        int h = _stage.ClientSize.Height;
+        int padX = Px(16), padY = Px(10);
 
-        int headerH = Px(28);
-        int actionH = Px(48);
-        int stripH = Px(36);
-        int gaps = Px(8 + 10 + 8);
-        bool showStrip = h >= Px(450);
+        int hudH = Px(34);
+        int actionH = Px(58);
+        int ringsH = Px(50);
+        bool showRings = h >= Px(470);
+        int gaps = Px(4) + Px(4) + (showRings ? Px(6) : 0);
 
-        int reservedH = headerH + actionH + (showStrip ? stripH : 0) + gaps + padY * 2;
-        int maxBoardH = Math.Max(Px(252), h - reservedH);
-        int maxBoardW = Math.Max(Px(252), w - padX * 2);
-        int boardSide = Math.Min(Math.Min(maxBoardH, maxBoardW), Px(580));
+        int reservedH = hudH + actionH + (showRings ? ringsH : 0) + gaps + padY * 2;
+        int maxBoardH = Math.Max(Px(270), h - reservedH);
+        int maxBoardW = Math.Max(Px(270), w - padX * 2);
+        int boardOuter = Math.Min(Math.Min(maxBoardH, maxBoardW), Px(600));
 
-        // Toolbar width matches board (with a sensible floor so 6 buttons never clip text)
-        int barW = Math.Min(maxBoardW, Math.Max(boardSide, Px(528)));
-        int totalH = headerH + Px(8) + boardSide + Px(10) + actionH + (showStrip ? Px(8) + stripH : 0);
+        // Actual visual bezel width inside SudokuBoardControl (subtracting shadow margin)
+        int shadowPad = Px(14);
+        int visualBoardW = Math.Max(Px(240), boardOuter - shadowPad * 2);
+        int hudW = Math.Min(maxBoardW, Math.Max(visualBoardW, Px(420)));
+        int barW = Math.Min(maxBoardW, Math.Max(visualBoardW, Px(490)));
+
+        int totalH = hudH + Px(2) + boardOuter + Px(2) + actionH + (showRings ? Px(6) + ringsH : 0);
         int top = Math.Max(padY, (h - totalH) / 2);
 
-        int boardLeft = (w - boardSide) / 2;
-        int barLeft = (w - barW) / 2;
+        _hud.SetBounds((w - hudW) / 2, top, hudW, hudH);
+        int boardTop = top + hudH + Px(2);
+        _board.SetBounds((w - boardOuter) / 2, boardTop, boardOuter, boardOuter);
 
-        // Progress header aligned to board width without overlapping right-aligned counter
-        int progW = _progressLabel.PreferredWidth;
-        int statusW = Math.Max(Px(60), boardSide - progW - Px(10));
-        _modeStatusLabel.SetBounds(boardLeft, top, statusW, Px(18));
-        _progressLabel.Location = new Point(boardLeft + boardSide - progW, top);
-        _progressBar.SetBounds(boardLeft, top + Px(20), boardSide, Px(5));
+        int actionTop = boardTop + boardOuter + Px(2);
+        _actionBar.SetBounds((w - barW) / 2, actionTop, barW, actionH);
 
-        int boardTop = top + headerH + Px(8);
-        _board.SetBounds(boardLeft, boardTop, boardSide, boardSide);
-
-        int actionTop = boardTop + boardSide + Px(10);
-        _actionBar.SetBounds(barLeft, actionTop, barW, actionH);
-
-        _remainingStrip.Visible = showStrip;
-        if (showStrip)
-            _remainingStrip.SetBounds(barLeft, actionTop + actionH + Px(8), barW, stripH);
+        _digitRings.Visible = showRings;
+        if (showRings)
+            _digitRings.SetBounds((w - barW) / 2, actionTop + actionH + Px(6), barW, ringsH);
 
         if (_notice.Visible)
-            _notice.SetBounds(barLeft, h - Px(28), barW, Px(24));
+            _notice.SetBounds((w - barW) / 2, h - Px(26), barW, Px(22));
+
+        _stage.Invalidate();
     }
 
-    private void LayoutActionBar()
+    private static Bitmap CreateSwatchIcon(Color color)
     {
-        int pad = Px(8), gap = Px(6);
-        int w = _actionBar.ClientSize.Width - pad * 2;
-        int h = _actionBar.ClientSize.Height - pad * 2;
-        FluentButton[] buttons = [_pencilBtn, _eraseBtn, _undoBtn, _redoBtn, _hintBtn, _restartBtn];
-        int btnW = Math.Max(Px(54), (w - gap * (buttons.Length - 1)) / buttons.Length);
-        int totalW = btnW * buttons.Length + gap * (buttons.Length - 1);
-        int x = (_actionBar.ClientSize.Width - totalW) / 2;
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            buttons[i].SetBounds(x, pad, btnW, h);
-            x += btnW + gap;
-        }
+        var bmp = new Bitmap(14, 14);
+        using Graphics g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var b = new SolidBrush(color);
+        using var p = new Pen(Color.FromArgb(90, 0, 0, 0), 1f);
+        g.FillEllipse(b, 1, 1, 11, 11);
+        g.DrawEllipse(p, 1, 1, 11, 11);
+        return bmp;
     }
 
     private static string FormatTime(int totalSeconds)
@@ -462,160 +466,540 @@ internal sealed class SudokuPlayView : Panel
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _optionsMenu.Dispose();
+        if (disposing)
+        {
+            _optionsMenu.Dispose();
+            foreach (var (_, mi) in _themeItems) mi.Image?.Dispose();
+            _themeMenu.Dispose();
+        }
         base.Dispose(disposing);
     }
 
-    private sealed class ToolbarCard : Panel
+    /// <summary>Ambient stage panel with smooth vertical backdrop gradient, centered radial glow behind the board and drop shadow beneath the floating picker.</summary>
+    private sealed class GameStagePanel : Panel
     {
         private bool _dark = true;
-        public ToolbarCard()
+        private string _boardTheme = SudokuVisualThemes.ObsidianId;
+
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        internal SudokuCellPicker? Picker { get; set; }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        internal SudokuBoardControl? Board { get; set; }
+
+        public GameStagePanel()
         {
-            Name = "SudokuActionBar";
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
-        public void ApplyTheme(bool dark) { _dark = dark; BackColor = ControlTokens.For(dark).Panel; Invalidate(); }
-        protected override void OnPaint(PaintEventArgs e)
+
+        public void ApplyTheme(bool dark, string boardTheme)
         {
-            ControlTokens t = ControlTokens.For(_dark);
-            e.Graphics.Clear(t.Canvas);
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            float s = DeviceDpi / 96f;
-            using var path = Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 10 * s);
-            using var bg = new SolidBrush(t.Panel);
-            using var pen = new Pen(t.Border);
-            e.Graphics.FillPath(bg, path);
-            e.Graphics.DrawPath(pen, path);
+            _dark = dark;
+            _boardTheme = SudokuVisualThemes.Normalize(boardTheme);
+            Invalidate();
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            SudokuVisualPalette pal = SudokuVisualThemes.Resolve(_boardTheme, _dark);
+            if (ClientSize.Width <= 1 || ClientSize.Height <= 1) return;
+
+            // Smooth vertical stage backdrop
+            using (var grad = new LinearGradientBrush(ClientRectangle, pal.StageTop, pal.StageBottom, 90f))
+                g.FillRectangle(grad, ClientRectangle);
+
+            // Soft radial ambient glow centered behind the board
+            float cx = Board is { Width: > 40 } ? Board.Left + Board.Width / 2f : ClientSize.Width / 2f;
+            float cy = Board is { Height: > 40 } ? Board.Top + Board.Height / 2f : ClientSize.Height / 2f;
+            float radius = Math.Max(ClientSize.Width, ClientSize.Height) * 0.56f;
+            RectangleF glowRect = new(cx - radius, cy - radius, radius * 2f, radius * 2f);
+            using (var gp = new GraphicsPath())
+            {
+                gp.AddEllipse(glowRect);
+                using var pgb = new PathGradientBrush(gp)
+                {
+                    CenterPoint = new PointF(cx, cy),
+                    CenterColor = SudokuVisualThemes.Alpha(pal.StageGlow, pal.StageGlowAlpha),
+                    SurroundColors = [Color.FromArgb(0, pal.StageGlow)]
+                };
+                g.FillPath(pgb, gp);
+            }
+
+            // Soft drop shadow beneath the floating cell picker when visible
+            if (Picker is { Visible: true })
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                SudokuVisualThemes.DrawSoftShadow(g, Picker.CardBoundsInParent, 12f * (DeviceDpi / 96f), pal.ShadowColor, DeviceDpi / 96f, layers: 6, offsetY: 5f);
+            }
         }
     }
 
-    /// <summary>Compact horizontal row of 9 remaining-count pills (1–9) below the toolbar.</summary>
-    private sealed class RemainingStrip : Control
+    /// <summary>Compact gaming HUD bar above the Sudoku board: difficulty/daily pill, mistakes/hints counters and gradient progress meter.</summary>
+    private sealed class SudokuHudStrip : Control
     {
-        private readonly int[] _remaining = [9, 9, 9, 9, 9, 9, 9, 9, 9];
-        private readonly Rectangle[] _rects = new Rectangle[9];
-        private int _hover = -1;
+        private SudokuGame? _game;
         private bool _dark = true;
+        private string _boardTheme = SudokuVisualThemes.ObsidianId;
 
-        public event Action<int>? DigitClicked;
-
-        public RemainingStrip()
+        public SudokuHudStrip()
         {
-            Name = "SudokuRemainingStrip";
+            Name = "SudokuHudStrip";
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+        }
+
+        public void UpdateState(SudokuGame? game) { _game = game; Invalidate(); }
+        public void ApplyTheme(bool dark, string boardTheme) { _dark = dark; _boardTheme = SudokuVisualThemes.Normalize(boardTheme); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (_game is null) return;
+            Graphics g = e.Graphics;
+            SudokuVisualPalette pal = SudokuVisualThemes.Resolve(_boardTheme, _dark);
+            float s = DeviceDpi / 96f;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            float h = Height;
+            float pillH = Math.Min(h - 4f * s, 26f * s);
+            float pillY = (h - pillH) / 2f;
+
+            using var boldF = new Font("Segoe UI", 11.2f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var subF = new Font("Segoe UI", 11f * s, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var vCenter = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center };
+            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
+            // Left: Difficulty / Daily badge pill
+            string diffLabel = _game.DailyDate is not null ? "Denní výzva" : SudokuEngine.DifficultyLabel(_game.Difficulty);
+            int dots = _game.Difficulty switch
+            {
+                SudokuDifficulty.Easy => 1,
+                SudokuDifficulty.Medium => 2,
+                SudokuDifficulty.Hard => 3,
+                SudokuDifficulty.Expert => 4,
+                _ => 2
+            };
+            float labelW = g.MeasureString(diffLabel, boldF).Width;
+            float badgeContentW = _game.DailyDate is not null ? 15f * s + labelW : labelW + 40f * s;
+            float badgeW = badgeContentW + 20f * s;
+            RectangleF badgeRect = new(0f, pillY, badgeW, pillH);
+
+            using (var bp = SudokuVisualThemes.Rounded(badgeRect, pillH / 2f))
+            using (var bg = new SolidBrush(SudokuVisualThemes.Alpha(pal.Accent, pal.IsLightBoard ? 24 : 34)))
+            using (var pen = new Pen(SudokuVisualThemes.Alpha(pal.Accent, pal.IsLightBoard ? 90 : 115), 1f * s))
+            {
+                g.FillPath(bg, bp);
+                g.DrawPath(pen, bp);
+            }
+
+            float bx = 10f * s;
+            if (_game.DailyDate is not null)
+            {
+                SudokuVisualThemes.DrawGameIcon(g, GameIconKind.Star, new RectangleF(bx, pillY + (pillH - 12f * s) / 2f, 12f * s, 12f * s), pal.Accent, s * 0.85f);
+                bx += 15f * s;
+                using var tb = new SolidBrush(pal.IsLightBoard ? pal.Accent : pal.AccentSoft);
+                g.DrawString(diffLabel, boldF, tb, new RectangleF(bx, pillY, labelW + 4f, pillH), vCenter);
+            }
+            else
+            {
+                using var tb = new SolidBrush(pal.IsLightBoard ? pal.Accent : pal.AccentSoft);
+                g.DrawString(diffLabel, boldF, tb, new RectangleF(bx, pillY, labelW + 4f, pillH), vCenter);
+                float dotX = bx + labelW + 6f * s;
+                float dotSz = 5.5f * s;
+                float dotY = pillY + (pillH - dotSz) / 2f;
+                for (int k = 0; k < 4; k++)
+                {
+                    using var db = new SolidBrush(k < dots ? pal.Accent : SudokuVisualThemes.Alpha(pal.SurfaceMuted, 95));
+                    g.FillEllipse(db, dotX + k * (dotSz + 3f * s), dotY, dotSz, dotSz);
+                }
+            }
+
+            // Middle-left: Mistakes & Hints compact counters (only if space permits)
+            float statX = badgeRect.Right + 12f * s;
+            int filled = _game.Values.Count(v => v > 0);
+            string progText = $"{filled} / 81";
+            float progTextW = g.MeasureString(progText, boldF).Width;
+            float barW = Math.Clamp(Width * 0.24f, 68f * s, 130f * s);
+            float rightZoneLeft = Width - (barW + progTextW + 14f * s);
+
+            if (rightZoneLeft - statX > 130f * s)
+            {
+                bool hasErr = _game.Mistakes > 0;
+                float dot = 6.5f * s;
+                using (var db = new SolidBrush(hasErr ? pal.ErrorInk : pal.SuccessInk))
+                    g.FillEllipse(db, statX, pillY + (pillH - dot) / 2f, dot, dot);
+                string errText = $"Chyby: {_game.Mistakes}";
+                float errW = g.MeasureString(errText, subF).Width;
+                using (var eb = new SolidBrush(hasErr ? pal.ErrorInk : pal.SurfaceMuted))
+                    g.DrawString(errText, subF, eb, new RectangleF(statX + dot + 5f * s, pillY, errW + 4f, pillH), vCenter);
+
+                float hintX = statX + dot + 5f * s + errW + 12f * s;
+                if (rightZoneLeft - hintX > 78f * s)
+                {
+                    string hintText = $"Nápovědy: {_game.HintsUsed}";
+                    using var hb = new SolidBrush(pal.SurfaceMuted);
+                    g.DrawString(hintText, subF, hb, new RectangleF(hintX, pillY, rightZoneLeft - hintX - 6f * s, pillH), vCenter);
+                }
+            }
+
+            // Right: Gradient progress track + bold counter
+            float trackH = 7f * s;
+            RectangleF trackRect = new(rightZoneLeft, pillY + (pillH - trackH) / 2f, barW, trackH);
+            using (var tp = SudokuVisualThemes.Rounded(trackRect, trackH / 2f))
+            using (var tb = new SolidBrush(SudokuVisualThemes.Alpha(pal.SurfaceBorder, pal.IsLightBoard ? 130 : 120)))
+                g.FillPath(tb, tp);
+
+            float pct = Math.Clamp(filled / 81f, 0f, 1f);
+            if (pct > 0f)
+            {
+                RectangleF fillRect = new(trackRect.X, trackRect.Y, Math.Max(trackH, trackRect.Width * pct), trackRect.Height);
+                using var fp = SudokuVisualThemes.Rounded(fillRect, trackH / 2f);
+                using var fb = new LinearGradientBrush(fillRect, pal.Accent, pal.AccentSoft, 0f);
+                g.FillPath(fb, fp);
+            }
+
+            using (var pb = new SolidBrush(pal.SurfaceText))
+                g.DrawString(progText, boldF, pb, new RectangleF(trackRect.Right + 8f * s, pillY, progTextW + 6f, pillH), center);
+        }
+    }
+
+    /// <summary>Custom vector-icon game action toolbar (Pencil, Erase, Undo, Redo, Hint, Restart) with active glow & keyboard hints.</summary>
+    private sealed class SudokuIconToolbar : Control
+    {
+        private readonly record struct ActionItem(string Name, string Label, string Tip, GameIconKind Icon);
+        private static readonly ActionItem[] Items =
+        [
+            new("SudokuPencil", "Tužka", "Tužka – poznámky (N)", GameIconKind.Pencil),
+            new("SudokuErase", "Smazat", "Smazat buňku (Delete)", GameIconKind.Erase),
+            new("SudokuUndo", "Zpět", "Zpět (Ctrl+Z)", GameIconKind.Undo),
+            new("SudokuRedo", "Znovu", "Znovu (Ctrl+Y)", GameIconKind.Redo),
+            new("SudokuHint", "Nápověda", "Doplnit nápovědu (H)", GameIconKind.Hint),
+            new("SudokuRestart", "Restart", "Začít mřížku znovu", GameIconKind.Restart)
+        ];
+
+        private readonly Rectangle[] _rects = new Rectangle[6];
+        private readonly ToolTip _tooltip = new();
+        private SudokuGame? _game;
+        private bool _dark = true;
+        private string _boardTheme = SudokuVisualThemes.ObsidianId;
+        private int _hover = -1;
+        private int _lastTipIndex = -1;
+
+        public event Action? PencilClicked;
+        public event Action? EraseClicked;
+        public event Action? UndoClicked;
+        public event Action? RedoClicked;
+        public event Action? HintClicked;
+        public event Action? RestartClicked;
+
+        public SudokuIconToolbar()
+        {
+            Name = "SudokuActionBar";
             Cursor = Cursors.Hand;
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
         }
 
-        public void UpdateGame(SudokuGame game)
+        public void UpdateState(SudokuGame? game) { _game = game; Invalidate(); }
+        public void ApplyTheme(bool dark, string boardTheme) { _dark = dark; _boardTheme = SudokuVisualThemes.Normalize(boardTheme); Invalidate(); }
+
+        private bool IsEnabled(int index)
         {
-            for (int d = 1; d <= 9; d++) _remaining[d - 1] = game.RemainingCount(d);
-            Invalidate();
+            if (_game is null) return false;
+            return index switch
+            {
+                0 => !_game.Completed && !_game.Paused,
+                1 => !_game.Completed && !_game.Paused,
+                2 => _game.CanUndo && !_game.Paused,
+                3 => _game.CanRedo && !_game.Paused,
+                4 => !_game.Completed && !_game.Paused,
+                5 => !_game.Completed && !_game.Paused,
+                _ => false
+            };
         }
 
-        public void ApplyTheme(bool dark)
+        protected override void OnResize(EventArgs e)
         {
-            _dark = dark;
-            BackColor = ControlTokens.For(dark).Canvas;
-            Invalidate();
+            base.OnResize(e);
+            float s = DeviceDpi / 96f;
+            int padX = (int)Math.Round(10 * s), padY = (int)Math.Round(5 * s), gap = (int)Math.Round(6 * s);
+            int availW = Math.Max(180, Width - padX * 2);
+            int itemW = (availW - gap * (Items.Length - 1)) / Items.Length;
+            int itemH = Math.Max(32, Height - padY * 2);
+            int totalW = itemW * Items.Length + gap * (Items.Length - 1);
+            int x0 = (Width - totalW) / 2;
+            for (int i = 0; i < Items.Length; i++)
+                _rects[i] = new Rectangle(x0 + i * (itemW + gap), padY, itemW, itemH);
+        }
+
+        private int HitTest(Point p)
+        {
+            for (int i = 0; i < _rects.Length; i++)
+                if (_rects[i].Contains(p)) return i;
+            return -1;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            int hit = -1;
-            for (int i = 0; i < 9; i++) if (_rects[i].Contains(e.Location)) { hit = i; break; }
-            if (hit != _hover) { _hover = hit; Invalidate(); }
+            int hit = HitTest(e.Location);
+            if (hit != _hover)
+            {
+                _hover = hit;
+                Cursor = hit >= 0 && IsEnabled(hit) ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
+            if (hit != _lastTipIndex)
+            {
+                _lastTipIndex = hit;
+                _tooltip.SetToolTip(this, hit >= 0 ? Items[hit].Tip : null);
+            }
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            if (_hover >= 0) { _hover = -1; Invalidate(); }
+            if (_hover != -1) { _hover = -1; Invalidate(); }
+            _lastTipIndex = -1;
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
-            for (int i = 0; i < 9; i++)
-                if (_rects[i].Contains(e.Location)) { DigitClicked?.Invoke(i + 1); break; }
+            int hit = HitTest(e.Location);
+            if (hit < 0 || !IsEnabled(hit)) return;
+            switch (hit)
+            {
+                case 0: PencilClicked?.Invoke(); break;
+                case 1: EraseClicked?.Invoke(); break;
+                case 2: UndoClicked?.Invoke(); break;
+                case 3: RedoClicked?.Invoke(); break;
+                case 4: HintClicked?.Invoke(); break;
+                case 5: RestartClicked?.Invoke(); break;
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            ControlTokens t = ControlTokens.For(_dark);
-            ModuleIdentity id = ModuleIdentity.For(ArcadeModule.Id);
-            Color accent = id.AccentFor(_dark);
+            SudokuVisualPalette pal = SudokuVisualThemes.Resolve(_boardTheme, _dark);
             float s = DeviceDpi / 96f;
-
-            g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            int gap = (int)Math.Round(6 * s);
-            int cellW = Math.Max(28, (Width - gap * 8) / 9);
-            int totalW = cellW * 9 + gap * 8;
-            int x0 = (Width - totalW) / 2;
-
-            using var numF = new Font("Segoe UI", 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-            using var remF = new Font("Segoe UI", 9.5f * s, FontStyle.Regular, GraphicsUnit.Pixel);
-            using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-
-            for (int i = 0; i < 9; i++)
+            // Elevated container dock pill
+            RectangleF dock = new(1f, 1f, Width - 2f, Height - 3f);
+            using (var dp = SudokuVisualThemes.Rounded(dock, 14f * s))
+            using (var bg = new LinearGradientBrush(dock, pal.SurfaceTop, pal.SurfaceBottom, 90f))
+            using (var border = new Pen(pal.SurfaceBorder, 1f * s))
             {
-                Rectangle r = new(x0 + i * (cellW + gap), 1, cellW, Height - 2);
-                _rects[i] = r;
-                int rem = _remaining[i];
-                bool done = rem == 0;
-                bool hov = _hover == i && !done;
-
-                Color bg = done ? t.Canvas : hov ? Blend(t.Panel, accent, _dark ? 22 : 12) : t.Panel;
-                Color edge = done ? Blend(t.Canvas, t.Border, 45) : hov ? accent : t.Border;
-
-                using var path = Rounded(r, 6 * s);
-                using var fb = new SolidBrush(bg);
-                using var ep = new Pen(edge);
-                g.FillPath(fb, path);
-                g.DrawPath(ep, path);
-
-                using var nb = new SolidBrush(done ? Blend(t.Muted, t.Canvas, 45) : t.Text);
-                using var rb = new SolidBrush(done ? Blend(t.Muted, accent, 35) : t.Muted);
-                g.DrawString((i + 1).ToString(), numF, nb, new RectangleF(r.Left, r.Top + 1 * s, r.Width, r.Height * 0.56f), fmt);
-                g.DrawString(done ? "✓" : rem.ToString(), remF, rb, new RectangleF(r.Left, r.Top + r.Height * 0.54f, r.Width, r.Height * 0.42f), fmt);
+                g.FillPath(bg, dp);
+                g.DrawPath(border, dp);
             }
+
+            using var labelF = new Font("Segoe UI", 10.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var badgeF = new Font("Segoe UI", 8.2f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
+            for (int i = 0; i < Items.Length; i++)
+            {
+                Rectangle r = _rects[i];
+                bool enabled = IsEnabled(i);
+                bool active = i == 0 && _game?.PencilMode == true;
+                bool hover = i == _hover && enabled;
+
+                if (active)
+                {
+                    using var p = SudokuVisualThemes.Rounded(r, 10f * s);
+                    using var bg = new LinearGradientBrush(r, pal.AccentSoft, pal.Accent, 90f);
+                    g.FillPath(bg, p);
+                }
+                else if (hover)
+                {
+                    using var p = SudokuVisualThemes.Rounded(r, 10f * s);
+                    using var bg = new SolidBrush(SudokuVisualThemes.Alpha(pal.Accent, pal.IsLightBoard ? 24 : 32));
+                    using var pen = new Pen(SudokuVisualThemes.Alpha(pal.Accent, 95), 1f * s);
+                    g.FillPath(bg, p);
+                    g.DrawPath(pen, p);
+                }
+
+                Color iconColor = active
+                    ? pal.OnAccent
+                    : !enabled
+                        ? SudokuVisualThemes.Alpha(pal.SurfaceMuted, 95)
+                        : hover ? pal.Accent : pal.SurfaceText;
+                Color textColor = active
+                    ? pal.OnAccent
+                    : !enabled
+                        ? SudokuVisualThemes.Alpha(pal.SurfaceMuted, 95)
+                        : hover ? pal.Accent : pal.SurfaceMuted;
+
+                float iconSz = 19f * s;
+                RectangleF iconBox = new(r.Left + (r.Width - iconSz) / 2f, r.Top + 6f * s, iconSz, iconSz);
+                SudokuVisualThemes.DrawGameIcon(g, Items[i].Icon, iconBox, iconColor, s);
+
+                RectangleF textRect = new(r.Left, r.Bottom - 18f * s, r.Width, 16f * s);
+                using (var tb = new SolidBrush(textColor))
+                    g.DrawString(Items[i].Label, labelF, tb, textRect, center);
+
+                // Small "ZAP" status pill on Pencil when active
+                if (active)
+                {
+                    RectangleF onPill = new(r.Right - 27f * s, r.Top + 3f * s, 23f * s, 12f * s);
+                    using var op = SudokuVisualThemes.Rounded(onPill, 6f * s);
+                    using var ob = new SolidBrush(SudokuVisualThemes.Alpha(pal.OnAccent, 38));
+                    using var ot = new SolidBrush(pal.OnAccent);
+                    g.FillPath(ob, op);
+                    g.DrawString("ZAP", badgeF, ot, onPill, center);
+                }
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _tooltip.Dispose();
+            base.Dispose(disposing);
         }
     }
 
-    private sealed class ProgressStrip : Control
+    /// <summary>Circular 1–9 game digit tokens with radial progress arc showing remaining count.</summary>
+    private sealed class SudokuDigitRings : Control
     {
-        private float _progress;
+        private SudokuGame? _game;
         private bool _dark = true;
-        private Color _accent = Color.Coral;
+        private string _boardTheme = SudokuVisualThemes.ObsidianId;
+        private int _hoverDigit;
+        private readonly RectangleF[] _circles = new RectangleF[9];
 
-        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-        public float Progress { get => _progress; set { _progress = Math.Clamp(value, 0f, 1f); Invalidate(); } }
+        public event Action<int>? DigitClicked;
 
-        public ProgressStrip()
+        public SudokuDigitRings()
         {
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Name = "SudokuRemainingStrip";
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
         }
-        public void ApplyTheme(bool dark, Color accent) { _dark = dark; _accent = accent; BackColor = ControlTokens.For(dark).Canvas; Invalidate(); }
+
+        public void UpdateState(SudokuGame? game) { _game = game; Invalidate(); }
+        public void ApplyTheme(bool dark, string boardTheme) { _dark = dark; _boardTheme = SudokuVisualThemes.Normalize(boardTheme); Invalidate(); }
+
+        private void ComputeCircles()
+        {
+            float s = DeviceDpi / 96f;
+            float gap = 8f * s;
+            float maxDia = Math.Min(Height - 4f * s, (Width - gap * 8f) / 9f);
+            float dia = Math.Clamp(maxDia, 30f * s, 44f * s);
+            float totalW = dia * 9f + gap * 8f;
+            float x0 = (Width - totalW) / 2f;
+            float y0 = (Height - dia) / 2f;
+            for (int i = 0; i < 9; i++)
+                _circles[i] = new RectangleF(x0 + i * (dia + gap), y0, dia, dia);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            ComputeCircles();
+        }
+
+        private int HitTest(Point p)
+        {
+            for (int i = 0; i < 9; i++)
+                if (_circles[i].Contains(p)) return i + 1;
+            return 0;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            int d = HitTest(e.Location);
+            if (d != _hoverDigit) { _hoverDigit = d; Invalidate(); }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_hoverDigit != 0) { _hoverDigit = 0; Invalidate(); }
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            int d = HitTest(e.Location);
+            if (d is >= 1 and <= 9) DigitClicked?.Invoke(d);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
-            ControlTokens t = ControlTokens.For(_dark);
-            e.Graphics.Clear(t.Canvas);
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            float r = Math.Max(1f, Height / 2f);
-            using (var track = Rounded(new RectangleF(0, 0, Width, Height), r))
-            using (var tb = new SolidBrush(t.Raised))
-                e.Graphics.FillPath(tb, track);
-            float fillW = Width * _progress;
-            if (fillW >= 2f)
+            ComputeCircles();
+            Graphics g = e.Graphics;
+            SudokuVisualPalette pal = SudokuVisualThemes.Resolve(_boardTheme, _dark);
+            float s = DeviceDpi / 96f;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            int selectedDigit = _game is { SelectedIndex: >= 0 } ? _game.Values[_game.SelectedIndex] : 0;
+
+            using var numF = new Font("Segoe UI", 15f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var subF = new Font("Segoe UI", 8.8f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
+            for (int d = 1; d <= 9; d++)
             {
-                using var fill = Rounded(new RectangleF(0, 0, fillW, Height), r);
-                using var fb = new SolidBrush(_accent);
-                e.Graphics.FillPath(fb, fill);
+                RectangleF c = _circles[d - 1];
+                int rem = _game?.RemainingCount(d) ?? 9;
+                int placed = 9 - rem;
+                bool done = rem == 0;
+                bool hover = _hoverDigit == d;
+                bool isSelDigit = selectedDigit == d && d > 0;
+
+                // Circle body
+                Color topC = isSelDigit
+                    ? SudokuVisualThemes.Blend(pal.SurfaceTop, pal.Accent, pal.IsLightBoard ? 22 : 38)
+                    : hover
+                        ? SudokuVisualThemes.Blend(pal.SurfaceTop, pal.Accent, 18)
+                        : pal.SurfaceTop;
+                Color botC = isSelDigit
+                    ? SudokuVisualThemes.Blend(pal.SurfaceBottom, pal.Accent, pal.IsLightBoard ? 28 : 30)
+                    : pal.SurfaceBottom;
+
+                using (var bg = new LinearGradientBrush(c, topC, botC, 90f))
+                    g.FillEllipse(bg, c);
+
+                // Background ring track
+                float stroke = 2.4f * s;
+                RectangleF ringRect = new(c.X + stroke / 2f, c.Y + stroke / 2f, c.Width - stroke, c.Height - stroke);
+                using (var trackPen = new Pen(SudokuVisualThemes.Alpha(pal.SurfaceBorder, done ? 80 : 140), stroke))
+                    g.DrawEllipse(trackPen, ringRect);
+
+                // Progress arc (clockwise from 12 o'clock)
+                if (placed > 0)
+                {
+                    float sweep = placed / 9f * 360f;
+                    Color arcColor = done ? pal.SuccessInk : (isSelDigit || hover ? pal.AccentSoft : pal.Accent);
+                    using var arcPen = new Pen(arcColor, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    g.DrawArc(arcPen, ringRect, -90f, sweep);
+                }
+
+                // Digit + remaining count or checkmark
+                Color numColor = done
+                    ? SudokuVisualThemes.Alpha(pal.SurfaceMuted, 130)
+                    : isSelDigit ? (pal.IsLightBoard ? pal.Accent : pal.AccentSoft) : pal.SurfaceText;
+                Color subColor = done ? pal.SuccessInk : pal.SurfaceMuted;
+
+                RectangleF numArea = new(c.X, c.Y + 3f * s, c.Width, c.Height * 0.56f);
+                RectangleF subArea = new(c.X, c.Y + c.Height * 0.58f, c.Width, c.Height * 0.34f);
+
+                using (var nb = new SolidBrush(numColor))
+                    g.DrawString(d.ToString(), numF, nb, numArea, center);
+                using (var sb = new SolidBrush(subColor))
+                    g.DrawString(done ? "✓" : rem.ToString(), subF, sb, subArea, center);
             }
         }
     }
@@ -628,26 +1012,10 @@ internal sealed class SudokuPlayView : Panel
         public override Color ImageMarginGradientEnd => t.Panel;
         public override Color MenuBorder => t.Border;
         public override Color MenuItemBorder => accent;
-        public override Color MenuItemSelected => t.Raised;
-        public override Color CheckBackground => t.Raised;
-        public override Color CheckSelectedBackground => t.Raised;
-        public override Color CheckPressedBackground => t.Raised;
+        public override Color MenuItemSelected => Color.FromArgb(40, accent);
+        public override Color MenuItemSelectedGradientBegin => Color.FromArgb(40, accent);
+        public override Color MenuItemSelectedGradientEnd => Color.FromArgb(40, accent);
+        public override Color CheckBackground => Color.FromArgb(55, accent);
+        public override Color CheckSelectedBackground => Color.FromArgb(80, accent);
     }
-
-    private static GraphicsPath Rounded(RectangleF bounds, float radius)
-    {
-        var path = new GraphicsPath();
-        float d = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
-    }
-
-    private static Color Blend(Color a, Color b, int percent) => Color.FromArgb(
-        (a.R * (100 - percent) + b.R * percent) / 100,
-        (a.G * (100 - percent) + b.G * percent) / 100,
-        (a.B * (100 - percent) + b.B * percent) / 100);
 }
