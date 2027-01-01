@@ -37,7 +37,7 @@ internal static partial class ChangelogCatalog
         new("FileNaming", "Pojmenování výstupních souborů.", HubIcon.Document, ComponentVersion.Of(typeof(FileNaming.FileNameVariable))),
         new("ImageProcessing", "Sdílené zpracování obrázků (Prism, Heritage, Synapse).", HubIcon.Image, ComponentVersion.Of(typeof(ImageProcessing.BatchOutputMode))),
         new("ArchiveProcessing", "Nativní ZIP/ZIP64 engine pro Singularity.", HubIcon.Archive, ComponentVersion.Of(typeof(ArchiveProcessing.ZipSession))),
-        new("PdfProcessing", "Převod PDF na obrázky, skládání do PDF a vytažení obrázků pro Scribe.", HubIcon.Document, ComponentVersion.Of(typeof(PdfProcessing.PdfBatch))),
+        new("PdfProcessing", "Převod, úpravy stránek, rozdělení, zmenšení a text z PDF pro Scribe.", HubIcon.Document, ComponentVersion.Of(typeof(PdfProcessing.PdfBatch))),
         new("Archivist.Data", "Datová, obrazová a mapová vrstva pro Heritage.", HubIcon.Storage, ComponentVersion.Of(typeof(Archivist.NativeCatalog))),
         new("XmlFeeds", "Načítání a náhled XML feedů.", HubIcon.Document, ComponentVersion.Of(typeof(XmlFeeds.AlternativeSourcePreview))),
         new("XmlProcessing", "Zpracování a porovnání XML pro Synapse.", HubIcon.Details, ComponentVersion.Of(typeof(XmlProcessing.CanonicalXmlPath))),

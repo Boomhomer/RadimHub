@@ -466,6 +466,11 @@ internal sealed partial class MemoirWorkspace : UserControl, IMemoirView
     {
         if (IsDisposed) return;
         _tree.Rebuild(Document);
+        if (_notebook is null && Document.Notebooks.Count > 0)
+        {
+            SelectNotebook(Document.Notebooks[0]);
+            return;
+        }
         if (_notebook is not null && !Document.Notebooks.Contains(_notebook))
         {
             ClearCanvas();

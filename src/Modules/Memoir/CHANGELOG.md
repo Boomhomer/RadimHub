@@ -1,5 +1,12 @@
 # Changelog – Memoir
 
+## 0.5.1 – 2027-01-01
+
+Formát poznámek (`memoir.json` schéma 4) ani záloh Backup V2 se nemění.
+
+- **Rychlé poznámky z Domů:** tlačítka `+ Poznámka` a `+ Checklist` přímo v záhlaví připnutých poznámek na obrazovce Domů (při prázdném Memoiru založí blok *Rychlé poznámky* a stránku *Domů* a ihned přenesou kurzor do nové karty).
+- **Propojení s Příkazovou paletou Shellu:** přidána metoda `OpenPageById` pro přímé otevření nalezené stránky a opravena barva textu nově založené prázdné poznámky v tmavém motivu.
+
 ## 0.5.0 – 2027-01-01
 
 **Před aktualizací udělejte zálohu.** Po první uložené změně už soubor poznámek neotevře Memoir 0.4.0; starší verze ho odmítne a nepřepíše. **Automatické zálohy, které zahrnují Memoir, se po aktualizaci zastaví**, dokud jednou nestisknete Uložit nastavení v Nastavení › Zálohování › Automatické zálohy.

@@ -45,6 +45,14 @@ public sealed record ShellSettings
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public TraySettings? Tray { get; init; }
+
+    /// <summary>When true, reopens the module tabs that were open on the previous exit (Shell 1.5.0).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RestoreTabs { get; init; }
+
+    /// <summary>Ordered IDs of module tabs saved on exit when <see cref="RestoreTabs"/> is enabled.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? LastTabs { get; init; }
 }
 
 /// <summary>Stable technical IDs of the home screen layouts (RN-03.1); independent of the shown names.</summary>
@@ -165,7 +173,7 @@ public sealed class ShellSettingsStore
             !document.RootElement.TryGetProperty("schemaVersion", out JsonElement version) ||
             version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int schema) || schema != 1)
             throw new InvalidDataException("Nepodporované nebo neplatné schéma nastavení.");
-        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized", "homeLayout", "cards", "appearance", "tray"];
+        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized", "homeLayout", "cards", "appearance", "tray", "restoreTabs", "lastTabs"];
         foreach (JsonProperty property in document.RootElement.EnumerateObject())
             if (!names.Add(property.Name) || !known.Contains(property.Name))
                 throw new InvalidDataException("Nejednoznačná nebo nepodporovaná nastavení.");
@@ -189,7 +197,8 @@ public sealed class ShellSettingsStore
                 !Enum.IsDefined(appearance.ClockSize) || !Enum.IsDefined(appearance.DateSize)) ||
             settings.Cards is { } cards && (!Enum.IsDefined(cards.Style) || !Enum.IsDefined(cards.Size) ||
                 cards.Transparency is not (0 or 25 or 50 or 75)) ||
-            settings.HomeLayout is { } layout && !HomeLayouts.IsWellFormed(layout))
+            settings.HomeLayout is { } layout && !HomeLayouts.IsWellFormed(layout) ||
+            settings.LastTabs is { } tabs && (tabs.Length > 32 || tabs.Any(id => string.IsNullOrWhiteSpace(id) || id.Length > 64 || !id.All(char.IsAsciiLetterOrDigit))))
             throw new InvalidDataException("Neplatné hodnoty nastavení Shellu.");
     }
 }

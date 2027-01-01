@@ -83,6 +83,14 @@ public sealed class MemoirModule : IModule, IModuleWorkspaceClose
         _screen?.ApplyTheme(theme == HubTheme.Dark);
     }
 
+    /// <summary>Opens a specific page in the active Memoir workspace (used by Shell Command Palette).</summary>
+    public void OpenPageById(Guid pageId)
+    {
+        if (_screen is null || _session is null) return;
+        if (_session.Document.FindPage(pageId) is { Page: { } page })
+            _screen.OpenPage(page);
+    }
+
     public Task<string?> PrepareCloseAsync() => Task.FromResult(_screen is null ? null : _session?.PrepareClose());
 
     /// <summary>Tab close: the workspace goes, the shared notes (and the Home board) stay.</summary>

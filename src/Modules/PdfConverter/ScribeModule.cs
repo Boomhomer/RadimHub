@@ -14,7 +14,7 @@ public sealed class ScribeModule(ScribeServices services) : IModule, IModuleWork
     private HubTheme _theme = HubTheme.Dark;
     private bool _disposed, _frozen;
 
-    public ModuleInfo Info { get; } = new(Id, "Scribe", "PDF na obrázky, obrázky do PDF a vytažení obrázků z PDF.", "🖋", ComponentVersion.Of(typeof(ScribeModule)), ModuleApi.Version);
+    public ModuleInfo Info { get; } = new(Id, "Scribe", "Převod, úpravy, rozdělení, zmenšení a text z PDF.", "🖋", ComponentVersion.Of(typeof(ScribeModule)), ModuleApi.Version);
 
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul Scribe není inicializován.");
 

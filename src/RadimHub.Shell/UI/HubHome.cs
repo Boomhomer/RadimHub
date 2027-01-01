@@ -89,6 +89,9 @@ public sealed class HubHome : Panel
     /// <summary>Opens the Shell's existing task overview from the dashboard; set by the main window.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Action? ShowTasks { get; set; }
+    /// <summary>Opens Settings directly to Backups and Maintenance from the dashboard; set by the main window.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action? ShowBackups { get; set; }
     /// <summary>True when the clock does not share the bottom row with other content and follows it on its own row.</summary>
     internal bool ClockStacked { get; private set; }
     /// <summary>Number of module columns of the last layout (Classic Grid cards, panel rows or editorial lines).</summary>
@@ -147,7 +150,7 @@ public sealed class HubHome : Panel
         _clock = new HubClock(_time);
         _data = new HomeDashboardData(registered.Length, Today);
         _dashboard = new HomeDashboard(_data, registered.Any(module => module.Id == "Kalendar"), () => ShowTasks?.Invoke(),
-            () => open("Kalendar"));
+            () => open("Kalendar"), openBackups: showSettings is not null ? () => ShowBackups?.Invoke() : null);
         // A new day with another date, name day or holiday may need another clock size (RN-03 review P3-01).
         _clock.ContentSizeChanged += (_, _) => PerformLayout();
         _clock.DayChanged += (_, _) => _data.Refresh(Today);

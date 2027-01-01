@@ -2,6 +2,12 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**1. 1. 2027 · Shell 1.5.0 UX (`RH-017`)**
+- **Shell (`RadimHub.Shell`)** 1.4.0 → **1.5.0** (MINOR: Příkazová paleta a read-only globální lokální hledání `Ctrl+P`/`Ctrl+Shift+P` napříč Memoirem, Calendarem, Mastermindem, Heritage, Pathfinderem a Cookbookem; přepínač tmavého/světlého motivu v hlavičce; volitelné obnovení otevřených záložek v *Nastavení › Obecné*; klikací záznamy Calendaru a přímý odkaz *Otevřít zálohy* v InfoCentru i přehledu Domů; aktualizované popisy Scribe/`PdfProcessing`). Formát `settings.json` (`schemaVersion: 1`) ani Backup V2 se nemění.
+- **Core (`RadimHub.Core`)** 0.8.0 → **0.8.1** (PATCH: volitelné klíče `restoreTabs` a `lastTabs` v `ShellSettings` / `ShellSettingsStore` při zachování schématu 1).
+- **Memoir (`RadimHub.Memoir`)** 0.5.0 → **0.5.1** (PATCH: rychlá poznámka `+ Poznámka` a `+ Checklist` přímo na Domů, `OpenPageById` pro Příkazovou paletu a oprava barvy textu nové prázdné poznámky v tmavém motivu). Formát `memoir.json` ani Backup V2 se nemění.
+- **Beze změny:** `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
+
 **1. 1. 2027 · [Scribe 0.4.0](SCRIBE_0_2_0_PLAN.md) (včetně 0.3.0 Stránky)**
 - **Scribe (`RadimHub.PdfConverter`)** 0.2.0 → **0.4.0** (MINOR: spojení etap *0.3.0 Stránky* — interaktivní mřížka náhledů jednoho PDF, přesun přetažením i `Alt+šipkami`, otočení vlevo/vpravo po 90°, odebrání, Zpět/Znovu, přímé uložení, vytažení vybraných a rozdělení po 1 / po N / podle rozsahů — a *0.4.0 Zmenšit a číst* — zmenšení PDF ve třech úrovních s vynecháním průhledných obrázků a zobrazením úspory, PDF na text UTF-8 s českou diakritikou a otevření PDF se známým heslem jen v paměti). Schéma nastavení 2 → **3**, profily 2 → **3** a payload Backup V2 2 → **3** (data a zálohy z 0.1.0 a 0.2.0 čte dál).
 - **PdfProcessing (`RadimHub.PdfProcessing`)** 0.2.0 → **0.4.0** (MINOR: `PdfPageEditor`, `PdfSplitRanges`, `PdfCompression`, `PdfTextExtraction`, `PdfUnlock` a podpora hesla v `PdfDocument` nad stávajícím připnutým PDFium).

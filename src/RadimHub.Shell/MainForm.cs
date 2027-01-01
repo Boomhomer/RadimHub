@@ -70,6 +70,8 @@ public sealed class MainForm : Form
     private HubTheme _theme;
     // The stored home layout ID (RN-03.1); an unknown well-formed ID of a newer build is kept until the user picks another.
     private string? _homeLayoutId;
+    private bool _restoreTabs;
+    private string[]? _pendingRestoreTabs;
     private readonly SettingsAdapters? _settingsAdapters;
     private readonly IReadOnlyList<SettingsFamily> _profileFamilies;
     private SettingsWorkspace? _settings;
@@ -111,10 +113,13 @@ public sealed class MainForm : Form
         _startHidden = _tray.StartHidden && loaded.Warning is null;
         _theme = loaded.Settings.Theme;
         _homeLayoutId = HomeLayouts.Stored(loaded.Settings.HomeLayout);
+        _restoreTabs = loaded.Settings.RestoreTabs;
+        _pendingRestoreTabs = loaded.Settings.LastTabs;
         _appearance = loaded.Settings.Appearance ?? new();
         _home.SetCards(loaded.Settings.Cards ?? new());
         _home.Mode = HomeLayoutCatalog.FromId(_homeLayoutId);
         _home.ShowTasks = () => _statusBar.ShowDetails();
+        _home.ShowBackups = () => ShowSettingsSection(4);
         _home.SetSources(homeSources);
         Text = BrandingAssets.ProductName; Icon = _applicationIcon; MinimumSize = new Size(840,600);
         Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
@@ -129,18 +134,16 @@ public sealed class MainForm : Form
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         _homeButton.Click += (_, _) => ShowHome();
+        _header.SearchButton.Click += (_, _) => ShowCommandPalette();
+        _header.ThemeButton.Click += (_, _) => ChangeSettingsTheme(_theme == HubTheme.Dark ? HubTheme.Light : HubTheme.Dark);
         _header.SettingsButton.Click += (_, _) => ShowSettings();
         _header.TasksButton.Click += (_, _) => _statusBar.ShowDetails();
-        _header.AboutButton.Click += (_, _) =>
-        {
-            using var dialog = new AboutDialog(_host.Available, _theme);
-            dialog.ShowDialog(this);
-        };
+        _header.AboutButton.Click += (_, _) => ShowAboutDialog();
         _header.Margin = _workspace.Margin = _statusBar.Margin = Padding.Empty;
         _root.Controls.Add(_header,0,0); _root.Controls.Add(_workspace,0,1); _root.Controls.Add(_statusBar,0,2);
         Controls.Add(_root);
         _info = new HomeDashboard(_home.Data, host.Available.Any(m => m.Id == "Kalendar"),
-            () => _statusBar.ShowDetails(), () => OpenModule("Kalendar"), infoCenter: true);
+            () => _statusBar.ShowDetails(), () => OpenModule("Kalendar"), infoCenter: true, openBackups: () => ShowSettingsSection(4));
         _desktop.First.Controls.Add(_home);
         _infoScroll.Controls.Add(_info);
         PanelScroll.Attach(_infoScroll);
@@ -173,6 +176,13 @@ public sealed class MainForm : Form
         {
             if (loaded.Warning is not null)
                 MessageBox.Show(this, loaded.Warning, "Nastavení Shellu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (_restoreTabs && _pendingRestoreTabs is { Length: > 0 } pending)
+            {
+                _pendingRestoreTabs = null;
+                var available = _host.Available.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+                foreach (string id in pending)
+                    if (available.Contains(id)) OpenModule(id);
+            }
         };
         FormClosing += ClosingAsync;
         _trayMenu.Items.Add("Otevřít RadimNexus", null, (_, _) => RestoreWindow());
@@ -408,6 +418,7 @@ public sealed class MainForm : Form
             _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, _profileFamilies, ChangeSettingsTheme, RefreshStatus, _tray, SaveTray, LoginStartup)
                 { Dock = DockStyle.Fill, CurrentLayout = () => _home.Mode, ChangeLayout = ChangeSettingsLayout,
                     CurrentAppearance = () => _appearance, ChangeAppearance = ChangeAppearance,
+                    CurrentRestoreTabs = () => _restoreTabs, ChangeRestoreTabs = ChangeRestoreTabs,
                     CurrentCards = () => _home.Options, ChangeCards = cards =>
                     {
                         if (_shutdownRequested) return;
@@ -456,6 +467,80 @@ public sealed class MainForm : Form
     {
         SetTheme(theme);
         SaveShellSettings();
+    }
+
+    private void ChangeRestoreTabs(bool enabled)
+    {
+        if (_shutdownRequested || _restoreTabs == enabled) return;
+        _restoreTabs = enabled;
+        SaveShellSettings();
+    }
+
+    internal void ShowSettingsSection(int sectionId)
+    {
+        if (_closing || _shutdownRequested) return;
+        ShowSettings();
+        _settings?.OpenSectionById(sectionId);
+    }
+
+    private void ShowAboutDialog()
+    {
+        using var dialog = new AboutDialog(_host.Available, _theme);
+        dialog.ShowDialog(this);
+    }
+
+    internal CommandPaletteDialog CreateCommandPalette()
+    {
+        var entries = new List<PaletteEntry>
+        {
+            new("shell:home", "Akce", "Domů", "Přepnout na domovskou obrazovku", "Ctrl+1", ShowHome, Priority: 20)
+        };
+        foreach (ModuleInfo module in _host.Available)
+            entries.Add(new("mod:" + module.Id, "Modul", module.Name, module.Description, null, () => OpenModule(module.Id), module.Id, Priority: 30));
+        entries.Add(new("shell:theme", "Akce",
+            _theme == HubTheme.Dark ? "Přepnout na světlý motiv" : "Přepnout na tmavý motiv",
+            "Okamžitě změní barevný motiv v celé aplikaci", null,
+            () => ChangeSettingsTheme(_theme == HubTheme.Dark ? HubTheme.Light : HubTheme.Dark), Priority: 15));
+        entries.Add(new("shell:settings", "Akce", "Nastavení", "Vzhled, obecné volby, zálohy a o aplikaci", null, ShowSettings, Priority: 14));
+        entries.Add(new("shell:backups", "Akce", "Zálohování a údržba", "Zálohy V2, obnova dat, diagnostika a úložiště", null, () => ShowSettingsSection(4), Priority: 13));
+        entries.Add(new("shell:tasks", "Akce", "Přehled úloh", "Běžící a dokončené úlohy modulů", null, () => _statusBar.ShowDetails(), Priority: 12));
+        entries.Add(new("shell:about", "Akce", "O aplikaci", "Verze modulů a historie změn", null, ShowAboutDialog, Priority: 11));
+        foreach (HomeLayoutCatalog.Entry layout in HomeLayoutCatalog.All)
+        {
+            HomeLayoutKind kind = layout.Kind;
+            entries.Add(new("layout:" + layout.Id, "Vzhled", "Rozložení Domů: " + layout.Name, layout.Description, null, () => ChangeSettingsLayout(kind), Priority: 5));
+        }
+        IReadOnlyList<string> openTabs = _header.TabOrder;
+        if (openTabs.Count > 0)
+        {
+            entries.Add(new("tabs:close-all", "Akce", "Zavřít všechny záložky", $"Zavře otevřené záložky ({openTabs.Count})", null,
+                () => _ = CloseModulesAsync(openTabs), Priority: 8));
+            if (ActiveView is { } active && openTabs.Any(id => id != active))
+                entries.Add(new("tabs:close-others", "Akce", "Zavřít ostatní záložky", "Ponechá otevřenou jen aktivní záložku", null,
+                    () => _ = CloseModulesAsync(openTabs.Where(id => id != active).ToArray()), Priority: 9));
+        }
+
+        HashSet<string> availableIds = _host.Available.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        string? dataRoot = _settingsAdapters?.DataRoot;
+        void OpenMemoirPage(Guid pageId)
+        {
+            OpenModule("Memoir");
+            _homeNotes?.Module.OpenPageById(pageId);
+        }
+
+        return new CommandPaletteDialog(
+            ShellPalette.For(_theme),
+            entries,
+            (query, ct) => CommandPaletteSearch.SearchLocalContent(dataRoot, availableIds.Contains, OpenModule, OpenMemoirPage, query, ct));
+    }
+
+    internal void ShowCommandPalette()
+    {
+        if (_closing || _shutdownRequested || !Enabled || IsDisposed) return;
+        using var dialog = CreateCommandPalette();
+        dialog.PositionOver(this);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+            dialog.SelectedEntry?.Run();
     }
 
     /// <summary>
@@ -527,6 +612,11 @@ public sealed class MainForm : Form
             for (Control? control = FocusedControl(this); control is not null && control != this; control = control.Parent)
                 if (control is TabControl) return false;
             CycleTabs(modifiers.HasFlag(Keys.Shift) ? -1 : 1);
+            return true;
+        }
+        if (key == Keys.P && modifiers is Keys.Control or (Keys.Control | Keys.Shift))
+        {
+            ShowCommandPalette();
             return true;
         }
         if (modifiers != Keys.Control) return false;
@@ -659,11 +749,15 @@ public sealed class MainForm : Form
     private ShellSettings CaptureSettings()
     {
         Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        string[]? lastTabs = _restoreTabs
+            ? _header.TabOrder.Where(id => id != HubHeader.SettingsId).ToArray() is { Length: > 0 } tabs ? tabs : null
+            : null;
         return new() { Theme = _theme, X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height,
             Maximized = (WindowState == FormWindowState.Minimized ? _restoreState : WindowState) == FormWindowState.Maximized,
             HomeLayout = _homeLayoutId, Tray = _tray == new TraySettings() ? null : _tray,
             Appearance = _appearance == new HomeAppearance() ? null : _appearance,
-            Cards = _home.Options == new HomeCards() ? null : _home.Options };
+            Cards = _home.Options == new HomeCards() ? null : _home.Options,
+            RestoreTabs = _restoreTabs, LastTabs = lastTabs };
     }
     private void ShowStickyNotice(string message, bool warning = true, int durationMs = 6000)
     {

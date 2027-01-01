@@ -17,6 +17,8 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
     private readonly Action<MemoirNote> _open;
     private readonly ToolTip _tips = new();
     private readonly Label _title = new() { Name = "HomeNotesTitle", Text = "Připnuté poznámky", AutoSize = true, UseMnemonic = false };
+    private readonly FluentButton _addText = new() { Name = "HomeNotesAddText", Text = "+ Poznámka", AccessibleName = "Nová rychlá poznámka" };
+    private readonly FluentButton _addChecklist = new() { Name = "HomeNotesAddChecklist", Text = "+ Checklist", AccessibleName = "Nový rychlý checklist" };
     private readonly Label _status = new() { Name = "HomeNotesStatus", AutoSize = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleRight };
     private readonly Label _notice = new() { Name = "HomeNotesNotice", AutoSize = false, Visible = false, UseMnemonic = false, Padding = new(8, 6, 8, 6) };
     private readonly Label _empty = new() { Name = "HomeNotesEmpty", AutoSize = false, UseMnemonic = false,
@@ -37,7 +39,11 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         TabStop = false;
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
         _title.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
-        Controls.AddRange([_title, _status, _notice, _empty, _openMemoir]);
+        Controls.AddRange([_title, _addText, _addChecklist, _status, _notice, _empty, _openMemoir]);
+        _addText.Click += (_, _) => AddQuickNote(NoteKind.Text);
+        _addChecklist.Click += (_, _) => AddQuickNote(NoteKind.Checklist);
+        _tips.SetToolTip(_addText, "Přidat novou připnutou poznámku přímo na Domů");
+        _tips.SetToolTip(_addChecklist, "Přidat nový připnutý checklist přímo na Domů");
         _openMemoir.Click += (_, _) => openMemoir();
         _status.Click += (_, _) => { if (_session.SaveFailed) _session.Flush(); };
         _menu.Items.Add(new ToolStripMenuItem("Otevřít v Memoiru", null, (_, _) => { if (_menuNote is { } block) OpenNote(block); }) { Name = "HomeNotesOpen" });
@@ -182,6 +188,44 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         RefreshNotes();
     }
 
+    /// <summary>Creates a new pinned text note or checklist directly from Home and focuses its editor.</summary>
+    internal NoteBlock? AddQuickNote(NoteKind kind)
+    {
+        if (_session.ReadOnly || IsDisposed) return null;
+        _session.CommitAll();
+        MemoirDocument doc = _session.Document;
+        MemoirNotebook? notebook = doc.Notebooks.FirstOrDefault(nb => nb.Pages.Any(p => p.IsActive))
+            ?? doc.Notebooks.FirstOrDefault();
+        if (notebook is null)
+        {
+            notebook = new MemoirNotebook { Name = "Rychlé poznámky" };
+            doc.Notebooks.Add(notebook);
+        }
+        MemoirPage? page = notebook.Pages.FirstOrDefault(p => p.IsActive);
+        if (page is null)
+        {
+            page = new MemoirPage { Title = "Domů", Mode = PageMode.Page, Modified = DateTimeOffset.Now };
+            notebook.Pages.Add(page);
+        }
+        int offset = (page.Notes.Count % 6) * 28;
+        var note = new MemoirNote
+        {
+            Kind = kind,
+            Pinned = true,
+            X = 24 + offset,
+            Y = 24 + offset,
+            Width = 280,
+            Height = kind == NoteKind.Checklist ? 180 : 160,
+            Items = kind == NoteKind.Checklist ? [new MemoirItem()] : null
+        };
+        page.Notes.Add(note);
+        _session.Changed(page, this, others: true);
+        RefreshNotes();
+        NoteBlock? block = _blocks.FirstOrDefault(b => b.Note == note);
+        block?.FocusContent();
+        return block;
+    }
+
     // ---- State -------------------------------------------------------------------------------------------------------
 
     /// <summary>The save state, a failed write, a blocked file or a restore freeze: visible on Home as in the workspace.</summary>
@@ -199,6 +243,7 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         _notice.Text = notice ?? "";
         _notice.ForeColor = _session.SaveFailed || _session.LoadError is not null ? tokens.Error : tokens.Text;
         _notice.Visible = notice is not null;
+        _addText.Enabled = _addChecklist.Enabled = !_session.ReadOnly;
         foreach (NoteBlock block in _blocks) block.ReadOnly = _session.ReadOnly;
         if (was != _notice.Visible || _notice.Visible) { PerformLayout(); HeightChanged?.Invoke(this, EventArgs.Empty); }
     }
@@ -212,7 +257,10 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
         _title.ForeColor = tokens.Text;
         _empty.ForeColor = tokens.Muted;
         _notice.BackColor = tokens.Panel;
-        _openMemoir.BackColor = canvas; _openMemoir.ForeColor = tokens.Text; _openMemoir.Accent = accent; _openMemoir.Invalidate();
+        foreach (FluentButton button in new[] { _addText, _addChecklist, _openMemoir })
+        {
+            button.BackColor = canvas; button.ForeColor = tokens.Text; button.Accent = accent; button.Invalidate();
+        }
         _menu.Renderer = new MemoirMenuRenderer(MemoirPalette.For(dark)); _menu.ForeColor = tokens.Text;
         foreach (NoteBlock block in _blocks) block.ApplyTheme(dark);
         StatusChanged();
@@ -237,12 +285,28 @@ public sealed class MemoirHomeBoard : Control, IMemoirView
     {
         int gap = Px(Gap), y = 0;
         int header = Px(HeaderHeight);
+        int btnW = Px(108), btnH = Px(28), btnGap = Px(8);
+        int titleW = _title.PreferredSize.Width;
+        int statusW = _status.PreferredSize.Width;
+        bool inlineButtons = titleW + Px(14) + btnW * 2 + btnGap + Px(12) + statusW <= width;
         if (apply)
         {
             _title.Location = new(0, (header - _title.Height) / 2);
             _status.Location = new(Math.Max(_title.Right + Px(12), width - _status.Width), (header - _status.Height) / 2);
+            if (inlineButtons)
+            {
+                int bx = _title.Right + Px(14), by = (header - btnH) / 2;
+                _addText.SetBounds(bx, by, btnW, btnH);
+                _addChecklist.SetBounds(bx + btnW + btnGap, by, btnW, btnH);
+            }
+            else
+            {
+                int by = header + Px(4);
+                _addText.SetBounds(0, by, btnW, btnH);
+                _addChecklist.SetBounds(btnW + btnGap, by, btnW, btnH);
+            }
         }
-        y += header + Px(4);
+        y += inlineButtons ? header + Px(4) : header + Px(4) + btnH + Px(6);
         if (_notice.Visible)
         {
             int height = TextRenderer.MeasureText(_notice.Text, _notice.Font, new Size(Math.Max(1, width - Px(16)), 0),
