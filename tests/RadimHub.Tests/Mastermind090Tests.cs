@@ -796,7 +796,7 @@ internal static class Mastermind090Tests
             string path = Path.Combine(dir, "v7.mmind");
             MapFile.Write(path, map, null);
             var loaded = MapFile.Read(path, out _);
-            Check(loaded.Version == 7 && MapFile.CurrentVersion == 7, $"Expected version 7, got {loaded.Version}");
+            Check(loaded.Version == MapFile.CurrentVersion && MapFile.CurrentVersion >= 7, $"Expected version >= 7, got {loaded.Version}");
             Check(loaded.Map.Layout == Structure.Process && loaded.Map.Direction == ProcessDirection.LeftRight, "Layout/Direction round-trip failed");
             Check(loaded.Map.AxisLabels.SequenceEqual(["A", "B", "C", "D"]), "AxisLabels round-trip failed");
             var ln1 = loaded.Map.Nodes.Single(n => n.Id == n1);
@@ -814,7 +814,7 @@ internal static class Mastermind090Tests
 
             // Downgrading version field to 6 while containing v7 content MUST fail
             string forgedV6 = Path.Combine(dir, "forged-v6.mmind");
-            RewriteMapJson(path, forgedV6, json => json.Replace("\"version\":7", "\"version\":6"));
+            RewriteMapJson(path, forgedV6, json => json.Replace($"\"version\":{MapFile.CurrentVersion}", "\"version\":6"));
             ExpectInvalid(() => MapFile.Read(forgedV6, out _), "v6 file containing v7 features");
 
             // Clean legacy map downgraded to v6 MUST load cleanly
@@ -823,7 +823,7 @@ internal static class Mastermind090Tests
             string legPath = Path.Combine(dir, "legacy-v7.mmind");
             MapFile.Write(legPath, legacy, null);
             string legV6 = Path.Combine(dir, "legacy-v6.mmind");
-            RewriteMapJson(legPath, legV6, json => json.Replace("\"version\":7", "\"version\":6"));
+            RewriteMapJson(legPath, legV6, json => json.Replace($"\"version\":{MapFile.CurrentVersion}", "\"version\":6"));
             var loadedV6 = MapFile.Read(legV6, out _);
             Check(loadedV6.Version == 6 && loadedV6.Map.Nodes.Length == 2, "Clean v6 compatibility failed");
 

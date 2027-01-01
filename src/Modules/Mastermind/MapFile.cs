@@ -17,7 +17,7 @@ internal sealed record Source(string Path, string Revision)
 
 internal sealed record MapFile(int Version, Map Map, Source? Original)
 {
-    internal const int CurrentVersion = 7;
+    internal const int CurrentVersion = 8;
     internal const int Limit = 16 * 1024 * 1024;
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -219,7 +219,7 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
         if (!entries.Remove("map.json", out var entry)) throw new InvalidDataException("Chybí map.json.");
         byte[] bytes = ReadEntry(entry);
         var doc = JsonSerializer.Deserialize<MapFile>(bytes, Options);
-        if (doc is not { Version: 1 or 2 or 3 or 4 or 5 or 6 or 7, Map: not null } || doc.Original != null &&
+        if (doc is not { Version: 1 or 2 or 3 or 4 or 5 or 6 or 7 or 8, Map: not null } || doc.Original != null &&
             (!recovery || doc.Original.Path is null || doc.Original.Revision is not { Length: 64 }))
             throw new InvalidDataException("Neplatná nebo nepodporovaná verze mapy.");
         doc.Map.Validate(loading: true);
@@ -243,7 +243,10 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
             {
                 if (doc.Version == 1 || !entries.Remove(ImagePath(current.Id), out var image))
                     throw new InvalidDataException("Chybí vložený obrázek.");
-                current = current with { Picture = Picture.Load(ReadEntry(image)) };
+                byte[] picBytes = ReadEntry(image);
+                if (doc.Version < 8 && SafeSvg.LooksLikeSvg(picBytes))
+                    throw new InvalidDataException("Starší verze schématu nesmí obsahovat vektorové SVG obrázky v8.");
+                current = current with { Picture = Picture.Load(picBytes) };
             }
             if (current.GraphicIcon?.Custom is { } customIcon)
             {
@@ -254,7 +257,9 @@ internal sealed record MapFile(int Version, Map Map, Source? Original)
                     if (iconEntry.Length > CustomIconRef.MaxBytes)
                         throw new InvalidDataException("Vlastní ikona překračuje povolenou velikost.");
                     iconBytes = ReadEntry(iconEntry, CustomIconRef.MaxBytes);
-                    var validated = IconLibrary.LoadAndValidatePng(iconBytes, customIcon.Name);
+                    if (doc.Version < 8 && SafeSvg.LooksLikeSvg(iconBytes))
+                        throw new InvalidDataException("Starší verze schématu nesmí obsahovat vlastní SVG ikony v8.");
+                    var validated = IconLibrary.LoadAndValidateIcon(iconBytes, customIcon.Name);
                     if (validated.Sha256 != customIcon.Sha256 || validated.Width != customIcon.Width || validated.Height != customIcon.Height)
                         throw new InvalidDataException("Poškozená nebo nekonzistentní vlastní ikona.");
                     iconBlobs[customIcon.Sha256] = iconBytes;

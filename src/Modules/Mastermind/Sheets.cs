@@ -152,12 +152,22 @@ internal sealed partial record Map
 
 internal sealed record Picture(byte[] Bytes, byte[] Preview)
 {
+    public bool IsSvg => SafeSvg.LooksLikeSvg(Bytes);
+
     public static Picture Load(byte[] bytes)
     {
+        if (bytes == null || bytes.Length == 0)
+            throw new InvalidDataException("Obrázek je prázdný.");
+        if (SafeSvg.LooksLikeSvg(bytes))
+        {
+            var svg = SafeSvg.Parse(bytes, SafeSvg.MaxPictureBytes);
+            byte[] preview = SafeSvg.RenderPreviewPng(svg, 320, 200, new SKColor(0x23, 0x35, 0x55));
+            return new(bytes.ToArray(), preview);
+        }
         using var codec = SKCodec.Create(new MemoryStream(bytes));
         if (codec == null || codec.EncodedFormat is not (SKEncodedImageFormat.Png or SKEncodedImageFormat.Jpeg)
             || (long)codec.Info.Width * codec.Info.Height > 16000000)
-            throw new InvalidDataException("Vyberte obrázek PNG nebo JPEG do 16 megapixelů.");
+            throw new InvalidDataException("Vyberte obrázek PNG, JPEG (do 16 megapixelů) nebo statické SVG (do 512 KiB).");
         using var full = new SKBitmap(codec.Info.Width, codec.Info.Height);
         if (codec.GetPixels(full.Info, full.GetPixels()) != SKCodecResult.Success)
             throw new InvalidDataException("Poškozený obrázek.");

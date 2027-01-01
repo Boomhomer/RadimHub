@@ -1,5 +1,15 @@
 # Mastermind
 
+## 0.9.2 – 2027-01-01
+
+Etapa **Vlastní SVG ikony, SVG ilustrace a vektorové značky**:
+
+- **Bezpečný statický SVG parser a vektorový renderer:** vlastní implementace bez cizích knihoven nad `System.Xml.Linq` (`DtdProcessing.Prohibit`, `XmlResolver = null`) a `SkiaSharp`. Podporuje `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, transformace (`translate`, `scale`, `rotate`, `matrix`), `currentColor`, barvy a bezpečnou prezentační podmnožinu inline `style`. Přísně odmítá DTD, `<script>`, `on*` atributy, `foreignObject`, `<image>`, `<use>`, `<animate*>`, `<style>`, externí reference (`url()`, `http(s):`, `file:`, `data:`), hloubku > 16, > 512 prvků i nadlimitní velikost bez změny mapy či knihovny.
+- **Vlastní SVG ikony:** galerie ikon přijímá `*.png;*.svg`; SVG ikony se ukládají do `library.mmpack` (`icons/<sha>.svg`) i `.mmind` se stejnou SHA-256 deduplikací, limitem 128 ikon, oblíbenými, schránkou, šablonami i Backup V2.
+- **Statické SVG ilustrace na uzlech:** vložení obrázku přijímá i `.svg` (do 512 KiB); při přiblížení na plátně, v PDF i v SVG exportu se kreslí skutečně vektorově (bez vkládání rastrového `<image>`).
+- **Vektorové značky na tématech:** znaky `Symbol` (hvězda, vlajka, žárovka, srdce, otazník, varování) a odznaky (hotovo/úkol, poznámka, externí i interní odkaz, přílohy, vlastní pole, priorita) se kreslí čistě vektorově přes `SKPath` a katalog ikon místo znaků `Segoe UI Symbol`. Data starých map se nemění.
+- **Formát `.mmind` v8:** starší verze v1–v7 se čtou beze změny; v1–v7 archiv obsahující SVG data je bezpečně odmítnut. Ostatní komponenty a Backup V2 se nemění.
+
 ## 0.9.1 – 2027-01-01
 
 Etapa **Motivy, palety, editor motivu a šablony**:

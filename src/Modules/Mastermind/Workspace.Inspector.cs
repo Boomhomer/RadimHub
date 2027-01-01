@@ -925,7 +925,7 @@ internal sealed partial class Workspace
     {
         if (selected.Count != 1) return;
         CommitInspectorContent();
-        using var picker = new OpenFileDialog { Filter = "Obrázky PNG a JPEG|*.png;*.jpg;*.jpeg" };
+        using var picker = new OpenFileDialog { Filter = "Obrázky (PNG, JPEG, SVG)|*.png;*.jpg;*.jpeg;*.svg|PNG a JPEG|*.png;*.jpg;*.jpeg|Vektorové SVG|*.svg" };
         if (picker.ShowDialog(this) != DialogResult.OK) return;
         try
         {

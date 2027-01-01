@@ -61,7 +61,7 @@ internal sealed class IconGalleryDialog : Form
         categoryBox.Items.AddRange([
             "Všechny kategorie",
             "★ Oblíbené",
-            "Vlastní PNG",
+            "Vlastní (PNG / SVG)",
             "Stav",
             "Priority",
             "Myšlenky",
@@ -78,7 +78,7 @@ internal sealed class IconGalleryDialog : Form
         topBar.Controls.AddRange([search, spacer, categoryBox]);
 
         var bottomBar = new Panel { Dock = DockStyle.Bottom, Height = 48, Padding = new(10, 8, 10, 8), BackColor = t.Panel };
-        var importBtn = new FluentButton { Text = "Importovat PNG…", AutoSize = true, Height = 30, Dock = DockStyle.Left };
+        var importBtn = new FluentButton { Text = "Importovat PNG / SVG…", AutoSize = true, Height = 30, Dock = DockStyle.Left };
         var removeBtn = new FluentButton { Text = "Odebrat ikonu z uzlu", AutoSize = true, Height = 30, Dock = DockStyle.Right };
         var cancelBtn = new FluentButton { Text = "Zavřít", AutoSize = true, Height = 30, Dock = DockStyle.Right, DialogResult = DialogResult.Cancel };
         var gap1 = new Panel { Dock = DockStyle.Right, Width = 8, BackColor = t.Panel };
@@ -108,8 +108,8 @@ internal sealed class IconGalleryDialog : Form
     {
         using var open = new OpenFileDialog
         {
-            Title = "Importovat vlastní PNG ikonu",
-            Filter = "PNG obrázky (*.png)|*.png",
+            Title = "Importovat vlastní ikonu (PNG nebo SVG)",
+            Filter = "Ikony (*.png;*.svg)|*.png;*.svg|PNG obrázky (*.png)|*.png|Vektorové SVG (*.svg)|*.svg",
             CheckFileExists = true
         };
         if (open.ShowDialog(this) != DialogResult.OK) return;

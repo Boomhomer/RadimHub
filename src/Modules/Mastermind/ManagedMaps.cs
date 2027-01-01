@@ -42,6 +42,8 @@ internal sealed partial class ManagedMaps(string directory)
         && name.AsSpan(2, name.Length - 6).IndexOfAnyExcept("0123456789abcdef") == -1;
 
     public static string IconPackEntry(string sha256) => $"icons/{sha256}.png";
+    public static string IconPackSvgEntry(string sha256) => $"icons/{sha256}.svg";
+    public static string IconPackEntryFor(string sha256, byte[] bytes) => SafeSvg.LooksLikeSvg(bytes) ? IconPackSvgEntry(sha256) : IconPackEntry(sha256);
     public static string TemplatePackEntry(string fileName) => $"templates/{fileName}";
     public static string TemplateFileName(string id) => $"t-{id}.mmtemplate";
     public static string LegacyIconFileName32(string sha256) => $"i-{sha256[..32]}.png";
@@ -100,14 +102,18 @@ internal sealed partial class ManagedMaps(string directory)
         {
             string entryName = IconPackEntry(icon.Sha256);
             if (!seen.Remove(entryName, out var iconEntry))
-                throw new InvalidDataException($"V kontejneru knihovny chybí vlastní ikona „{icon.Name}“ ({icon.Sha256[..12]}).");
+            {
+                entryName = IconPackSvgEntry(icon.Sha256);
+                if (!seen.Remove(entryName, out iconEntry))
+                    throw new InvalidDataException($"V kontejneru knihovny chybí vlastní ikona „{icon.Name}“ ({icon.Sha256[..12]}).");
+            }
             if (iconEntry.Length > CustomIconRef.MaxBytes)
                 throw new InvalidDataException($"Vlastní ikona „{icon.Name}“ překračuje povolenou velikost.");
-            byte[] png = ReadBoundedEntry(iconEntry, CustomIconRef.MaxBytes);
-            var validated = IconLibrary.LoadAndValidatePng(png, icon.Name);
+            byte[] iconBytes = ReadBoundedEntry(iconEntry, CustomIconRef.MaxBytes);
+            var validated = IconLibrary.LoadAndValidateIcon(iconBytes, icon.Name);
             if (validated.Sha256 != icon.Sha256 || validated.Width != icon.Width || validated.Height != icon.Height)
                 throw new InvalidDataException($"Vlastní ikona „{icon.Name}“ je poškozená nebo nesouhlasí její SHA-256.");
-            if (retained != null) retained[entryName] = png;
+            if (retained != null) retained[entryName] = iconBytes;
         }
 
         // Verify 1:1 completeness for every template in library.Templates
@@ -137,7 +143,9 @@ internal sealed partial class ManagedMaps(string directory)
             || name.Contains("..", StringComparison.Ordinal) || name.Contains(':'))
             return false;
         if (name == Catalogue) return true;
-        if (name.StartsWith("icons/", StringComparison.Ordinal) && name.EndsWith(".png", StringComparison.Ordinal) && name.Length == 6 + 64 + 4)
+        if (name.StartsWith("icons/", StringComparison.Ordinal)
+            && (name.EndsWith(".png", StringComparison.Ordinal) || name.EndsWith(".svg", StringComparison.Ordinal))
+            && name.Length == 6 + 64 + 4)
             return AttachmentRules.IsValidSha256(name.Substring(6, 64));
         if (name.StartsWith("templates/", StringComparison.Ordinal))
             return ValidTemplateName(name[10..]);
@@ -503,7 +511,7 @@ internal sealed partial class ManagedMaps(string directory)
         var info = new FileInfo(sourceFilePath);
         if (!info.Exists) throw new FileNotFoundException("Soubor ikony neexistuje.", sourceFilePath);
         if (info.Length <= 0 || info.Length > CustomIconRef.MaxBytes)
-            throw new InvalidDataException($"Vlastní ikona musí být PNG soubor o velikosti nejvýše {CustomIconRef.MaxBytes / 1024} KiB.");
+            throw new InvalidDataException($"Vlastní ikona musí být PNG nebo SVG soubor o velikosti nejvýše {CustomIconRef.MaxBytes / 1024} KiB.");
         return File.ReadAllBytes(sourceFilePath);
     }
 
@@ -516,7 +524,7 @@ internal sealed partial class ManagedMaps(string directory)
             try
             {
                 using var zip = ZipFile.OpenRead(LibraryPackFile);
-                var entry = zip.GetEntry(IconPackEntry(sha256));
+                var entry = zip.GetEntry(IconPackEntry(sha256)) ?? zip.GetEntry(IconPackSvgEntry(sha256));
                 if (entry == null || entry.Length is <= 0 or > CustomIconRef.MaxBytes) return null;
                 byte[] bytes = ReadBoundedEntry(entry, CustomIconRef.MaxBytes);
                 return AttachmentRules.ComputeSha256(bytes) == sha256 ? bytes : null;
@@ -540,7 +548,7 @@ internal sealed partial class ManagedMaps(string directory)
         out bool deduplicated,
         Action<Library>? writeLibraryOverride = null)
     {
-        var validated = IconLibrary.LoadAndValidatePng(pngBytes, displayName);
+        var validated = IconLibrary.LoadAndValidateIcon(pngBytes, displayName);
         using var lease = enterWriter?.Invoke();
         EnsureStore();
         MigrateLegacyStorageIfNeeded();
@@ -567,7 +575,7 @@ internal sealed partial class ManagedMaps(string directory)
         }
 
         var assets = LoadPackAssetEntriesOrEmpty();
-        assets[IconPackEntry(validated.Sha256)] = validated.Bytes!;
+        assets[IconPackEntryFor(validated.Sha256, validated.Bytes!)] = validated.Bytes!;
         WriteLibraryPackAtomic(next, assets);
         if (File.Exists(LibraryFile)) File.Delete(LibraryFile);
         deduplicated = false;
@@ -587,6 +595,7 @@ internal sealed partial class ManagedMaps(string directory)
         };
         var assets = LoadPackAssetEntriesOrEmpty();
         assets.Remove(IconPackEntry(sha256));
+        assets.Remove(IconPackSvgEntry(sha256));
         if (assets.Count > 0)
         {
             WriteLibraryPackAtomic(next, assets);
