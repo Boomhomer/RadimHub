@@ -204,6 +204,12 @@ internal static class ArcadeSudokuTests
             Check(Descendants(form).OfType<Label>().Any(l => l.Text == "Zábava a minihry"),
                 "Home missing 'Zábava a minihry' category");
 
+            // Verify independent versioning of Arcade platform vs Sudoku game assembly
+            Check(typeof(SudokuInfo).Assembly != typeof(ArcadeModule).Assembly,
+                "Sudoku game must live in its own independently versioned assembly");
+            Check(!string.IsNullOrWhiteSpace(SudokuInfo.Version) && Version.TryParse(SudokuInfo.Version, out _),
+                "SudokuInfo.Version is missing or invalid: " + SudokuInfo.Version);
+
             // Open Arcade tab -> must land on Arcade Home with NO game auto-started
             form.OpenModule(ArcadeModule.Id);
             Pump();
@@ -212,10 +218,10 @@ internal static class ArcadeSudokuTests
             Check(ws.ActiveScreen == ArcadeScreen.Home && ws.CurrentGame is null,
                 "Arcade must open on its Home screen without auto-starting Sudoku");
 
-            Capture(form, screenshots, "arcade020-home-dark.png");
+            Capture(form, screenshots, "arcade050-home-dark.png");
             form.SetTheme(HubTheme.Light);
             Pump();
-            Capture(form, screenshots, "arcade020-home-light.png");
+            Capture(form, screenshots, "arcade050-home-light.png");
             form.SetTheme(HubTheme.Dark);
             Pump();
 
@@ -225,11 +231,14 @@ internal static class ArcadeSudokuTests
             Pump();
             Check(ws.ActiveScreen == ArcadeScreen.SudokuSetup && ws.CurrentGame is null,
                 "Opening Sudoku Setup must not auto-start a game");
+            Control setupVer = Descendants(ws).Single(c => c.Name == "SudokuSetupVersion");
+            Check(setupVer.Visible && setupVer.Text == "v" + SudokuInfo.Version,
+                $"Expected SudokuSetupVersion pill 'v{SudokuInfo.Version}', got '{setupVer.Text}'");
 
-            Capture(form, screenshots, "arcade020-setup-dark.png");
+            Capture(form, screenshots, "arcade050-setup-dark.png");
             form.SetTheme(HubTheme.Light);
             Pump();
-            Capture(form, screenshots, "arcade020-setup-light.png");
+            Capture(form, screenshots, "arcade050-setup-light.png");
             form.SetTheme(HubTheme.Dark);
             Pump();
 

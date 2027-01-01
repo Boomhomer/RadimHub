@@ -328,6 +328,24 @@ internal sealed class ArcadeHomeView : Panel
             using var ab = new SolidBrush(ink);
 
             g.DrawString("Sudoku", titleF, tb, new RectangleF(tx, 16 * s, tw, 26 * s));
+
+            // Independent game version pill next to the game title
+            string verText = "v" + SudokuInfo.Version;
+            float titleW = g.MeasureString("Sudoku", titleF).Width;
+            using var verF = new Font("Segoe UI", 10.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            float verW = Math.Max(46 * s, g.MeasureString(verText, verF).Width + 14 * s);
+            float verH = 20 * s;
+            RectangleF verRect = new(tx + titleW + 8 * s, 19 * s, verW, verH);
+            using (var vp = Rounded(verRect, verH / 2f))
+            using (var vbg = new SolidBrush(Color.FromArgb(_dark ? 34 : 24, accent)))
+            using (var vpen = new Pen(Color.FromArgb(_dark ? 115 : 95, accent), 1f * s))
+            using (var vfmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                g.FillPath(vbg, vp);
+                g.DrawPath(vpen, vp);
+                g.DrawString(verText, verF, ab, verRect, vfmt);
+            }
+
             g.DrawString("Klasická logická hra 9×9 s garantovaně jediným řešením.", descF, mb, new RectangleF(tx, 46 * s, tw, 22 * s));
             g.DrawString(_dailyLine, metaF, ab, new RectangleF(tx, 72 * s, tw, 20 * s));
             g.DrawString(_statusLine, descF, _hasActive ? tb : mb, new RectangleF(tx, 94 * s, tw, 22 * s));

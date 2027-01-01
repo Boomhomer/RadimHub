@@ -3,7 +3,13 @@
     <Version>0.4.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Games/**" />
+    <None Remove="Games/**" />
+    <EmbeddedResource Remove="Games/**" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Tests" />
+    <ProjectReference Include="Games/Sudoku/RadimHub.Arcade.Sudoku.csproj" />
     <ProjectReference Include="../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
     <ProjectReference Include="../../RadimHub.Storage/RadimHub.Storage.csproj" />
     <ProjectReference Include="../../RadimHub.Backup/RadimHub.Backup.csproj" />
