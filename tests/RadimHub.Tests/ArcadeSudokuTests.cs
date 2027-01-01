@@ -188,7 +188,7 @@ internal static class ArcadeSudokuTests
         string dataRoot = temp.Root;
         var fixedTime = new FixedTimeProvider(new DateTimeOffset(2027, 1, 1, 20, 30, 0, TimeSpan.FromHours(1)));
 
-        // Session 1: verify Home card, open Arcade, interact, capture Dark/Light/840/Paused/Victory shots, start Daily and close
+        // Session 1: verify Arcade Home -> Sudoku Setup (no auto-start!) -> manual Start -> Play layout -> Victory -> Daily save
         {
             using var tasks = new TaskService();
             using var arcade = new ArcadeModule(null, fixedTime);
@@ -200,33 +200,55 @@ internal static class ArcadeSudokuTests
             form.Show();
             Pump();
 
-            // Verify Home category "Zábava a minihry" and Arcade card
+            // Verify Home category "Zábava a minihry"
             Check(Descendants(form).OfType<Label>().Any(l => l.Text == "Zábava a minihry"),
                 "Home missing 'Zábava a minihry' category");
-            Capture(form, screenshots, "arcade-home-dark.png");
-            form.SetTheme(HubTheme.Light);
-            Pump();
-            Capture(form, screenshots, "arcade-home-light.png");
-            form.SetTheme(HubTheme.Dark);
-            Pump();
 
-            // Open Arcade tab
+            // Open Arcade tab -> must land on Arcade Home with NO game auto-started
             form.OpenModule(ArcadeModule.Id);
             Pump();
             Check(form.ActiveModuleId == ArcadeModule.Id, "Arcade tab did not activate");
             ArcadeWorkspace ws = arcade.Workspace ?? throw new InvalidOperationException("ArcadeWorkspace missing");
+            Check(ws.ActiveScreen == ArcadeScreen.Home && ws.CurrentGame is null,
+                "Arcade must open on its Home screen without auto-starting Sudoku");
 
+            Capture(form, screenshots, "arcade020-home-dark.png");
+            form.SetTheme(HubTheme.Light);
+            Pump();
+            Capture(form, screenshots, "arcade020-home-light.png");
+            form.SetTheme(HubTheme.Dark);
+            Pump();
+
+            // Click "Nastavit a hrát" on Arcade Home -> opens Sudoku Setup (still no game started!)
+            FluentButton openSetupBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "ArcadeHomeOpenSudoku");
+            openSetupBtn.PerformClick();
+            Pump();
+            Check(ws.ActiveScreen == ArcadeScreen.SudokuSetup && ws.CurrentGame is null,
+                "Opening Sudoku Setup must not auto-start a game");
+
+            Capture(form, screenshots, "arcade020-setup-dark.png");
+            form.SetTheme(HubTheme.Light);
+            Pump();
+            Capture(form, screenshots, "arcade020-setup-light.png");
+            form.SetTheme(HubTheme.Dark);
+            Pump();
+
+            // Manually click "Spustit hru" to start Sudoku
+            FluentButton startBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuStartBtn");
+            startBtn.PerformClick();
+            Pump();
+            Check(ws.ActiveScreen == ArcadeScreen.SudokuPlay && ws.CurrentGame is not null,
+                "Manual Start button did not launch SudokuPlay");
+
+            // Use deterministic seed 42 for consistent visual verification
             ws.StartNewGame(SudokuDifficulty.Medium, seed: 42);
             Pump();
 
-            // Populate a few cells to showcase rich visuals: correct user digits, pencil notes, and 1 conflict
-            SudokuGame game = ws.CurrentGame;
+            SudokuGame game = ws.CurrentGame!;
             var empties = Enumerable.Range(0, 81).Where(i => !game.IsGiven(i)).ToArray();
             game.InputDigit(empties[0], game.Solution[empties[0]], autoClearNotes: true);
             game.InputDigit(empties[1], game.Solution[empties[1]], autoClearNotes: true);
             game.InputDigit(empties[2], game.Solution[empties[2]], autoClearNotes: true);
-
-            // Add pencil notes on empties[3] and empties[4]
             game.ToggleNote(empties[3], 1);
             game.ToggleNote(empties[3], 4);
             game.ToggleNote(empties[3], 7);
@@ -234,27 +256,24 @@ internal static class ArcadeSudokuTests
             game.ToggleNote(empties[4], 2);
             game.ToggleNote(empties[4], 5);
 
-            // Add a deliberate conflict on empties[5] matching a given in its row
             int row5 = empties[5] / 9;
             int conflictingDigit = Enumerable.Range(0, 9).Select(c => game.Values[row5 * 9 + c]).First(v => v > 0);
             game.InputDigit(empties[5], conflictingDigit, autoClearNotes: false);
-
-            // Select empties[0] so same-number highlight lights up matching digits across the board!
             game.SelectedIndex = empties[0];
             game.ElapsedSeconds = 187;
             ws.Board.Invalidate();
             Pump();
 
-            Capture(form, screenshots, "arcade-sudoku-dark-1280.png");
+            Capture(form, screenshots, "arcade020-play-dark-1280.png");
 
             form.SetTheme(HubTheme.Light);
             Pump();
-            Capture(form, screenshots, "arcade-sudoku-light-1280.png");
+            Capture(form, screenshots, "arcade020-play-light-1280.png");
 
             form.SetTheme(HubTheme.Dark);
             form.Size = new Size(840, 600);
             Pump();
-            Capture(form, screenshots, "arcade-sudoku-dark-840.png");
+            Capture(form, screenshots, "arcade020-play-dark-840.png");
 
             form.Size = new Size(1280, 860);
             Pump();
@@ -264,18 +283,12 @@ internal static class ArcadeSudokuTests
             pauseBtn.PerformClick();
             Pump();
             Check(game.Paused, "Pause button did not pause game");
-            Capture(form, screenshots, "arcade-sudoku-paused-dark.png");
             pauseBtn.PerformClick();
             Pump();
 
-            // Solve remaining cells via Hint -> verify Victory state & stats
-            while (!game.Completed)
-            {
-                if (!game.ApplyHint(autoClearNotes: true)) break;
-            }
-            // Trigger workspace victory bookkeeping via one final Hint or direct check:
+            // Complete an Easy game via Hint -> verify Victory + stats
             ws.StartNewGame(SudokuDifficulty.Easy, seed: 99);
-            SudokuGame quick = ws.CurrentGame;
+            SudokuGame quick = ws.CurrentGame!;
             var quickEmpty = Enumerable.Range(0, 81).Where(i => !quick.IsGiven(i)).ToArray();
             for (int k = 0; k < quickEmpty.Length - 1; k++)
                 quick.InputDigit(quickEmpty[k], quick.Solution[quickEmpty[k]], autoClearNotes: false);
@@ -285,14 +298,19 @@ internal static class ArcadeSudokuTests
             hintBtn.PerformClick();
             Pump();
             Check(quick.Completed && ws.Document.SudokuStats.TotalWon == 1, "Victory did not record win in workspace");
-            Capture(form, screenshots, "arcade-sudoku-victory-dark.png");
 
-            // Now start Daily Challenge, place 1 digit, close Shell -> verify auto-save restores on next launch
-            FluentButton dailyBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuDaily");
-            dailyBtn.PerformClick();
+            // Go back to Setup, pick Daily Challenge, start manually, enter 1 digit, and close Shell
+            ws.ShowSudokuSetup();
             Pump();
-            SudokuGame daily = ws.CurrentGame;
-            Check(daily.DailyDate == new DateOnly(2027, 1, 1), "Daily button did not start today's challenge");
+            Check(ws.ActiveScreen == ArcadeScreen.SudokuSetup, "Back to Setup failed");
+            FluentButton modeDaily = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuModeDaily");
+            modeDaily.PerformClick();
+            Pump();
+            startBtn.PerformClick();
+            Pump();
+
+            SudokuGame daily = ws.CurrentGame!;
+            Check(daily.DailyDate == new DateOnly(2027, 1, 1), "Daily Challenge did not start");
             int firstDailyEmpty = Array.FindIndex(daily.Givens, v => v == 0);
             daily.SelectedIndex = firstDailyEmpty;
             FluentButton digitBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuNum" + daily.Solution[firstDailyEmpty]);
@@ -303,21 +321,40 @@ internal static class ArcadeSudokuTests
             Pump(() => form.IsDisposed);
         }
 
-        // Session 2: reopen Arcade and verify Daily progress + stats persisted
+        // Session 2: reopen Arcade -> must STILL open on Arcade Home (not auto-start!), show Resume option, and resume saved Daily game
         {
             using var tasks = new TaskService();
             using var arcade = new ArcadeModule(null, fixedTime);
             using var host = new ModuleHost([arcade], new HubPaths(dataRoot), tasks);
             using var form = new MainForm(host, tasks, new ShellSettingsStore(dataRoot));
+            form.Bounds = new Rectangle(40, 40, 1280, 860);
             form.Show();
             form.OpenModule(ArcadeModule.Id);
             Pump();
+
             ArcadeWorkspace ws = arcade.Workspace!;
-            Check(ws.CurrentGame.DailyDate == new DateOnly(2027, 1, 1), "Saved daily game was not restored on reopen");
+            Check(ws.ActiveScreen == ArcadeScreen.Home && ws.CurrentGame is null,
+                "Reopening Arcade with a saved game must still land on Home without auto-starting");
+            Check(ws.Document.SudokuStats.TotalWon == 1, "Saved win count was not restored");
+            FluentButton homeResume = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "ArcadeHomeResumeSudoku");
+            Check(homeResume.Visible, "Arcade Home did not show Resume button for saved game");
+            Capture(form, screenshots, "arcade020-home-resume-dark.png");
+
+            // Check Setup also shows Resume Banner Card
+            ws.ShowSudokuSetup();
+            Pump();
+            Capture(form, screenshots, "arcade020-setup-resume-dark.png");
+            FluentButton setupResume = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuResumeBtn");
+            Check(setupResume.Visible, "Setup screen did not show Resume button");
+            setupResume.PerformClick();
+            Pump();
+
+            Check(ws.ActiveScreen == ArcadeScreen.SudokuPlay && ws.CurrentGame is not null, "Resume did not enter SudokuPlay");
+            Check(ws.CurrentGame!.DailyDate == new DateOnly(2027, 1, 1), "Saved daily game was not restored on resume");
             int firstDailyEmpty = Array.FindIndex(ws.CurrentGame.Givens, v => v == 0);
             Check(ws.CurrentGame.Values[firstDailyEmpty] == ws.CurrentGame.Solution[firstDailyEmpty],
                 "Saved digit in daily game was not restored");
-            Check(ws.Document.SudokuStats.TotalWon == 1, "Saved win count was not restored");
+
             form.Close();
             Pump(() => form.IsDisposed);
         }
