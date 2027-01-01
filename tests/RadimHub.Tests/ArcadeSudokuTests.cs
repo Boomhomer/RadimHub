@@ -261,22 +261,72 @@ internal static class ArcadeSudokuTests
             game.InputDigit(empties[5], conflictingDigit, autoClearNotes: false);
             game.SelectedIndex = empties[0];
             game.ElapsedSeconds = 187;
-            ws.Board.Invalidate();
+            ws.PlayView.RefreshState();
             Pump();
 
-            Capture(form, screenshots, "arcade020-play-dark-1280.png");
+            // Verify old right-side keypad buttons are gone
+            Check(!Descendants(ws).OfType<FluentButton>().Any(b => b.Name.StartsWith("SudokuNum", StringComparison.Ordinal)),
+                "Old right-side SudokuNum buttons should no longer exist");
 
+            Capture(form, screenshots, "arcade030-play-dark-1280.png");
+
+            // Open floating MS Office style cell picker on an empty cell and verify non-overlapping placement
+            int pickerCell = empties[6];
+            ws.PlayView.OpenPickerForCell(pickerCell);
+            Pump();
+            SudokuCellPicker picker = ws.PlayView.Picker;
+            Check(picker.Visible && picker.CellIndex == pickerCell, "Floating cell picker did not open for target cell");
+            Rectangle cellRectBoard = ws.Board.CellBounds(pickerCell);
+            Rectangle cellRectArena = new(ws.Board.Left + cellRectBoard.Left, ws.Board.Top + cellRectBoard.Top, cellRectBoard.Width, cellRectBoard.Height);
+            Check(!picker.Bounds.IntersectsWith(cellRectArena), "Floating cell picker overlapped the clicked cell");
+            Check(picker.Parent is not null && picker.Parent.ClientRectangle.Contains(picker.Bounds),
+                "Floating cell picker overflowed its container bounds at 1280x860");
+            Capture(form, screenshots, "arcade030-picker-dark-1280.png");
+
+            // Light theme with floating picker open
             form.SetTheme(HubTheme.Light);
             Pump();
-            Capture(form, screenshots, "arcade020-play-light-1280.png");
+            Capture(form, screenshots, "arcade030-picker-light-1280.png");
 
+            // Switch picker to Pencil mode -> clicking a digit toggles note and keeps picker open
             form.SetTheme(HubTheme.Dark);
+            Pump();
+            int pencilCell = empties[3]; // already has notes 1,4,7,9
+            ws.PlayView.OpenPickerForCell(pencilCell, forcePencil: true);
+            Pump();
+            Check(picker.Visible && picker.PencilMode, "Picker did not open in Pencil mode");
+            picker.TestClickDigit(2);
+            Pump();
+            Check(picker.Visible, "Picker should stay open after toggling a pencil note");
+            Check((game.Notes[pencilCell] & (1 << 1)) != 0, "Picker pencil click did not toggle note 2");
+            Capture(form, screenshots, "arcade030-picker-pencil-dark-1280.png");
+
+            // Compact 840x600 window with floating picker open (must stay inside container bounds)
             form.Size = new Size(840, 600);
             Pump();
-            Capture(form, screenshots, "arcade020-play-dark-840.png");
+            ws.PlayView.OpenPickerForCell(empties[6]);
+            Pump();
+            Check(picker.Visible && picker.Parent is not null && picker.Parent.ClientRectangle.Contains(picker.Bounds),
+                "Floating cell picker overflowed its container bounds at 840x600");
+            Capture(form, screenshots, "arcade030-picker-dark-840.png");
 
+            // Switch back to Number mode, pick a digit -> enters digit and auto-closes picker; then Clear via picker
             form.Size = new Size(1280, 860);
             Pump();
+            ws.PlayView.OpenPickerForCell(pickerCell);
+            picker.TestSetMode(false);
+            Pump();
+            int expectedDigit = game.Solution[pickerCell];
+            picker.TestClickDigit(expectedDigit);
+            Pump();
+            Check(!picker.Visible, "Picker should close automatically after placing a number");
+            Check(game.Values[pickerCell] == expectedDigit, "Picker did not enter the selected digit");
+
+            ws.PlayView.OpenPickerForCell(pickerCell);
+            Pump();
+            picker.TestClickClear();
+            Pump();
+            Check(!picker.Visible && game.Values[pickerCell] == 0, "Picker clear action did not erase cell and close");
 
             // Pause visual
             FluentButton pauseBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuPause");
@@ -299,7 +349,7 @@ internal static class ArcadeSudokuTests
             Pump();
             Check(quick.Completed && ws.Document.SudokuStats.TotalWon == 1, "Victory did not record win in workspace");
 
-            // Go back to Setup, pick Daily Challenge, start manually, enter 1 digit, and close Shell
+            // Go back to Setup, pick Daily Challenge, start manually, enter 1 digit via floating picker, and close Shell
             ws.ShowSudokuSetup();
             Pump();
             Check(ws.ActiveScreen == ArcadeScreen.SudokuSetup, "Back to Setup failed");
@@ -312,9 +362,9 @@ internal static class ArcadeSudokuTests
             SudokuGame daily = ws.CurrentGame!;
             Check(daily.DailyDate == new DateOnly(2027, 1, 1), "Daily Challenge did not start");
             int firstDailyEmpty = Array.FindIndex(daily.Givens, v => v == 0);
-            daily.SelectedIndex = firstDailyEmpty;
-            FluentButton digitBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuNum" + daily.Solution[firstDailyEmpty]);
-            digitBtn.PerformClick();
+            ws.PlayView.OpenPickerForCell(firstDailyEmpty);
+            ws.PlayView.Picker.TestSetMode(false);
+            ws.PlayView.Picker.TestClickDigit(daily.Solution[firstDailyEmpty]);
             Pump();
 
             form.Close();

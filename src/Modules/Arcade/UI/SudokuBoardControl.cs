@@ -20,6 +20,8 @@ public sealed class SudokuBoardControl : Control
     private Rectangle _boardRect;
 
     public event Action<int>? CellSelected;
+    public event Action<int, MouseButtons>? CellClicked;
+    public event Action? OutsideClicked;
     public event Action<int, bool>? DigitEntered;
     public event Action? ClearRequested;
     public event Action? TogglePencilRequested;
@@ -27,6 +29,7 @@ public sealed class SudokuBoardControl : Control
     public event Action? RedoRequested;
     public event Action? HintRequested;
     public event Action? PauseToggleRequested;
+    public event Action? EscapeRequested;
 
     public SudokuBoardControl()
     {
@@ -54,6 +57,17 @@ public sealed class SudokuBoardControl : Control
     }
 
     public Rectangle BoardBounds => _boardRect;
+
+    /// <summary>Returns the client-coordinate rectangle of cell <paramref name="index"/> (0..80), or Empty if not laid out.</summary>
+    public Rectangle CellBounds(int index)
+    {
+        if (index is < 0 or >= SudokuEngine.CellCount) return Rectangle.Empty;
+        Rectangle board = _boardRect.Width >= 90 ? _boardRect : ComputeBoardRect();
+        int cell = board.Width / 9;
+        if (cell <= 0) return Rectangle.Empty;
+        int r = index / 9, c = index % 9;
+        return new Rectangle(board.Left + c * cell, board.Top + r * cell, cell, cell);
+    }
 
     public void ApplyTheme(bool dark)
     {
@@ -108,10 +122,10 @@ public sealed class SudokuBoardControl : Control
     {
         base.OnMouseDown(e);
         Focus();
-        if (e.Button != MouseButtons.Left || _game is null) return;
+        if (e.Button is not (MouseButtons.Left or MouseButtons.Right) || _game is null) return;
         if (_game.Paused)
         {
-            PauseToggleRequested?.Invoke();
+            if (e.Button == MouseButtons.Left) PauseToggleRequested?.Invoke();
             return;
         }
         int idx = CellAt(e.Location);
@@ -119,7 +133,12 @@ public sealed class SudokuBoardControl : Control
         {
             _game.SelectedIndex = idx;
             CellSelected?.Invoke(idx);
+            CellClicked?.Invoke(idx, e.Button);
             Invalidate();
+        }
+        else
+        {
+            OutsideClicked?.Invoke();
         }
     }
 
@@ -151,6 +170,7 @@ public sealed class SudokuBoardControl : Control
         int r = sel / 9, c = sel % 9;
         switch (e.KeyCode)
         {
+            case Keys.Escape: EscapeRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; return;
             case Keys.Up or Keys.W: MoveSelection((r + 8) % 9, c); e.Handled = true; return;
             case Keys.Down or Keys.S: MoveSelection((r + 1) % 9, c); e.Handled = true; return;
             case Keys.Left or Keys.A: MoveSelection(r, (c + 8) % 9); e.Handled = true; return;
