@@ -517,33 +517,28 @@ internal static partial class Renderer
             float top = r.MidY - totalContentH / 2f + NodeShapes.VerticalContentShift(s.Shape, r);
             if (card.ShowPicture && n.Picture != null)
             {
-                using var image = SKImage.FromEncodedData(n.Picture.Preview);
-                float factor = Math.Min(160f / image.Width, 100f / image.Height);
-                var rect = SKRect.Create(r.MidX - image.Width * factor / 2, top,
-                    image.Width * factor, image.Height * factor);
-                canvas.DrawImage(image, rect, new SKSamplingOptions(SKFilterMode.Linear));
+                if (n.Picture.IsSvg)
+                {
+                    var svg = SafeSvg.GetOrParse("pic:" + AttachmentRules.ComputeSha256(n.Picture.Bytes), n.Picture.Bytes, SafeSvg.MaxPictureBytes);
+                    float factor = Math.Min(160f / MathF.Max(1f, svg.ViewBox.Width), 100f / MathF.Max(1f, svg.ViewBox.Height));
+                    float pw = svg.ViewBox.Width * factor;
+                    float ph = svg.ViewBox.Height * factor;
+                    var rect = SKRect.Create(r.MidX - pw / 2f, top + (100f - ph) / 2f, pw, ph);
+                    SafeSvg.Draw(canvas, svg, rect, ColorOf(s.Ink));
+                }
+                else
+                {
+                    using var image = SKImage.FromEncodedData(n.Picture.Preview);
+                    float factor = Math.Min(160f / image.Width, 100f / image.Height);
+                    var rect = SKRect.Create(r.MidX - image.Width * factor / 2, top,
+                        image.Width * factor, image.Height * factor);
+                    canvas.DrawImage(image, rect, new SKSamplingOptions(SKFilterMode.Linear));
+                }
                 top += 108f;
             }
-            if (card.ShowGraphicIcon || card.BadgesText.Length > 0)
+            if (card.ShowGraphicIcon || card.Badges.Length > 0)
             {
-                const float iconSize = 18f;
-                const float iconGap = 6f;
-                using var badgeFont = new SKFont(Box.TypefaceFor("Segoe UI Symbol"), 15.5f);
-                float textW = card.BadgesText.Length > 0 ? badgeFont.MeasureText(card.BadgesText) : 0f;
-                float totalW = (card.ShowGraphicIcon ? iconSize : 0f) + (card.ShowGraphicIcon && textW > 0 ? iconGap : 0f) + textW;
-                float bx = r.MidX - totalW / 2f;
-                if (card.ShowGraphicIcon && n.GraphicIcon != null)
-                {
-                    var iconRect = SKRect.Create(bx, top + 3f, iconSize, iconSize);
-                    IconLibrary.DrawNodeIcon(canvas, n.GraphicIcon, iconRect, ColorOf(s.Ink));
-                    bx += iconSize + iconGap;
-                }
-                if (card.BadgesText.Length > 0)
-                {
-                    paint.Style = SKPaintStyle.Fill;
-                    paint.Color = ColorOf(s.Ink);
-                    canvas.DrawText(card.BadgesText, bx, top + 18f, SKTextAlign.Left, badgeFont, paint);
-                }
+                DrawTopBadgeRow(canvas, paint, n, s, card, r.MidX, top);
                 top += 26f;
             }
             float y = top + box.LineHeight / 2f - (font.Metrics.Ascent + font.Metrics.Descent) / 2f;
@@ -929,6 +924,170 @@ internal static partial class Renderer
                 curY += rowH;
             }
         }
+    }
+
+    private static readonly SKPath BadgeUncheckedPath = SKPath.ParseSvgPathData("M3 3h10v10H3z")!;
+    private static readonly SKPath BadgeExternalLinkPath = SKPath.ParseSvgPathData("M9 3h4v4M13 3L7 9M11 9.5V13H3V5h3.5")!;
+    private static readonly SKPath BadgePaperclipPath = SKPath.ParseSvgPathData("M11.5 5.5L6.2 10.8a1.8 1.8 0 0 1-2.5-2.5l5.8-5.8a3 3 0 0 1 4.2 4.2l-5.8 5.8a4.2 4.2 0 0 1-5.9-5.9l5.2-5.2")!;
+
+    private static void DrawTopBadgeRow(SKCanvas canvas, SKPaint paint, Node n, Style s, NodeCardMetrics card, float midX, float top)
+    {
+        const float graphicSize = 18f;
+        const float markSize = 14.5f;
+        const float gap = 6f;
+        const float countGap = 2.5f;
+
+        using var labelFont = new SKFont(Box.TypefaceFor("Segoe UI", bold: true), 11.5f) { Subpixel = true, LinearMetrics = true };
+        using var countFont = new SKFont(Box.TypefaceFor("Segoe UI", bold: false), 11.5f) { Subpixel = true, LinearMetrics = true };
+
+        float MeasureBadge(NodeBadge b) => b.Kind switch
+        {
+            NodeBadgeKind.Priority => labelFont.MeasureText(b.Text) + 8f,
+            NodeBadgeKind.Attachments or NodeBadgeKind.Fields => markSize + countGap + countFont.MeasureText(b.Text),
+            _ => markSize
+        };
+
+        float totalW = 0f;
+        int items = 0;
+        if (card.ShowGraphicIcon && n.GraphicIcon != null)
+        {
+            totalW += graphicSize;
+            items++;
+        }
+        foreach (var b in card.Badges)
+        {
+            if (items > 0) totalW += gap;
+            totalW += MeasureBadge(b);
+            items++;
+        }
+
+        var inkColor = ColorOf(s.Ink);
+        float bx = midX - totalW / 2f;
+        float rowMidY = top + 12f;
+
+        if (card.ShowGraphicIcon && n.GraphicIcon != null)
+        {
+            IconLibrary.DrawNodeIcon(canvas, n.GraphicIcon, SKRect.Create(bx, rowMidY - graphicSize / 2f, graphicSize, graphicSize), inkColor);
+            bx += graphicSize + gap;
+        }
+
+        void DrawCustomVectorMark(SKPath path, SKRect rect)
+        {
+            float scale = MathF.Min(rect.Width, rect.Height) / 16f;
+            int st = canvas.Save();
+            canvas.Translate(rect.Left, rect.Top);
+            canvas.Scale(scale);
+            paint.Style = SKPaintStyle.Stroke;
+            paint.PathEffect = null;
+            paint.Color = inkColor;
+            paint.StrokeWidth = 1.6f;
+            paint.StrokeCap = SKStrokeCap.Round;
+            paint.StrokeJoin = SKStrokeJoin.Round;
+            canvas.DrawPath(path, paint);
+            canvas.RestoreToCount(st);
+        }
+
+        foreach (var b in card.Badges)
+        {
+            var markRect = SKRect.Create(bx, rowMidY - markSize / 2f, markSize, markSize);
+            switch (b.Kind)
+            {
+                case NodeBadgeKind.DoneTrue:
+                    IconLibrary.DrawBuiltIn(canvas, "status-check", markRect, inkColor);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.DoneFalse:
+                    DrawCustomVectorMark(BadgeUncheckedPath, markRect);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.SymbolStar:
+                    IconLibrary.DrawBuiltIn(canvas, "prio-star", markRect, inkColor);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.SymbolFlag:
+                    IconLibrary.DrawBuiltIn(canvas, "prio-flag", markRect, inkColor);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.SymbolIdea:
+                    IconLibrary.DrawBuiltIn(canvas, "idea-bulb", markRect, inkColor);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.SymbolHeart:
+                    IconLibrary.DrawBuiltIn(canvas, "idea-heart", markRect, inkColor);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.SymbolQuestion:
+                    IconLibrary.DrawBuiltIn(canvas, "status-question", markRect, inkColor);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.SymbolWarning:
+                    IconLibrary.DrawBuiltIn(canvas, "status-warning", markRect, inkColor);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.Note:
+                    IconLibrary.DrawBuiltIn(canvas, "org-doc", markRect, inkColor);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.Link:
+                    DrawCustomVectorMark(BadgeExternalLinkPath, markRect);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.InternalLink:
+                    IconLibrary.DrawBuiltIn(canvas, "tech-link", markRect, inkColor);
+                    bx += markSize + gap;
+                    break;
+                case NodeBadgeKind.Attachments:
+                {
+                    DrawCustomVectorMark(BadgePaperclipPath, markRect);
+                    paint.Style = SKPaintStyle.Fill;
+                    paint.Color = inkColor;
+                    float ty = rowMidY - (countFont.Metrics.Ascent + countFont.Metrics.Descent) * 0.5f;
+                    canvas.DrawText(b.Text, bx + markSize + countGap, ty, SKTextAlign.Left, countFont, paint);
+                    bx += markSize + countGap + countFont.MeasureText(b.Text) + gap;
+                    break;
+                }
+                case NodeBadgeKind.Fields:
+                {
+                    IconLibrary.DrawBuiltIn(canvas, "plan-checklist", markRect, inkColor);
+                    paint.Style = SKPaintStyle.Fill;
+                    paint.Color = inkColor;
+                    float ty = rowMidY - (countFont.Metrics.Ascent + countFont.Metrics.Descent) * 0.5f;
+                    canvas.DrawText(b.Text, bx + markSize + countGap, ty, SKTextAlign.Left, countFont, paint);
+                    bx += markSize + countGap + countFont.MeasureText(b.Text) + gap;
+                    break;
+                }
+                case NodeBadgeKind.Priority:
+                {
+                    float pw = labelFont.MeasureText(b.Text) + 8f;
+                    var pill = SKRect.Create(bx, rowMidY - 8f, pw, 16f);
+                    paint.Style = SKPaintStyle.Fill;
+                    paint.Color = new SKColor(inkColor.Red, inkColor.Green, inkColor.Blue, 32);
+                    canvas.DrawRoundRect(pill, 4f, 4f, paint);
+                    paint.Style = SKPaintStyle.Stroke;
+                    paint.Color = new SKColor(inkColor.Red, inkColor.Green, inkColor.Blue, 110);
+                    paint.StrokeWidth = 1f;
+                    canvas.DrawRoundRect(pill, 4f, 4f, paint);
+                    paint.Style = SKPaintStyle.Fill;
+                    paint.Color = inkColor;
+                    float ty = rowMidY - (labelFont.Metrics.Ascent + labelFont.Metrics.Descent) * 0.5f;
+                    canvas.DrawText(b.Text, pill.MidX, ty, SKTextAlign.Center, labelFont, paint);
+                    bx += pw + gap;
+                    break;
+                }
+                case NodeBadgeKind.CompactMore:
+                {
+                    paint.Style = SKPaintStyle.Fill;
+                    paint.Color = inkColor;
+                    for (int di = -1; di <= 1; di++)
+                        canvas.DrawCircle(markRect.MidX + di * 4f, rowMidY, 1.5f, paint);
+                    bx += markSize + gap;
+                    break;
+                }
+            }
+        }
+        paint.Style = SKPaintStyle.Fill;
+        paint.PathEffect = null;
+        paint.Color = inkColor;
     }
 
     private static void DrawRelationArrow(SKCanvas canvas, SKPaint paint, SKPoint ctrl, SKPoint tip, SKColor color, float size, float strokeWidth = 2f)

@@ -3,6 +3,27 @@ using SkiaSharp;
 
 namespace RadimHub.Mastermind;
 
+internal enum NodeBadgeKind
+{
+    DoneTrue,
+    DoneFalse,
+    SymbolStar,
+    SymbolFlag,
+    SymbolIdea,
+    SymbolHeart,
+    SymbolQuestion,
+    SymbolWarning,
+    Priority,
+    Note,
+    Link,
+    InternalLink,
+    Attachments,
+    CompactMore,
+    Fields
+}
+
+internal readonly record struct NodeBadge(NodeBadgeKind Kind, string Text = "");
+
 internal sealed record TagPill(string Text, int? ColorRgb, float Width, int Row, float X);
 
 internal sealed record NodeCardMetrics(
@@ -10,6 +31,7 @@ internal sealed record NodeCardMetrics(
     bool ShowPicture,
     bool ShowGraphicIcon,
     string BadgesText,
+    NodeBadge[] Badges,
     string[] SubtitleLines,
     float SubtitleFontSize,
     float SubtitleLineHeight,
@@ -60,23 +82,55 @@ internal static class NodeCardLayout
         return string.Join("  ", parts);
     }
 
+    public static NodeBadge[] BuildStructuredBadges(Node node, ViewMode mode)
+    {
+        var list = new List<NodeBadge>(8);
+        if (node.Done is bool done) list.Add(new(done ? NodeBadgeKind.DoneTrue : NodeBadgeKind.DoneFalse));
+        switch (node.Icon)
+        {
+            case Symbol.Star: list.Add(new(NodeBadgeKind.SymbolStar)); break;
+            case Symbol.Flag: list.Add(new(NodeBadgeKind.SymbolFlag)); break;
+            case Symbol.Idea: list.Add(new(NodeBadgeKind.SymbolIdea)); break;
+            case Symbol.Heart: list.Add(new(NodeBadgeKind.SymbolHeart)); break;
+            case Symbol.Question: list.Add(new(NodeBadgeKind.SymbolQuestion)); break;
+            case Symbol.Warning: list.Add(new(NodeBadgeKind.SymbolWarning)); break;
+        }
+        if (node.Priority > 0) list.Add(new(NodeBadgeKind.Priority, $"P{node.Priority}"));
+        if (node.Note.Length > 0) list.Add(new(NodeBadgeKind.Note));
+        if (node.Link.Length > 0) list.Add(new(NodeBadgeKind.Link));
+        if (node.InternalLink != null) list.Add(new(NodeBadgeKind.InternalLink));
+        if (node.Attachments.Length > 0) list.Add(new(NodeBadgeKind.Attachments, node.Attachments.Length.ToString(CultureInfo.InvariantCulture)));
+        if (mode == ViewMode.Compact)
+        {
+            if (node.Subtitle.Length > 0 || node.Tags.Length > 0 || node.Status.Length > 0
+                || node.Progress.HasValue || node.Fields.Length > 0 || node.Picture != null)
+                list.Add(new(NodeBadgeKind.CompactMore));
+        }
+        else if (mode == ViewMode.Standard && node.Fields.Length > 0)
+        {
+            list.Add(new(NodeBadgeKind.Fields, node.Fields.Length.ToString(CultureInfo.InvariantCulture)));
+        }
+        return list.ToArray();
+    }
+
     public static NodeCardMetrics Measure(Node n, ViewMode mode, float titleWidth, Style? resolvedStyle = null)
     {
         var s = resolvedStyle ?? n.Style;
         bool showPic = mode != ViewMode.Compact && n.Picture != null;
         bool showGraphicIcon = n.GraphicIcon != null;
         string badges = BuildBadges(n, mode);
-        bool hasTopBadgeRow = showGraphicIcon || badges.Length > 0;
+        var structured = BuildStructuredBadges(n, mode);
+        bool hasTopBadgeRow = showGraphicIcon || structured.Length > 0;
         float topExtra = (showPic ? 108f : 0f) + (hasTopBadgeRow ? 26f : 0f);
 
         float reqWidth = Math.Max(32f, titleWidth);
         if (showPic) reqWidth = Math.Max(reqWidth, 168f);
-        if (badges.Length > 0) reqWidth = Math.Max(reqWidth, 166f);
+        if (structured.Length > 0) reqWidth = Math.Max(reqWidth, 166f);
         else if (showGraphicIcon) reqWidth = Math.Max(reqWidth, 40f);
 
         if (mode == ViewMode.Compact)
         {
-            return new NodeCardMetrics(mode, false, showGraphicIcon, badges, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, 0f);
+            return new NodeCardMetrics(mode, false, showGraphicIcon, badges, structured, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, 0f);
         }
 
         // Fast path for legacy / plain nodes in Standard mode -> exact 0.4.0 dimensions
@@ -84,7 +138,7 @@ internal static class NodeCardLayout
             || n.Progress.HasValue || (mode == ViewMode.Expanded && (n.Fields.Length > 0 || n.Attachments.Length > 0 || n.InternalLink != null));
         if (!hasRichContent)
         {
-            return new NodeCardMetrics(mode, showPic, showGraphicIcon, badges, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, 0f);
+            return new NodeCardMetrics(mode, showPic, showGraphicIcon, badges, structured, [], 0, 0, [], 0, false, "", null, [], null, [], reqWidth, topExtra, 0f);
         }
 
         float maxCardWidth = mode == ViewMode.Expanded ? Math.Max(280f, Math.Max(reqWidth, s.Size * 15f)) : Math.Max(230f, Math.Max(reqWidth, s.Size * 12f));
@@ -216,7 +270,7 @@ internal static class NodeCardLayout
         }
 
         return new NodeCardMetrics(
-            mode, showPic, showGraphicIcon, badges, subLines, subFontSize, subLineHeight,
+            mode, showPic, showGraphicIcon, badges, structured, subLines, subFontSize, subLineHeight,
             pills.ToArray(), tagRows, showStatusRow, statusText, n.Progress,
             fieldRows.ToArray(), fieldsOverflow, footerLines.ToArray(),
             reqWidth, topExtra, bottomExtra);

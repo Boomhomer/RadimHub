@@ -170,6 +170,18 @@ internal static class IconLibrary
         _ => null
     };
 
+    public static CustomIconRef LoadAndValidateIcon(byte[] bytes, string displayName)
+    {
+        if (bytes != null && SafeSvg.LooksLikeSvg(bytes))
+        {
+            var doc = SafeSvg.Parse(bytes, CustomIconRef.MaxBytes);
+            string cleanName = SanitizeName(displayName);
+            string sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+            return new CustomIconRef(sha, cleanName, doc.NominalWidth, doc.NominalHeight) { Bytes = bytes.ToArray() };
+        }
+        return LoadAndValidatePng(bytes!, displayName);
+    }
+
     public static CustomIconRef LoadAndValidatePng(byte[] bytes, string displayName)
     {
         if (bytes == null || bytes.Length < 24 || bytes.Length > CustomIconRef.MaxBytes)
@@ -211,6 +223,12 @@ internal static class IconLibrary
         }
         if (icon.Custom?.Bytes is { Length: > 0 } bytes)
         {
+            if (SafeSvg.LooksLikeSvg(bytes))
+            {
+                var svg = SafeSvg.GetOrParse("icon:" + icon.Custom.Sha256, bytes, CustomIconRef.MaxBytes);
+                SafeSvg.Draw(canvas, svg, rect, fallbackInk);
+                return;
+            }
             var img = ImageCache.GetOrAdd(icon.Custom.Sha256, _ => SKImage.FromEncodedData(bytes));
             if (img != null)
             {

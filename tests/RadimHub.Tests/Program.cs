@@ -672,6 +672,16 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("Mastermind MM-NC-06 kvalifikace, benchmark 200 uzlů a snímky", () => MastermindNodeContentQualify.Run(ncQualifyFolder));
         }
+        else if (args is ["--mastermind-092", ..])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int shotIdx = Array.IndexOf(args, "--screenshots");
+            string? shotDir = shotIdx >= 0 && shotIdx + 1 < args.Length ? args[shotIdx + 1] : null;
+            Run("Mastermind 0.9.2: Bezpečný SVG parser, tvary, transformace a odmítnutí nebezpečných SVG", Mastermind092Tests.RunSafeSvgValidation);
+            Run("Mastermind 0.9.2: SVG ikony a ilustrace, v8, schránka, šablony, Backup V2 a vektorový export", () => Mastermind092Tests.RunSvgIconsPicturesAndExport(shotDir));
+            Run("Mastermind 0.9.2: Vektorové značky na tématech a UI galerie ikon", () => Mastermind092Tests.RunVectorBadgesAndUi(shotDir));
+        }
         else if (args is ["--mastermind-091", ..])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

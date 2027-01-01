@@ -175,7 +175,7 @@ internal sealed partial class Workspace
         var remove = new FluentButton { Text = "Odebrat", AutoSize = true, Enabled = picture != null };
         add.Click += (_, _) =>
         {
-            using var picker = new OpenFileDialog { Filter = "Obrázky PNG a JPEG|*.png;*.jpg;*.jpeg" };
+            using var picker = new OpenFileDialog { Filter = "Obrázky (PNG, JPEG, SVG)|*.png;*.jpg;*.jpeg;*.svg|PNG a JPEG|*.png;*.jpg;*.jpeg|Vektorové SVG|*.svg" };
             if (picker.ShowDialog(dialog) != DialogResult.OK) return;
             try
             {
