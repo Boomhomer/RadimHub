@@ -1,36 +1,41 @@
 using System.Drawing.Drawing2D;
-using RadimHub.Controls;
 using RadimHub.Modules.Arcade.Sudoku;
-using RadimHub.VisualIdentity;
 
 namespace RadimHub.Modules.Arcade.UI;
 
 /// <summary>
-/// Floating MS Office / MS Sudoku style mini-picker anchored right next to a clicked editable cell:
-/// segmented Number/Pencil toggle, Erase action and a crisp 3×3 digit grid (1–9) with remaining counts
-/// and active candidate highlights.
+/// Premium floating MS Sudoku style 3×3 cell number picker with directional pointer arrow
+/// pointing at the clicked cell, segmented Number/Pencil pill switch, airy digit tiles with
+/// corner remaining badges and a vector Erase button.
 /// </summary>
 internal sealed class SudokuCellPicker : Control
 {
-    private const int LogicalWidth = 186;
-    private const int LogicalHeight = 228;
+    private const int CardLogicalWidth = 204;
+    private const int ArrowLogicalWidth = 9;
+    private const int LogicalHeight = 252;
 
     private SudokuGame? _game;
     private int _cellIndex = -1;
     private bool _pencilMode;
     private bool _dark = true;
+    private string _boardTheme = SudokuVisualThemes.ObsidianId;
     private int _hoverHit = -1; // 1..9 = digits, 100 = Number tab, 101 = Pencil tab, 102 = Clear
+    private bool _arrowOnLeft = true;
+    private float _arrowCenterY = 48f;
 
-    private Rectangle _tabNumberRect, _tabPencilRect, _clearRect;
+    private RectangleF _cardRect;
+    private Rectangle _trackRect, _tabNumberRect, _tabPencilRect, _clearRect;
     private readonly Rectangle[] _digitRects = new Rectangle[9];
 
     public event Action<int, int, bool>? DigitPicked;
     public event Action<int>? ClearPicked;
     public event Action<bool>? PencilModeChanged;
     public event Action? DismissRequested;
+    public event Action? VisibilityOrBoundsChanged;
 
     public int CellIndex => _cellIndex;
     public bool PencilMode => _pencilMode;
+    public RectangleF CardBoundsInParent => new(Left + _cardRect.X, Top + _cardRect.Y, _cardRect.Width, _cardRect.Height);
 
     public SudokuCellPicker()
     {
@@ -45,7 +50,7 @@ internal sealed class SudokuCellPicker : Control
     private float S => DeviceDpi / 96f;
     private int Px(float v) => (int)Math.Round(v * S);
 
-    public Size PreferredPopupSize => new(Px(LogicalWidth), Px(LogicalHeight));
+    public Size PreferredPopupSize => new(Px(CardLogicalWidth + ArrowLogicalWidth), Px(LogicalHeight));
 
     public void ShowForCell(SudokuGame game, int cellIndex, bool pencilMode, Rectangle cellInParent, Rectangle containerBounds)
     {
@@ -55,32 +60,55 @@ internal sealed class SudokuCellPicker : Control
         _hoverHit = -1;
 
         Size sz = PreferredPopupSize;
-        int gap = Px(8);
+        int gap = Px(3);
         int margin = Px(8);
 
-        // Place right beside the cell without covering it: prefer right, then left; align vertically near cell.
-        int x = cellInParent.Right + gap;
-        if (x + sz.Width > containerBounds.Right - margin)
-            x = cellInParent.Left - gap - sz.Width;
-        x = Math.Clamp(x, containerBounds.Left + margin, Math.Max(containerBounds.Left + margin, containerBounds.Right - sz.Width - margin));
+        // Place right beside the clicked cell without covering it: prefer right (arrow on left), else left (arrow on right).
+        int xRight = cellInParent.Right + gap;
+        int xLeft = cellInParent.Left - gap - sz.Width;
+        int x;
+        if (xRight + sz.Width <= containerBounds.Right - margin)
+        {
+            x = xRight;
+            _arrowOnLeft = true;
+        }
+        else if (xLeft >= containerBounds.Left + margin)
+        {
+            x = xLeft;
+            _arrowOnLeft = false;
+        }
+        else
+        {
+            // Fallback clamp if window is extremely narrow
+            _arrowOnLeft = cellInParent.Left + cellInParent.Width / 2 < containerBounds.Left + containerBounds.Width / 2;
+            x = Math.Clamp(_arrowOnLeft ? xRight : xLeft, containerBounds.Left + margin, Math.Max(containerBounds.Left + margin, containerBounds.Right - sz.Width - margin));
+        }
 
-        int y = cellInParent.Top - Px(12);
+        int cellMidY = cellInParent.Top + cellInParent.Height / 2;
+        int y = cellMidY - Px(46);
         if (y + sz.Height > containerBounds.Bottom - margin)
-            y = cellInParent.Bottom - sz.Height + Px(12);
+            y = containerBounds.Bottom - margin - sz.Height;
         y = Math.Clamp(y, containerBounds.Top + margin, Math.Max(containerBounds.Top + margin, containerBounds.Bottom - sz.Height - margin));
 
+        float radiusPad = Px(24);
+        _arrowCenterY = Math.Clamp(cellMidY - y, radiusPad, Math.Max(radiusPad, sz.Height - radiusPad));
+
         Bounds = new Rectangle(x, y, sz.Width, sz.Height);
-        ComputeHitRects();
+        ComputeLayout();
+        UpdatePopupRegion();
         Visible = true;
         BringToFront();
         Invalidate();
+        VisibilityOrBoundsChanged?.Invoke();
     }
 
     public void HidePicker()
     {
+        bool wasVisible = Visible;
         Visible = false;
         _cellIndex = -1;
         _hoverHit = -1;
+        if (wasVisible) VisibilityOrBoundsChanged?.Invoke();
     }
 
     public void SyncState(SudokuGame? game, bool pencilMode)
@@ -90,10 +118,10 @@ internal sealed class SudokuCellPicker : Control
         if (Visible) Invalidate();
     }
 
-    public void ApplyTheme(bool dark)
+    public void ApplyTheme(bool dark, string boardTheme)
     {
         _dark = dark;
-        BackColor = ControlTokens.For(dark).Canvas;
+        _boardTheme = SudokuVisualThemes.Normalize(boardTheme);
         Invalidate();
     }
 
@@ -120,44 +148,97 @@ internal sealed class SudokuCellPicker : Control
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        ComputeHitRects();
-        UpdateRoundedRegion();
+        ComputeLayout();
+        UpdatePopupRegion();
     }
 
-    private void UpdateRoundedRegion()
+    private void ComputeLayout()
     {
-        if (Width <= 2 || Height <= 2) return;
-        using var path = Rounded(new RectangleF(0, 0, Width, Height), 10 * S);
-        Region? old = Region;
-        Region = new Region(path);
-        old?.Dispose();
-    }
+        float s = S;
+        float arrowW = ArrowLogicalWidth * s;
+        float cardX = _arrowOnLeft ? arrowW : 0f;
+        float cardW = Math.Max(100f, Width - arrowW);
+        _cardRect = new RectangleF(cardX, 0f, cardW, Height);
 
-    private void ComputeHitRects()
-    {
-        int pad = Px(10);
-        int gap = Px(6);
-        int w = Math.Max(100, Width - pad * 2);
+        int pad = Px(11);
+        int gap = Px(7);
+        int innerX = (int)Math.Round(_cardRect.X) + pad;
+        int innerW = Math.Max(90, (int)Math.Round(_cardRect.Width) - pad * 2);
 
-        // Top row: [Číslo | Tužka] segmented control
-        int tabH = Px(28);
-        int halfW = (w - Px(4)) / 2;
-        _tabNumberRect = new Rectangle(pad, pad, halfW, tabH);
-        _tabPencilRect = new Rectangle(pad + halfW + Px(4), pad, w - halfW - Px(4), tabH);
+        // Segmented pill track [Číslo | Tužka]
+        int trackH = Px(32);
+        _trackRect = new Rectangle(innerX, pad, innerW, trackH);
+        int segPad = Px(3);
+        int halfW = (innerW - segPad * 3) / 2;
+        _tabNumberRect = new Rectangle(innerX + segPad, pad + segPad, halfW, trackH - segPad * 2);
+        _tabPencilRect = new Rectangle(innerX + segPad * 2 + halfW, pad + segPad, innerW - segPad * 3 - halfW, trackH - segPad * 2);
 
-        // 3x3 digit grid
-        int gridTop = pad + tabH + Px(8);
-        int cellW = (w - gap * 2) / 3;
-        int cellH = Px(44);
+        // 3×3 airy digit tiles
+        int gridTop = _trackRect.Bottom + Px(9);
+        int cellW = (innerW - gap * 2) / 3;
+        int cellH = Px(46);
         for (int i = 0; i < 9; i++)
         {
             int r = i / 3, c = i % 3;
-            _digitRects[i] = new Rectangle(pad + c * (cellW + gap), gridTop + r * (cellH + gap), cellW, cellH);
+            _digitRects[i] = new Rectangle(innerX + c * (cellW + gap), gridTop + r * (cellH + gap), cellW, cellH);
         }
 
-        // Bottom row: Clear button
-        int clearTop = gridTop + 3 * cellH + 2 * gap + Px(8);
-        _clearRect = new Rectangle(pad, clearTop, w, Math.Max(Px(26), Height - clearTop - pad));
+        // Bottom Erase button
+        int clearTop = gridTop + 3 * cellH + 2 * gap + Px(9);
+        _clearRect = new Rectangle(innerX, clearTop, innerW, Math.Max(Px(30), Height - clearTop - pad));
+    }
+
+    private GraphicsPath BuildPopupOutline(float inset = 0f)
+    {
+        float s = S;
+        float r = 12f * s;
+        float d = r * 2f;
+        float x0 = _cardRect.X + inset;
+        float y0 = _cardRect.Y + inset;
+        float x1 = _cardRect.Right - inset;
+        float y1 = _cardRect.Bottom - inset;
+        float arrowW = ArrowLogicalWidth * s;
+        float halfArrow = 8f * s;
+        float ay = Math.Clamp(_arrowCenterY, y0 + r + halfArrow + 2f, y1 - r - halfArrow - 2f);
+
+        var path = new GraphicsPath();
+        // Top-left corner -> top edge -> top-right corner
+        path.AddArc(x0, y0, d, d, 180, 90);
+        path.AddArc(x1 - d, y0, d, d, 270, 90);
+
+        if (!_arrowOnLeft)
+        {
+            // Right edge with outward pointer
+            path.AddLine(x1, y0 + r, x1, ay - halfArrow);
+            path.AddLine(x1, ay - halfArrow, Width - inset, ay);
+            path.AddLine(Width - inset, ay, x1, ay + halfArrow);
+            path.AddLine(x1, ay + halfArrow, x1, y1 - r);
+        }
+
+        // Bottom-right corner -> bottom edge -> bottom-left corner
+        path.AddArc(x1 - d, y1 - d, d, d, 0, 90);
+        path.AddArc(x0, y1 - d, d, d, 90, 90);
+
+        if (_arrowOnLeft)
+        {
+            // Left edge with outward pointer
+            path.AddLine(x0, y1 - r, x0, ay + halfArrow);
+            path.AddLine(x0, ay + halfArrow, inset, ay);
+            path.AddLine(inset, ay, x0, ay - halfArrow);
+            path.AddLine(x0, ay - halfArrow, x0, y0 + r);
+        }
+
+        path.CloseFigure();
+        return path;
+    }
+
+    private void UpdatePopupRegion()
+    {
+        if (Width <= 4 || Height <= 4) return;
+        using var path = BuildPopupOutline(0f);
+        Region? old = Region;
+        Region = new Region(path);
+        old?.Dispose();
     }
 
     private int HitTest(Point p)
@@ -215,119 +296,163 @@ internal sealed class SudokuCellPicker : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        ControlTokens t = ControlTokens.For(_dark);
-        ModuleIdentity id = ModuleIdentity.For(ArcadeModule.Id);
-        Color accent = id.AccentFor(_dark);
-        Color ink = id.Ink(_dark);
-        Color onAccent = _dark ? ControlTokens.Dark.Canvas : Color.White;
+        SudokuVisualPalette pal = SudokuVisualThemes.Resolve(_boardTheme, _dark);
         float s = S;
 
-        g.Clear(t.Panel);
+        g.Clear(pal.SurfaceTop);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-        // Card container with crisp accent-tinted border
-        RectangleF card = new(0.75f, 0.75f, Width - 1.5f, Height - 1.5f);
-        using (var cardPath = Rounded(card, 10 * s))
-        using (var bg = new SolidBrush(t.Panel))
-        using (var border = new Pen(Blend(t.Border, accent, 55), 1.5f * s))
+        // Elevated popup surface + accent-tinted crisp border
+        using (var outline = BuildPopupOutline(0.75f))
+        using (var bg = new LinearGradientBrush(new RectangleF(0, 0, Width, Height), pal.SurfaceTop, pal.SurfaceBottom, 90f))
+        using (var border = new Pen(SudokuVisualThemes.Blend(pal.SurfaceBorder, pal.Accent, 52), Math.Max(1.4f, 1.5f * s)))
         {
-            g.FillPath(bg, cardPath);
-            g.DrawPath(border, cardPath);
+            g.FillPath(bg, outline);
+            g.DrawPath(border, outline);
         }
 
         using var tabFont = new Font("Segoe UI", 11.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var digitFont = new Font("Segoe UI", 18f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var countFont = new Font("Segoe UI", 9.5f * s, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var clearFont = new Font("Segoe UI", 11.5f * s, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var digitFont = new Font("Segoe UI", 20f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var badgeFont = new Font("Segoe UI", 9f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var clearFont = new Font("Segoe UI", 11.2f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var centerFmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
 
-        // Mode tabs
-        DrawTab(g, _tabNumberRect, "Číslo", !_pencilMode, _hoverHit == 100, t, accent, onAccent, tabFont, center, s);
-        DrawTab(g, _tabPencilRect, "Tužka", _pencilMode, _hoverHit == 101, t, accent, onAccent, tabFont, center, s);
+        // 1. Segmented pill track [Číslo | Tužka]
+        Color trackBg = pal.IsLightBoard
+            ? SudokuVisualThemes.Blend(pal.SurfaceBottom, pal.SurfaceBorder, 32)
+            : SudokuVisualThemes.Blend(pal.SurfaceBottom, pal.ShadowColor, 38);
+        using (var trackPath = SudokuVisualThemes.Rounded(_trackRect, 9f * s))
+        using (var tb = new SolidBrush(trackBg))
+            g.FillPath(tb, trackPath);
 
-        int currentVal = _game is not null && _cellIndex is >= 0 and < 81 ? _game.Values[_cellIndex] : 0;
-        ushort currentNotes = _game is not null && _cellIndex is >= 0 and < 81 ? _game.Notes[_cellIndex] : (ushort)0;
+        DrawSegmentTab(g, _tabNumberRect, "Číslo", active: !_pencilMode, hover: _hoverHit == 100, pal, tabFont, centerFmt, s, withPencilIcon: false);
+        DrawSegmentTab(g, _tabPencilRect, "Tužka", active: _pencilMode, hover: _hoverHit == 101, pal, tabFont, centerFmt, s, withPencilIcon: true);
 
-        // 3x3 digit grid
-        for (int i = 0; i < 9; i++)
+        // 2. 3×3 digit tiles with corner remaining badge
+        int currentVal = _game is not null && _cellIndex >= 0 ? _game.Values[_cellIndex] : 0;
+        ushort currentNotes = _game is not null && _cellIndex >= 0 ? _game.Notes[_cellIndex] : (ushort)0;
+
+        for (int d = 1; d <= 9; d++)
         {
-            int d = i + 1;
-            Rectangle r = _digitRects[i];
-            int rem = _game?.RemainingCount(d) ?? 9;
+            Rectangle r = _digitRects[d - 1];
+            int remaining = _game?.RemainingCount(d) ?? 9;
+            bool isDone = remaining == 0;
+            bool isActive = _pencilMode
+                ? (currentNotes & (1 << (d - 1))) != 0
+                : currentVal == d;
             bool isHover = _hoverHit == d;
-            bool isCurrentDigit = !_pencilMode && currentVal == d;
-            bool isActiveNote = _pencilMode && (currentNotes & (1 << (d - 1))) != 0;
-            bool active = isCurrentDigit || isActiveNote;
-            bool done = rem == 0 && !active;
 
-            Color fill = active
-                ? Blend(t.Raised, accent, _dark ? 34 : 20)
-                : isHover ? Blend(t.Raised, accent, _dark ? 18 : 10)
-                : t.Raised;
-            Color edge = active ? accent : isHover ? Blend(t.Border, accent, 50) : t.Border;
+            Color tileTop, tileBottom, tileBorder, numColor;
+            if (isActive)
+            {
+                tileTop = SudokuVisualThemes.Blend(pal.SurfaceTop, pal.Accent, pal.IsLightBoard ? 24 : 42);
+                tileBottom = SudokuVisualThemes.Blend(pal.SurfaceBottom, pal.Accent, pal.IsLightBoard ? 30 : 34);
+                tileBorder = pal.Accent;
+                numColor = pal.IsLightBoard ? pal.Accent : pal.AccentSoft;
+            }
+            else if (isHover)
+            {
+                tileTop = SudokuVisualThemes.Blend(pal.SurfaceTop, pal.Accent, 18);
+                tileBottom = SudokuVisualThemes.Blend(pal.SurfaceBottom, pal.Accent, 12);
+                tileBorder = SudokuVisualThemes.Blend(pal.SurfaceBorder, pal.Accent, 55);
+                numColor = pal.SurfaceText;
+            }
+            else if (isDone && !_pencilMode)
+            {
+                tileTop = SudokuVisualThemes.Blend(pal.SurfaceBottom, trackBg, 45);
+                tileBottom = tileTop;
+                tileBorder = SudokuVisualThemes.Alpha(pal.SurfaceBorder, 100);
+                numColor = SudokuVisualThemes.Alpha(pal.SurfaceMuted, 130);
+            }
+            else
+            {
+                tileTop = pal.IsLightBoard ? pal.SurfaceTop : SudokuVisualThemes.Blend(pal.SurfaceTop, pal.FrameHighlight, 10);
+                tileBottom = pal.SurfaceBottom;
+                tileBorder = pal.SurfaceBorder;
+                numColor = pal.SurfaceText;
+            }
 
-            using var cellPath = Rounded(r, 7 * s);
-            using var fb = new SolidBrush(fill);
-            using var bp = new Pen(edge, active ? 1.6f * s : 1f);
-            g.FillPath(fb, cellPath);
-            g.DrawPath(bp, cellPath);
+            using (var tilePath = SudokuVisualThemes.Rounded(r, 9f * s))
+            using (var tb = new LinearGradientBrush(r, tileTop, tileBottom, 90f))
+            using (var pen = new Pen(tileBorder, isActive ? 1.7f * s : 1f * s))
+            {
+                g.FillPath(tb, tilePath);
+                g.DrawPath(pen, tilePath);
+            }
 
-            Color digitInk = active ? ink : done ? t.Muted : t.Text;
-            using var db = new SolidBrush(digitInk);
-            RectangleF numArea = new(r.Left, r.Top + 1 * s, r.Width, r.Height - 10 * s);
-            g.DrawString(d.ToString(), digitFont, db, numArea, center);
+            // Main digit centered slightly left-down for visual balance with top-right badge
+            RectangleF digitArea = new(r.Left, r.Top + 2f * s, r.Width, r.Height - 2f * s);
+            using (var nb = new SolidBrush(numColor))
+                g.DrawString(d.ToString(), digitFont, nb, digitArea, centerFmt);
 
-            string sub = rem > 0 ? rem.ToString() : "✓";
-            using var sb = new SolidBrush(done ? Blend(t.Muted, accent, 35) : t.Muted);
-            RectangleF subArea = new(r.Left, r.Bottom - 14 * s, r.Width, 13 * s);
-            g.DrawString(sub, countFont, sb, subArea, center);
+            // Top-right corner remaining badge (or checkmark when 0 remaining)
+            string badgeText = isDone ? "✓" : remaining.ToString();
+            Color badgeColor = isDone ? pal.SuccessInk : (isActive ? pal.Accent : pal.SurfaceMuted);
+            RectangleF badgeRect = new(r.Right - 17f * s, r.Top + 2f * s, 14f * s, 13f * s);
+            using (var bb = new SolidBrush(badgeColor))
+                g.DrawString(badgeText, badgeFont, bb, badgeRect, centerFmt);
         }
 
-        // Clear button
+        // 3. Bottom Erase button with vector eraser icon
         bool hoverClear = _hoverHit == 102;
-        using (var cPath = Rounded(_clearRect, 7 * s))
-        using (var cb = new SolidBrush(hoverClear ? Blend(t.Raised, t.Error, _dark ? 22 : 12) : t.Raised))
-        using (var cp = new Pen(hoverClear ? t.Error : t.Border))
-        using (var ct = new SolidBrush(hoverClear ? t.Error : t.Muted))
+        Color clearTop = hoverClear ? SudokuVisualThemes.Blend(pal.SurfaceTop, pal.ErrorInk, 22) : pal.SurfaceTop;
+        Color clearBot = hoverClear ? SudokuVisualThemes.Blend(pal.SurfaceBottom, pal.ErrorInk, 18) : pal.SurfaceBottom;
+        Color clearBorder = hoverClear ? pal.ErrorInk : pal.SurfaceBorder;
+        Color clearInk = hoverClear ? pal.ErrorInk : pal.SurfaceMuted;
+
+        using (var cp = SudokuVisualThemes.Rounded(_clearRect, 9f * s))
+        using (var cb = new LinearGradientBrush(_clearRect, clearTop, clearBot, 90f))
+        using (var pen = new Pen(clearBorder, 1f * s))
         {
-            g.FillPath(cb, cPath);
-            g.DrawPath(cp, cPath);
-            g.DrawString("Smazat buňku", clearFont, ct, _clearRect, center);
+            g.FillPath(cb, cp);
+            g.DrawPath(pen, cp);
+        }
+
+        float iconSz = 14f * s;
+        float textW = g.MeasureString("Smazat buňku", clearFont).Width;
+        float totalW = iconSz + 6f * s + textW;
+        float startX = _clearRect.Left + (_clearRect.Width - totalW) / 2f;
+        SudokuVisualThemes.DrawGameIcon(g, GameIconKind.Erase,
+            new RectangleF(startX, _clearRect.Top + (_clearRect.Height - iconSz) / 2f, iconSz, iconSz), clearInk, s * 0.88f);
+        using (var ctb = new SolidBrush(hoverClear ? pal.ErrorInk : pal.SurfaceText))
+            g.DrawString("Smazat buňku", clearFont, ctb,
+                new RectangleF(startX + iconSz + 5f * s, _clearRect.Top, textW + 4f, _clearRect.Height),
+                new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center });
+    }
+
+    private static void DrawSegmentTab(Graphics g, Rectangle r, string text, bool active, bool hover,
+        SudokuVisualPalette pal, Font font, StringFormat fmt, float s, bool withPencilIcon)
+    {
+        if (active)
+        {
+            using var path = SudokuVisualThemes.Rounded(r, 7f * s);
+            using var bg = new LinearGradientBrush(r, pal.AccentSoft, pal.Accent, 90f);
+            g.FillPath(bg, path);
+        }
+        else if (hover)
+        {
+            using var path = SudokuVisualThemes.Rounded(r, 7f * s);
+            using var bg = new SolidBrush(SudokuVisualThemes.Alpha(pal.SurfaceText, 18));
+            g.FillPath(bg, path);
+        }
+
+        Color ink = active ? pal.OnAccent : pal.SurfaceMuted;
+        if (withPencilIcon)
+        {
+            float iconSz = 11f * s;
+            float tw = g.MeasureString(text, font).Width;
+            float x0 = r.Left + (r.Width - (iconSz + 4f * s + tw)) / 2f;
+            SudokuVisualThemes.DrawGameIcon(g, GameIconKind.Pencil,
+                new RectangleF(x0, r.Top + (r.Height - iconSz) / 2f, iconSz, iconSz), ink, s * 0.78f);
+            using var tb = new SolidBrush(ink);
+            g.DrawString(text, font, tb, new RectangleF(x0 + iconSz + 3f * s, r.Top, tw + 4f, r.Height),
+                new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center });
+        }
+        else
+        {
+            using var tb = new SolidBrush(ink);
+            g.DrawString(text, font, tb, r, fmt);
         }
     }
-
-    private static void DrawTab(Graphics g, Rectangle r, string text, bool active, bool hovered,
-        ControlTokens t, Color accent, Color onAccent, Font font, StringFormat fmt, float s)
-    {
-        Color fill = active ? accent : hovered ? Blend(t.Raised, t.Text, 8) : t.Raised;
-        Color fg = active ? onAccent : t.Text;
-        using var path = Rounded(r, 6 * s);
-        using var bg = new SolidBrush(fill);
-        g.FillPath(bg, path);
-        if (!active)
-        {
-            using var pen = new Pen(t.Border);
-            g.DrawPath(pen, path);
-        }
-        using var tb = new SolidBrush(fg);
-        g.DrawString(text, font, tb, r, fmt);
-    }
-
-    private static GraphicsPath Rounded(RectangleF bounds, float radius)
-    {
-        var path = new GraphicsPath();
-        float d = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
-    }
-
-    private static Color Blend(Color a, Color b, int percent) => Color.FromArgb(
-        (a.R * (100 - percent) + b.R * percent) / 100,
-        (a.G * (100 - percent) + b.G * percent) / 100,
-        (a.B * (100 - percent) + b.B * percent) / 100);
 }

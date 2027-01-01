@@ -37,6 +37,7 @@ internal sealed class SudokuSetupView : Panel
     private readonly FluentButton _startBtn = new() { Name = "SudokuStartBtn", Text = "Spustit hru", Primary = true };
 
     private SudokuDifficulty _selectedDifficulty = SudokuDifficulty.Medium;
+    private string _boardTheme = "obsidian";
     private bool _dailyMode;
     private bool _dark = true;
     private bool _syncing;
@@ -106,6 +107,7 @@ internal sealed class SudokuSetupView : Panel
             _chkConflicts.Checked = doc.Preferences.HighlightConflicts;
             _chkAutoNotes.Checked = doc.Preferences.AutoClearNotes;
             _chkTimer.Checked = doc.Preferences.ShowTimer;
+            _boardTheme = string.IsNullOrWhiteSpace(doc.Preferences.BoardTheme) ? "obsidian" : doc.Preferences.BoardTheme;
         }
         finally { _syncing = false; }
 
@@ -179,7 +181,8 @@ internal sealed class SudokuSetupView : Panel
             HighlightSameNumbers: _chkSame.Checked,
             HighlightConflicts: _chkConflicts.Checked,
             AutoClearNotes: _chkAutoNotes.Checked,
-            ShowTimer: _chkTimer.Checked));
+            ShowTimer: _chkTimer.Checked,
+            BoardTheme: _boardTheme));
     }
 
     public void ApplyTheme(bool dark)

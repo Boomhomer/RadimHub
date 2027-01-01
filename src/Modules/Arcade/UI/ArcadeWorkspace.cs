@@ -241,8 +241,12 @@ public sealed class ArcadeWorkspace : UserControl
     private void EnterDigit(int digit, bool forceNote)
     {
         if (_frozen || _game is null || _game.SelectedIndex < 0) return;
-        if (_game.InputDigit(_game.SelectedIndex, digit, _doc.Preferences.AutoClearNotes, forceNote))
+        int target = _game.SelectedIndex;
+        if (_game.InputDigit(target, digit, _doc.Preferences.AutoClearNotes, forceNote))
+        {
             HandleBoardChanged();
+            if (!forceNote && !_game.PencilMode) _playView.NotifyMoveFeedback(target);
+        }
     }
 
     private void EraseSelected()
@@ -275,8 +279,12 @@ public sealed class ArcadeWorkspace : UserControl
     private void UseHint()
     {
         if (_frozen || _game is null) return;
+        int target = _game.SelectedIndex;
         if (_game.ApplyHint(_doc.Preferences.AutoClearNotes))
+        {
             HandleBoardChanged();
+            _playView.NotifyMoveFeedback(target >= 0 ? target : _game.SelectedIndex);
+        }
     }
 
     private void RestartCurrentGame()

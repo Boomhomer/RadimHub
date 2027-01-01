@@ -268,9 +268,9 @@ internal static class ArcadeSudokuTests
             Check(!Descendants(ws).OfType<FluentButton>().Any(b => b.Name.StartsWith("SudokuNum", StringComparison.Ordinal)),
                 "Old right-side SudokuNum buttons should no longer exist");
 
-            Capture(form, screenshots, "arcade030-play-dark-1280.png");
+            Capture(form, screenshots, "arcade040-obsidian-dark-1280.png");
 
-            // Open floating MS Office style cell picker on an empty cell and verify non-overlapping placement
+            // Open floating MS Sudoku style pointer cell picker on an empty cell and verify non-overlapping placement
             int pickerCell = empties[6];
             ws.PlayView.OpenPickerForCell(pickerCell);
             Pump();
@@ -281,12 +281,35 @@ internal static class ArcadeSudokuTests
             Check(!picker.Bounds.IntersectsWith(cellRectArena), "Floating cell picker overlapped the clicked cell");
             Check(picker.Parent is not null && picker.Parent.ClientRectangle.Contains(picker.Bounds),
                 "Floating cell picker overflowed its container bounds at 1280x860");
-            Capture(form, screenshots, "arcade030-picker-dark-1280.png");
+            Capture(form, screenshots, "arcade040-picker-obsidian-dark-1280.png");
 
-            // Light theme with floating picker open
+            // Switch board themes and capture each look (Paper, Sapphire, Emerald)
+            ws.PlayView.SelectBoardTheme(SudokuVisualThemes.PaperId);
+            Pump();
+            ws.PlayView.OpenPickerForCell(pickerCell);
+            Pump();
+            Check(ws.Document.Preferences.BoardTheme == SudokuVisualThemes.PaperId, "BoardTheme 'paper' was not persisted");
+            Capture(form, screenshots, "arcade040-picker-paper-dark-1280.png");
+
+            ws.PlayView.SelectBoardTheme(SudokuVisualThemes.SapphireId);
+            Pump();
+            ws.PlayView.OpenPickerForCell(pickerCell);
+            Pump();
+            Capture(form, screenshots, "arcade040-picker-sapphire-dark-1280.png");
+
+            ws.PlayView.SelectBoardTheme(SudokuVisualThemes.EmeraldId);
+            Pump();
+            ws.PlayView.OpenPickerForCell(pickerCell);
+            Pump();
+            Capture(form, screenshots, "arcade040-picker-emerald-dark-1280.png");
+
+            // Back to Obsidian + Light Shell theme with floating picker open
+            ws.PlayView.SelectBoardTheme(SudokuVisualThemes.ObsidianId);
             form.SetTheme(HubTheme.Light);
             Pump();
-            Capture(form, screenshots, "arcade030-picker-light-1280.png");
+            ws.PlayView.OpenPickerForCell(pickerCell);
+            Pump();
+            Capture(form, screenshots, "arcade040-picker-obsidian-light-1280.png");
 
             // Switch picker to Pencil mode -> clicking a digit toggles note and keeps picker open
             form.SetTheme(HubTheme.Dark);
@@ -299,7 +322,7 @@ internal static class ArcadeSudokuTests
             Pump();
             Check(picker.Visible, "Picker should stay open after toggling a pencil note");
             Check((game.Notes[pencilCell] & (1 << 1)) != 0, "Picker pencil click did not toggle note 2");
-            Capture(form, screenshots, "arcade030-picker-pencil-dark-1280.png");
+            Capture(form, screenshots, "arcade040-picker-pencil-dark-1280.png");
 
             // Compact 840x600 window with floating picker open (must stay inside container bounds)
             form.Size = new Size(840, 600);
@@ -308,7 +331,7 @@ internal static class ArcadeSudokuTests
             Pump();
             Check(picker.Visible && picker.Parent is not null && picker.Parent.ClientRectangle.Contains(picker.Bounds),
                 "Floating cell picker overflowed its container bounds at 840x600");
-            Capture(form, screenshots, "arcade030-picker-dark-840.png");
+            Capture(form, screenshots, "arcade040-picker-dark-840.png");
 
             // Switch back to Number mode, pick a digit -> enters digit and auto-closes picker; then Clear via picker
             form.Size = new Size(1280, 860);
@@ -344,10 +367,10 @@ internal static class ArcadeSudokuTests
                 quick.InputDigit(quickEmpty[k], quick.Solution[quickEmpty[k]], autoClearNotes: false);
             quick.SelectedIndex = quickEmpty[^1];
             quick.ElapsedSeconds = 94;
-            FluentButton hintBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "SudokuHint");
-            hintBtn.PerformClick();
+            ws.PlayView.TriggerHint();
             Pump();
             Check(quick.Completed && ws.Document.SudokuStats.TotalWon == 1, "Victory did not record win in workspace");
+            Capture(form, screenshots, "arcade040-victory-dark-1280.png");
 
             // Go back to Setup, pick Daily Challenge, start manually, enter 1 digit via floating picker, and close Shell
             ws.ShowSudokuSetup();

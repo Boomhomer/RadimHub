@@ -8,7 +8,8 @@ public sealed record ArcadePreferences(
     bool HighlightSameNumbers = true,
     bool HighlightConflicts = true,
     bool AutoClearNotes = true,
-    bool ShowTimer = true);
+    bool ShowTimer = true,
+    string BoardTheme = "obsidian");
 
 public sealed record DifficultyStats(int Played = 0, int Won = 0, int? BestSeconds = null, long TotalSeconds = 0);
 
