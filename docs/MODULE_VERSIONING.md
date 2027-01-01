@@ -2,6 +2,11 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**1. 1. 2027 · [Scribe 0.4.0](SCRIBE_0_2_0_PLAN.md) (včetně 0.3.0 Stránky)**
+- **Scribe (`RadimHub.PdfConverter`)** 0.2.0 → **0.4.0** (MINOR: spojení etap *0.3.0 Stránky* — interaktivní mřížka náhledů jednoho PDF, přesun přetažením i `Alt+šipkami`, otočení vlevo/vpravo po 90°, odebrání, Zpět/Znovu, přímé uložení, vytažení vybraných a rozdělení po 1 / po N / podle rozsahů — a *0.4.0 Zmenšit a číst* — zmenšení PDF ve třech úrovních s vynecháním průhledných obrázků a zobrazením úspory, PDF na text UTF-8 s českou diakritikou a otevření PDF se známým heslem jen v paměti). Schéma nastavení 2 → **3**, profily 2 → **3** a payload Backup V2 2 → **3** (data a zálohy z 0.1.0 a 0.2.0 čte dál).
+- **PdfProcessing (`RadimHub.PdfProcessing`)** 0.2.0 → **0.4.0** (MINOR: `PdfPageEditor`, `PdfSplitRanges`, `PdfCompression`, `PdfTextExtraction`, `PdfUnlock` a podpora hesla v `PdfDocument` nad stávajícím připnutým PDFium).
+- **Beze změny:** `RadimHub.Shell` (`1.4.0`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
+
 **1. 1. 2027 · [Memoir 0.5.0](MEMOIR_0_5_0_PLAN.md)**
 - **Memoir (`RadimHub.Memoir`)** 0.4.0 → **0.5.0** (MINOR: Knowledge Management — dokumentové barevné štítky, oblíbené, nedávné stránky, historie navigace `←`/`→`, rozšířené hledání včetně archivu/koše, stabilní GUID interní odkazy `memoir://` s detekcí rozbitých cílů a odvozenými zpětnými odkazy `↩ N`, 8 továrních a vlastní šablony, duplikace stránky, lokální historie verzí max. 10/stránku, vratný Archiv a Koš s ochranou médií a připnutých poznámek, bezpečný Markdown import/export a vektorový PDF export přes `SkiaSharp 3.119.4`). Schéma `memoir.json` 3 → **4** a payload Backup V2 3 → **4** (verze 1–3 se dál čtou a obnovují, 0.4.0 novější data odmítne; automatické zálohy s Memoirem čekají na jedno Uložit nastavení).
 - **Beze změny:** `RadimHub.Shell` (`1.4.0`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.

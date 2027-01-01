@@ -1,5 +1,14 @@
 # Changelog – Scribe
 
+## 0.4.0 – 2027-01-01
+
+Spojené vydání etap **0.3.0 (Stránky)** a **0.4.0 (Zmenšit a číst)** nad stávajícím PDFium bez nových knihoven. Profily, nastavení a zálohy z verzí 0.1.0 a 0.2.0 fungují dál; automatické zálohy se Scribe po aktualizaci stačí jednou znovu uložit v Nastavení › Zálohování › Automatické zálohy (payload zálohy 2 → 3).
+
+- **Upravit stránky (0.3.0):** interaktivní mřížka náhledů stránek jednoho PDF s výběrem jedné i více stránek (`Ctrl+klik`, `Shift+klik`, `Ctrl+A`), přesunem přetažením i klávesami `Alt+←`/`Alt+→`, otočením vlevo/vpravo po 90°, odebráním, historií Zpět/Znovu (`Ctrl+Z`/`Ctrl+Y`), přímým uložením nového PDF, vytažením vybraných stránek a rozdělením PDF (po 1 stránce, po N stránkách nebo podle rozsahů). Původní PDF se nikdy nepřepíše.
+- **Zmenšit PDF (0.4.0):** tři úrovně zmenšení (*Na e-mail* 96 DPI, *Na čtení* 150 DPI, *Na tisk* 220 DPI) s vlastními profily a zobrazením velikosti před/po a procenta úspory. Průhledné obrázky se vynechají, aby neztratily průhlednost; bez úspory zůstane bajtově shodná kopie originálu.
+- **PDF na text (0.4.0):** převod PDF s textovou vrstvou do UTF-8 `.txt` včetně české diakritiky, volitelných oddělovačů stránek a výběru rozsahu stránek; u naskenovaných PDF bez textové vrstvy zobrazí srozumitelnou poznámku.
+- **Otevření PDF se známým heslem (0.4.0):** chráněné PDF lze otevřít heslem v editoru stránek i ve všech dávkových režimech a uložit kopii bez hesla. Heslo žije jen v paměti po dobu relace a nikam na disk se neukládá.
+
 ## 0.2.0 – 2026-12-30
 
 Tři režimy převodu (RH-035, RH-036 a slučování z RH-037). Každý režim má vlastní seznam souborů a profily, Scribe si pamatuje naposledy použitý.
