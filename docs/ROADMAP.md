@@ -2,13 +2,13 @@
 
 ## Aktuální stav 1. 1. 2027
 
-**V `main` a vydáno:** RadimNexus – Shell 1.4.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.4.0](MEMOIR_0_4_0_PLAN.md), [Mastermind 0.9.1](MASTERMIND_0_9_1_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md) a [Harvester 0.2.1](HARVESTER_0_2_1_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
+**V `main` a vydáno:** RadimNexus – Shell 1.4.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.4.0](MEMOIR_0_4_0_PLAN.md), [Mastermind 0.9.2](MASTERMIND_0_9_2_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.2.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md) a [Harvester 0.2.1](HARVESTER_0_2_1_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
 
 | Etapa | Stav | Další krok |
 | --- | --- | --- |
 | [Katalog ikon](ICON_CATALOG_PLAN.md) | IK-A až IK-D hotové, IK-C vydáno v Mastermindu 0.8.0 | Žádný povinný, další moduly převezmou ikony ve svých etapách |
 
-Ostatní etapy (Memoir 0.4.1 a další, Mastermind 0.9.2 a další, Harvester 0.3.0 a další) vyžadují samostatný souhlas.
+Ostatní etapy (Memoir 0.4.1 a další, Mastermind 0.9.3 a další, Harvester 0.3.0 a další) vyžadují samostatný souhlas.
 
 ## Vydané etapy 17. až 19. 12. 2026
 
@@ -561,7 +561,7 @@ Po dokončení a vydání modernizace MM-UX (cílová verze 0.2.0) následuje te
 | 0.6.0 | Grafika: knihovna a import ikon, oblíbené, palety, presety, dědění a výměna stylů, rozšířené šablony; plovoucí kontextová paleta formátování — **hotovo, uzavřeno a vydáno 25. 12. 2026 jako Mastermind 0.6.0 + review fix 0.6.1, sloučeno do `main`** ([plán](MASTERMIND_0_6_0_PLAN.md), [review fix 0.6.1](MASTERMIND_0_6_1_REVIEW_FIX.md)) | 6/10 |
 | 0.7.0 | Dokumenty: více otevřených map, podskupiny, štítky, miniatury/dlaždice, archiv, koš, hledání napříč knihovnou, evidence externích map — **hotovo, uzavřeno a vydáno 26. 12. 2026 jako Mastermind 0.7.0 + opravy 0.7.1 a 0.7.2, sloučeno do `main`** ([plán a report](MASTERMIND_0_7_0_PLAN.md)) | 7/10 |
 | 0.8.0 | Výměna dat: SVG, JSON, Markdown, OPML, tisk s náhledem — **hotovo, uzavřeno a vydáno 30. 12. 2026 jako Mastermind 0.8.0, sloučeno do `main`** ([plán a report](MASTERMIND_0_8_0_PLAN.md)); XLSX/CSV zůstává Nice to Have | 7/10 |
-| 0.9.0 / 0.9.1 / 0.9.2 | Advanced Diagrams & Visual Design (MM-AVD): rozděleno na **0.9.0** (6 nových diagramů, 5 tvarů, spojnice, zarovnání, 8 šablon — **vydáno 31. 12. 2026**, [plán](MASTERMIND_0_9_0_PLAN.md)), **0.9.1** (8 motivů, 8 palet, editor motivů s živým náhledem, 4 šablony — **vydáno 1. 1. 2027**, [plán](MASTERMIND_0_9_1_PLAN.md)) a **0.9.2** (vlastní SVG ikony a ilustrace, vektorové značky na tématech — schváleno k zahájení 1. 1. 2027) | 8/10 |
+| 0.9.0 / 0.9.1 / 0.9.2 | Advanced Diagrams & Visual Design (MM-AVD): rozděleno na **0.9.0** (6 nových diagramů, 5 tvarů, spojnice, zarovnání, 8 šablon — **vydáno 31. 12. 2026**, [plán](MASTERMIND_0_9_0_PLAN.md)), **0.9.1** (16 motivů, 14 palet, editor motivů s živým náhledem, 20 šablon — **vydáno 1. 1. 2027**, [plán](MASTERMIND_0_9_1_PLAN.md)) a **0.9.2** (vlastní bezpečné SVG ikony a ilustrace, vektorové značky na tématech, `.mmind` v8 — **vydáno 1. 1. 2027**, [plán](MASTERMIND_0_9_2_PLAN.md)) | 8/10 |
 | 0.9.3 | **Práce s velkou mapou** (Radim zařadil 31. 12. 2026, inspirace Xmindem): osnova, tedy tatáž mapa jako odrážkový text k rychlému psaní; zobrazení jen jedné větve; filtr témat podle stavu, štítku a podobně; proklik přímo na boxíku na odkazovanou mapu (odkaz už existuje, dnes ho otevírá jen tlačítko Přejít v panelu); tlačítko Zpět tam, odkud uživatel přišel; nová mapa z větve, na jejím místě zůstane odkaz. Podrobný plán zatím není | neurčena |
 | 0.10.0 | **Rodokmen** (nápad Radima, 31. 12. 2026, zařazen do této verze): partneři vedle sebe, děti společně pod oběma rodiči, generace v řadách, u lidí fotka a data narození a úmrtí. **Vennův diagram** (překrývající se kruhy pro společné vlastnosti), **soustředné kruhy** (vrstvy od jádra ven) a **koláčový graf** (podíly v procentech), všechny tři zařadil Radim 31. 12. 2026. Další kandidáti, neschváleno: více bodů na spojnici, dráhy v postupu, vlastní počet sloupců matice, cyklus proti směru hodin, export více listů a vícestránkové PDF, XLSX/CSV. Bez plánu | neurčena |
 

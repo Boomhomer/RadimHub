@@ -1,6 +1,6 @@
 # Mastermind 0.9.2: vlastní SVG ikony, SVG ilustrace a vektorové značky
 
-**Stav: rozpracováno na větvi `feature/mastermind-0.9.2`.** Návrh rozsahu, bezpečnostních limitů, testování a akceptace schválil Radim 1. 1. 2027. Navazuje na vydaný Mastermind `0.9.1` (`main` `c2bdc25`) a [plán 0.9.0](MASTERMIND_0_9_0_PLAN.md#p2-rozdělení-na-tři-vydání).
+**Stav: dokončeno, sloučeno do `main` a vydáno 1. 1. 2027 jako Mastermind `0.9.2`.** Návrh rozsahu, bezpečnostních limitů, testování a akceptace schválil Radim 1. 1. 2027. Navazuje na vydaný Mastermind `0.9.1` (`main` `c2bdc25`) a [plán 0.9.0](MASTERMIND_0_9_0_PLAN.md#p2-rozdělení-na-tři-vydání).
 
 ## 1. Záměr
 
@@ -50,4 +50,4 @@ Všechny změny zůstávají uvnitř `src/Modules/Mastermind` (žádné nové Nu
   - `--mastermind-dx`: **8/8 PASS**
   - `--mastermind-backup`: **1/1 PASS** (celkem 81/81 v běhu)
   - **Vizuální kontrola:** vlastní SVG ikona (včetně `currentColor` ve světlém i tmavém režimu galerie ikon), SVG ilustrace na uzlu a všechny vektorové značky na ukázkové mapě. Zjištěná vada resetu `SKPaint.Style` za značkou externího odkazu (dutý obrys nadpisu) byla opravena a znovu vizuálně ověřena.
-- **Další krok:** po schválení sloučit do `main`, vydat Mastermind `0.9.2` (aktualizovat `artifacts/current` po zavření `RadimHub.Shell`) a pokračovat návrhem `0.9.3`.
+- **1. 1. 2027 (vydání):** verze `RadimHub.Mastermind` zvýšena na `0.9.2`, doplněny `CHANGELOG.md`, `INDEX.md`, `ROADMAP.md` a `MODULE_VERSIONING.md`, ověřeno `--settings-modernization`, sloučeno do `main`, odesláno na `origin/main` a publikováno Release `win-x64` sestavení.

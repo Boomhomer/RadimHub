@@ -2,6 +2,10 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**1. 1. 2027 · [Mastermind 0.9.2](MASTERMIND_0_9_2_PLAN.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.9.1 → **0.9.2** (PATCH/návazné vydání z rozdělení 0.9.x: bezpečný statický SVG parser a vektorový SkiaSharp renderer bez cizích knihoven, vlastní SVG ikony v `library.mmpack` i `.mmind`, statické SVG ilustrace na uzlech vykreslované skutečně vektorově v plátně, PDF i SVG exportu, vektorové značky na tématech místo `Segoe UI Symbol`). Formát `.mmind` v7 → **v8** (v1–v7 se čtou beze změny, v1–v7 se SVG daty je odmítnuto).
+- **Beze změny:** `RadimHub.Shell` (`1.4.0`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
+
 **1. 1. 2027 · [Mastermind 0.9.1](MASTERMIND_0_9_1_PLAN.md)**
 - **Mastermind (`RadimHub.Mastermind`)** 0.9.0 → **0.9.1** (PATCH/návazné vydání z rozdělení 0.9.x: 8 nových továrních motivů celkem 16, 8 nových palet větví celkem 14, editor motivů s živým SkiaSharp náhledem a CRUD vlastních motivů, 4 nové šablony celkem 20 a doplněný filtr kategorií šablon). Formát `.mmind` v7, balíček stylů `.mmstyle.json` v1 ani katalog knihovny se nemění.
 - **Beze změny:** `RadimHub.Shell` (`1.4.0`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
