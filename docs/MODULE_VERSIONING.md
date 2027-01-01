@@ -2,6 +2,10 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**1. 1. 2027 · [Memoir 0.5.0](MEMOIR_0_5_0_PLAN.md)**
+- **Memoir (`RadimHub.Memoir`)** 0.4.0 → **0.5.0** (MINOR: Knowledge Management — dokumentové barevné štítky, oblíbené, nedávné stránky, historie navigace `←`/`→`, rozšířené hledání včetně archivu/koše, stabilní GUID interní odkazy `memoir://` s detekcí rozbitých cílů a odvozenými zpětnými odkazy `↩ N`, 8 továrních a vlastní šablony, duplikace stránky, lokální historie verzí max. 10/stránku, vratný Archiv a Koš s ochranou médií a připnutých poznámek, bezpečný Markdown import/export a vektorový PDF export přes `SkiaSharp 3.119.4`). Schéma `memoir.json` 3 → **4** a payload Backup V2 3 → **4** (verze 1–3 se dál čtou a obnovují, 0.4.0 novější data odmítne; automatické zálohy s Memoirem čekají na jedno Uložit nastavení).
+- **Beze změny:** `RadimHub.Shell` (`1.4.0`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
+
 **1. 1. 2027 · [Mastermind 0.10.0](MASTERMIND_0_10_0_PLAN.md) (včetně [0.9.3](MASTERMIND_0_9_3_PLAN.md))**
 - **Mastermind (`RadimHub.Mastermind`)** 0.9.2 → **0.10.0** (MINOR: spojení etap *Práce s velkou mapou* — živá osnova `Ctrl+Shift+O`, focus větve `Ctrl+Shift+B`, filtr témat `Ctrl+Shift+L`, přímý proklik odkazů s historií `← Zpět`, vyčlenění větve do nové mapy, 4×4 galerie motivů — a čtyř nových struktur **Rodokmen**, **Vennův diagram**, **Soustředné kruhy**, **Koláčový graf** se 17-položkovou galerií struktur, kontextovými sekcemi inspektoru, vykreslováním v minimapě a 4 novými šablonami celkem 24). Formát `.mmind` v8 → **v9** (v1–v8 se čtou beze změny, starší archiv s v9 obsahem je odmítnut) a výměnný JSON v2 → **v3** (v1/v2 se čtou dál).
 - **Beze změny:** `RadimHub.Shell` (`1.4.0`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.

@@ -3,7 +3,7 @@
 > **Přečíslováno 26. 12. 2026:** původně plán 0.4.0. Verzi 0.3.0 dostal chytřejší checklist, výběr více poznámek a zoom nástěnky ([ROADMAP](ROADMAP.md)). Obsah plánu se nemění.
 
 **Projekt:** Boomhomer/RadimHub · RadimHub.Memoir  
-**Stav:** implementace a ověření dokončeny 1. 1. 2027 na větvi `feature/memoir-knowledge-management` (verze `.csproj` zůstává `0.4.0` do schválení vydání).  
+**Stav:** **vydáno 1. 1. 2027 jako Memoir `0.5.0`** (sloučeno do `main` a publikováno v `Release win-x64`).  
 **Základ:** vydaný Memoir 0.4.0 (skutečná verze, SHA a kontrakty ověřit při zahájení).  
 **Navržená větev:** `feature/memoir-knowledge-management`; pouze existující pracovní kořen.  
 **Zdroje:** [RH-079](MEMOIR_RH079.md), [ROADMAP](ROADMAP.md), [Design Kit](RADIMNEXUS_DESIGN_KIT.md), [standard UI](MODULE_DESIGN_GUIDELINES.md), [AGENTS.md](../AGENTS.md).
@@ -61,7 +61,7 @@ Mimo rozsah: Calendar (0.5), globální knowledge graph s automatickou analýzou
 - [x] Šablony, historie a koš/archiv zachovávají identitu, metadata, média a bezpečnou obnovitelnost.
 - [x] Dokumentovaný Markdown import/export a PDF výstup odpovídají deklarované věrnosti.
 - [x] Backup V2 round-trip (payload 4 + zpětná kompatibilita 1–3), regrese `--memoir-050` (3/3) a `--memoir` (89/91; 2 testy `WindowFromPoint` zakryté jiným oknem plochy), vizuální kontrola snímků ve tmavém i světlém motivu.
-- [ ] Sloučení do `main`, navýšení verze na `0.5.0`, aktualizace `CHANGELOG`/`MODULE_VERSIONING`/`ROADMAP`/`INDEX` a vydání (čeká na souhlas Radima).
+- [x] Sloučení do `main`, navýšení verze na `0.5.0`, aktualizace `CHANGELOG`/`MODULE_VERSIONING`/`ROADMAP`/`INDEX` a vydání (schváleno Radimem 1. 1. 2027).
 
 ## Práce, ochrana dat a vydání
 
@@ -78,6 +78,6 @@ Mimo rozsah: Calendar (0.5), globální knowledge graph s automatickou analýzou
 |---|---|
 | Plán MEM-KM | Připraven 25. 12. 2026, schválen k realizaci 1. 1. 2027 |
 | Implementace, schéma 4, Backup V2 payload 4, Markdown/PDF a testy | DONE (`feature/memoir-knowledge-management`, Release 0 varování, `--memoir-050` 3/3 PASS, `--memoir` 89/91 PASS, vizuálně zkontrolováno) |
-| Sloučení do `main`, bump `0.5.0` a vydání | Čeká na schválení Radima |
+| Sloučení do `main`, bump `0.5.0` a vydání | DONE (1. 1. 2027, schváleno Radimem) |
 
-**Další krok:** schválit sloučení do `main` a vydání Memoir `0.5.0`, nebo vyžádat úpravy před vydáním.
+**Další krok:** volitelně další etapa dle výběru Radima (např. [Memoir 0.6.0](MEMOIR_0_6_0_PLAN.md) nebo jiný modul).

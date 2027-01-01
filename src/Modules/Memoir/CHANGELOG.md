@@ -1,5 +1,16 @@
 # Changelog – Memoir
 
+## 0.5.0 – 2027-01-01
+
+**Před aktualizací udělejte zálohu.** Po první uložené změně už soubor poznámek neotevře Memoir 0.4.0; starší verze ho odmítne a nepřepíše. **Automatické zálohy, které zahrnují Memoir, se po aktualizaci zastaví**, dokud jednou nestisknete Uložit nastavení v Nastavení › Zálohování › Automatické zálohy.
+
+- **Organizace a hledání:** barevné dokumentové štítky, oblíbené stránky (`★`), nedávno otevřené stránky, rychlá lišta v levém panelu (`★`, `#`, `◷`, `Archiv/Koš`) a historie navigace (`←`/`→`, `Alt+←`/`Alt+→`). Hledání (`Ctrl+K`) prohledává názvy, texty, checklisty, tabulky, popisky médií, rámečky i štítky, s volbou zahrnout archiv a koš.
+- **Interní a zpětné odkazy:** stabilní odkazy na stránky i jednotlivé bloky podle ID (odolné vůči přejmenování a přesunu), červené označení rozbitého cíle s bezpečnou nabídkou náhrady a odvozené zpětné odkazy (`↩ N`) s proklikem do kontextu.
+- **Šablony a duplikace:** 8 továrních šablon (Projektové poznámky, Schůzka, Návod, Studijní poznámka, Výzkum, Checklist, Brainstorm, Denní zápis), vlastní šablony ze stránky a duplikace stránky s novými ID a přemapováním vnitřních odkazů.
+- **Historie verzí, archiv a koš:** lokální verze stránky (až 10 na stránku, ruční i automatické) s náhledem a nedestruktivní obnovou; vratný Archiv a Koš s řešením kolizí při obnově, trvalým smazáním jen z koše po potvrzení a ochranou sdílených médií i připnutých poznámek na Domů.
+- **Markdown a PDF:** bezpečný import a export Markdownu s náhledem a varováními (odmítá surové HTML/skripty, místní obrázky a `javascript:` odkazy) a vektorový export do PDF (vícestránková A4 v režimu Stránka, fit-to-page na Nástěnce včetně obrázků, tabulek, checklistů a rámečků).
+- **Zálohy:** schéma `memoir.json` 4 a payload Backup V2 4 včetně štítků, šablon, verzí a archivu/koše; zálohy z verzí 0.1 až 0.4 jdou dál obnovit.
+
 ## 0.4.0 – 2026-12-31
 
 **Před aktualizací udělejte zálohu.** Po první uložené změně už soubor poznámek neotevře Memoir 0.3.0; starší verze ho odmítne a nepřepíše. **Automatické zálohy, které zahrnují Memoir, se po aktualizaci zastaví**, dokud v Nastavení › Zálohování › Automatické zálohy nezaškrtnete novou součást „Memoir – obrázky a soubory“ a jednou nestisknete Uložit nastavení.
