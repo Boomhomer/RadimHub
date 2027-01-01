@@ -138,7 +138,24 @@ internal sealed partial class Workspace
                 "Mastermind", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
         }
-        Apply(theme.Apply(Document, preserveLocalOverrides: !clearLocalOverrides), true);
+        Apply(theme.ApplyWithPairedPalette(Document, preserveLocalOverrides: !clearLocalOverrides), true);
+    }
+
+    internal void OpenThemeEditor()
+    {
+        Finish();
+        CommitInspectorContent();
+        using var dlg = new ThemeEditorDialog(
+            () => library,
+            change => ChangeLibrary(change),
+            Document,
+            darkTheme,
+            ModuleIdentityForMastermind());
+        var result = dlg.ShowDialog(this);
+        RefreshThemeGalleries();
+        SyncInspector();
+        if (result == DialogResult.OK && dlg.AppliedTheme != null)
+            ApplyThemeToDocument(dlg.AppliedTheme);
     }
 
     internal void ClearAllLocalOverridesWithConfirm()

@@ -47,7 +47,7 @@ internal sealed class TemplateGalleryDialog : Form
         BackColor = t.Panel;
         ForeColor = t.Text;
 
-        categoryBox.Items.AddRange(["Všechny kategorie", "Vlastní", "Plánování", "Analýza", "Organizace", "Kreativita"]);
+        categoryBox.Items.AddRange(["Všechny kategorie", "Vlastní", "Plánování", "Analýza", "Postup", "Souvislosti", "Organizace", "Kreativita"]);
         categoryBox.SelectedIndex = 0;
 
         list.BackColor = t.Raised;
@@ -87,8 +87,10 @@ internal sealed class TemplateGalleryDialog : Form
             1 => "__custom__",
             2 => "Plánování",
             3 => "Analýza",
-            4 => "Organizace",
-            5 => "Kreativita",
+            4 => "Postup",
+            5 => "Souvislosti",
+            6 => "Organizace",
+            7 => "Kreativita",
             _ => null
         };
 

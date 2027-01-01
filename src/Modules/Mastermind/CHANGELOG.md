@@ -1,5 +1,15 @@
 # Mastermind
 
+## 0.9.1 – 2027-01-01
+
+Etapa **Motivy, palety, editor motivu a šablony**:
+
+- **Osm nových továrních motivů (celkem 16):** Executive, Vintage (`Georgia`), Midnight (tmavé plátno), Pastel (kapsle se spárovanou paletou), Monochrome (ostré obdélníky a lomené spojnice), Bauhaus (ostré obdélníky, silné lomené spojnice a primární barvy), Botanical (`Georgia` a kapsle) a Nordic Pro. Původních 8 motivů zůstává beze změny; výběr motivu z galerie je jedna operace Zpět a zachová lokální výjimky (`LocalStyle`).
+- **Osm nových palet větví (celkem 14):** Kancelář, Teplá země, Hluboký oceán, Pastelové spektrum, Odstíny šedi, Primární, Botanická a Arktická bez kolizí názvů se stávajícími paletami.
+- **Editor motivů s živým náhledem:** dostupný z galerie motivů i inspektoru plátna. Živý SkiaSharp náhled s přepínačem *Ukázková mapa / Aktuální list*, oddělená úprava plátna, kořene, hlavních témat a podtémat, vytváření, kopírování, přejmenování a mazání vlastních motivů (ochrana továrních názvů, limit 64) a přenos přes `.mmstyle.json` v1 bez ovlivnění dříve uložených map.
+- **Čtyři nové tovární šablony (celkem 20):** PESTLE, Projektový plán, Produktová roadmapa a Porovnání variant. Filtr kategorií v galerii šablon doplněn o kategorie Postup a Souvislosti.
+- Formát `.mmind` v7, balíček stylů `.mmstyle.json` v1, zálohy Backup V2 ani ostatní komponenty se nemění.
+
 ## 0.9.0 – 2026-12-31
 
 Etapa **Nové druhy diagramů**:

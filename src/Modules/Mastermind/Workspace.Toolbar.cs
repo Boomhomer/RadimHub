@@ -252,6 +252,7 @@ internal sealed partial class Workspace
         themeMenu.Items.Add(new ToolStripSeparator());
         foreach (var item in library.Themes) Add(item.Name, item.Theme);
         themeMenu.Items.Add("Uložit vlastní motiv…", null, (_, _) => SaveCustomTheme());
+        themeMenu.Items.Add("Editor motivů…", null, (_, _) => OpenThemeEditor());
         themeMenu.Show(themeButton, new Point(0, themeButton.Height));
     }
 
@@ -277,10 +278,21 @@ internal sealed partial class Workspace
     private void SaveCustomTheme()
     {
         if (AskName("Vlastní motiv", "Název motivu") is not { } name) return;
+        if (MapTheme.BuiltIn.Any(t => t.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            Warn($"Název „{name}“ patří továrnímu motivu a nelze jej přepsat.");
+            return;
+        }
         bool Same(NamedTheme t) => t.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase);
         if (library.Themes.Any(Same) && MessageBox.Show(this, $"Nahradit motiv „{name}“?", "Mastermind",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        ChangeLibrary(l => l with { Themes = [.. l.Themes.Where(t => !Same(t)), new(name, MapTheme.From(Document))] });
+        ChangeLibrary(l =>
+        {
+            var remaining = l.Themes.Where(t => !Same(t)).ToArray();
+            if (remaining.Length >= 64)
+                throw new InvalidDataException("Knihovna pojme nejvýše 64 vlastních motivů.");
+            return l with { Themes = [.. remaining, new(name, MapTheme.From(Document))] };
+        });
         RefreshThemeGalleries();
     }
 

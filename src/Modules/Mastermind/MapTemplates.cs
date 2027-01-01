@@ -29,7 +29,11 @@ internal static class MapTemplates
         new("eisenhower", "Eisenhowerova matice", "Plánování", "Matice priorit podle naléhavosti a důležitosti.", Eisenhower),
         new("pdca", "PDCA", "Postup", "Cyklus neustálého zlepšování: Plánovat, Provést, Ověřit, Jednat.", Pdca),
         new("dependency-network", "Síť závislostí", "Souvislosti", "Volná síť propojených témat a závislostí bez povinného středu.", DependencyNetwork),
-        new("app-architecture", "Architektura aplikace", "Souvislosti", "Vrstvy a komponenty aplikace s tvary Databáze, Data a Příprava.", AppArchitecture)
+        new("app-architecture", "Architektura aplikace", "Souvislosti", "Vrstvy a komponenty aplikace s tvary Databáze, Data a Příprava.", AppArchitecture),
+        new("pestle", "PESTLE", "Analýza", "Analýza vnějšího prostředí v šesti oblastech: politické, ekonomické, sociální, technologické, právní a ekologické.", Pestle),
+        new("project-plan", "Projektový plán", "Plánování", "Strukturovaný plán projektu po etapách, milnících, úkolech a rizicích.", ProjectPlan),
+        new("product-roadmap", "Produktová roadmapa", "Plánování", "Časová osa rozvoje produktu napříč kvartály Q1–Q4 s konkrétními dodávkami.", ProductRoadmap),
+        new("option-comparison", "Porovnání variant", "Analýza", "Přehledné srovnání variant podle přínosů, nákladů a rizik před rozhodnutím.", OptionComparison)
     ];
 
     public static Map Plan() => Create("Plán projektu", Structure.Mind, MapTheme.Forest,
@@ -317,6 +321,57 @@ internal static class MapTemplates
                 new Relation(api, storage) { Label = "Zápis", Route = ConnectorRoute.Orthogonal, Stroke = Stroke.Solid, Color = 0x475569 }
             ]
         };
+    }
+
+    public static Map Pestle() => CreateNested("PESTLE analýza", Structure.Mind, MapTheme.Executive,
+        [
+            ("Politické", ["Regulace a dotace", "Stabilita prostředí"]),
+            ("Ekonomické", ["Inflace a sazby", "Kupní síla"]),
+            ("Sociální", ["Chování zákazníků", "Demografie"]),
+            ("Technologické", ["Automatizace", "Nové nástroje"]),
+            ("Právní", ["Ochrana dat", "Pracovní právo"]),
+            ("Ekologické", ["Udržitelnost", "Energetika"])
+        ], BranchPalette.Corporate);
+
+    public static Map ProjectPlan() => CreateNested("Projektový plán", Structure.Tree, MapTheme.NordicPro,
+        [
+            ("1. Zadání a cíl", ["Rozsah a výstupy", "Rozpočet a termín"]),
+            ("2. Příprava a návrh", ["Architektura", "Rozdělení úkolů"]),
+            ("3. Realizace", ["Hlavní milníky", "Průběžné testy"]),
+            ("4. Předání a provoz", ["Dokumentace", "Rizika a zálohy"])
+        ], BranchPalette.Arctic);
+
+    public static Map ProductRoadmap() => CreateNested("Produktová roadmapa", Structure.Timeline, MapTheme.Midnight,
+        [
+            ("Q1 – Základ", ["Jádro funkcí", "První uživatelé"]),
+            ("Q2 – Rozšíření", ["Nové moduly", "Exporty a tisk"]),
+            ("Q3 – Automatizace", ["Šablony a makra", "Rychlost a ergonomie"]),
+            ("Q4 – Škálování", ["Stabilizace", "Plán dalšího roku"])
+        ], BranchPalette.DeepOcean);
+
+    public static Map OptionComparison() => CreateNested("Porovnání variant", Structure.Tree, MapTheme.Vintage,
+        [
+            ("Varianta A", ["Přínosy", "Náklady a čas", "Rizika"]),
+            ("Varianta B", ["Přínosy", "Náklady a čas", "Rizika"]),
+            ("Varianta C", ["Přínosy", "Náklady a čas", "Rizika"]),
+            ("Kritéria výběru", ["Cena", "Spolehlivost", "Údržba"]),
+            ("Doporučení", ["Zvolená varianta", "Další krok"])
+        ], BranchPalette.WarmEarth);
+
+    private static Map CreateNested(string title, Structure layout, MapTheme theme, (string Branch, string[] Items)[] branches, BranchPalette? palette = null)
+    {
+        var map = Map.New();
+        map = map.Change([map.RootId], n => n with { Text = title, InheritStyle = true });
+        foreach (var (branch, items) in branches)
+        {
+            map = map.Add(map.RootId, default, out var bid).Change([bid], n => n with { Text = branch, InheritStyle = true });
+            foreach (var item in items)
+                map = map.Add(bid, default, out var cid).Change([cid], n => n with { Text = item, InheritStyle = true });
+        }
+        map = theme.Apply(Geometry.Switch(map, layout));
+        if (palette != null)
+            map = map with { StyleRules = new SheetStyleRules([], palette) };
+        return map;
     }
 
     private static Map Create(string title, Structure layout, MapTheme theme, string[] topics, BranchPalette? palette = null)

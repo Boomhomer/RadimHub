@@ -601,7 +601,7 @@ internal static class Mastermind090Tests
 
     private static void TestAllSixteenTemplates()
     {
-        Check(MapTemplates.BuiltIn.Length == 16, $"Expected 16 built-in templates (8 old + 8 new), got {MapTemplates.BuiltIn.Length}");
+        Check(MapTemplates.BuiltIn.Length >= 16, $"Expected at least 16 built-in templates, got {MapTemplates.BuiltIn.Length}");
         foreach (var tpl in MapTemplates.BuiltIn)
         {
             var map = MapTemplates.Instantiate(tpl.Create());

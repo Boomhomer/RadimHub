@@ -282,15 +282,17 @@ internal sealed partial class Workspace
         AddLabeledRow(themeGrid, "Paleta větví", canvasPaletteCombo);
 
         var stylePkgRow = new WrapRow { Dock = DockStyle.Fill, Margin = new(0, 4, 0, 2) };
+        var editThemeBtn = new FluentButton { Text = "Editor motivů…", AutoSize = true, Height = 28 };
         var managePalBtn = new FluentButton { Text = "Palety…", AutoSize = true, Height = 28 };
         var clearLocalBtn = new FluentButton { Text = "Obnovit styly listu…", AutoSize = true, Height = 28 };
         var expStyleBtn = new FluentButton { Text = "Export stylů…", AutoSize = true, Height = 28 };
         var impStyleBtn = new FluentButton { Text = "Import stylů…", AutoSize = true, Height = 28 };
+        editThemeBtn.Click += (_, _) => OpenThemeEditor();
         managePalBtn.Click += (_, _) => ManageCustomPalettes();
         clearLocalBtn.Click += (_, _) => ClearAllLocalOverridesWithConfirm();
         expStyleBtn.Click += (_, _) => ExportStylePackage();
         impStyleBtn.Click += (_, _) => ImportStylePackage();
-        stylePkgRow.Controls.AddRange([managePalBtn, clearLocalBtn, expStyleBtn, impStyleBtn]);
+        stylePkgRow.Controls.AddRange([editThemeBtn, managePalBtn, clearLocalBtn, expStyleBtn, impStyleBtn]);
         themeGrid.Controls.Add(stylePkgRow);
         themeGrid.SetColumnSpan(stylePkgRow, 2);
 
