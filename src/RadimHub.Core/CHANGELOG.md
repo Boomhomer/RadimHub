@@ -1,5 +1,9 @@
 # RadimHub.Core
 
+## 0.8.1 – 2027-01-01
+
+- `ShellSettings` a `ShellSettingsStore` doplněny o volitelné klíče `restoreTabs` a `lastTabs` v rámci stávajícího schématu 1 (při výchozím vypnutí se do `settings.json` nezapisují).
+
 ## 0.8.0 – 2026-12-25
 
 - `TaskService` doplněn o atomickou bariéru ukončování (`TryEnterShutdown`, `AbortShutdownAdmission`, `IsStopping`) zabraňující souběhu nové úlohy s nevratným shutdownem a o revizní čítač `Version` pro bezalokační aktualizaci stavové lišty a přehledu úloh (RH-010 / PLAT).

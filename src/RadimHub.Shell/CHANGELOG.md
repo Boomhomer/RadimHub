@@ -1,5 +1,13 @@
 # RadimHub Shell
 
+## 1.5.0 – 2027-01-01
+
+Formát nastavení (`schemaVersion: 1`) ani záloh Backup V2 se nemění, automatické zálohy běží dál bez zásahu.
+
+- **Příkazová paleta a globální lokální hledání (`RH-017`, `Ctrl+P` / `Ctrl+Shift+P` a ikona lupy v hlavičce):** okamžité spuštění všech modulů a akcí Shellu (přepnutí motivu, rozložení Domů, Nastavení, Zálohování a údržba, Přehled úloh, O aplikaci, zavření záložek) a read-only hledání bez ohledu na diakritiku napříč daty Memoiru (včetně přímého skoku na stránku), Calendaru, Mastermindu, Heritage, Pathfinderu a Cookbooku.
+- **Hlavička a volitelné obnovení záložek:** přepínač tmavého a světlého motivu přímo v hlavičce (`ShellTheme`) a volba „Obnovit otevřené záložky při spuštění“ v *Nastavení › Obecné* (výchozí vypnuto).
+- **Živé Domů a klikací InfoCenter:** přímý odkaz „Otevřít zálohy“ do *Nastavení › Zálohování a údržba* a klikací záznamy Calendaru; aktualizované popisy Scribe a `PdfProcessing`.
+
 ## 1.4.0 – 2026-12-31
 
 - Backup V2 a stránky zálohování a obnovy podporují novou součást „Memoir – obrázky a soubory“ pro Memoir 0.4.0 (společný výběr v ruční záloze, příprava úložiště a pravidlo obnovy jen společně s Memoirem v režimu Nahradit).

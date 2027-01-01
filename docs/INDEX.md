@@ -1,6 +1,6 @@
 # RadimNexus – centrální index dokumentace
 
-Aktualizace Scribe 0.4.0 · 1. 1. 2027. Aktuální vydání: **Shell 1.4.0** se **Scribe 0.4.0** (`PdfProcessing 0.4.0`), **Memoirem 0.5.0**, **Mastermindem 0.10.0**, **Harvesterem 0.2.1**, **Cookbookem 0.2.0**, **Heritage 1.8.0** (Data 1.7.0), Singularity **1.1.0**, Calendarem 0.8.1, Prismem 0.10.1, Synapse 0.7.2 a Pathfinderem 1.17.1.
+Aktualizace Shell 1.5.0 UX · 1. 1. 2027. Aktuální vydání: **Shell 1.5.0** (`Core 0.8.1`) se **Scribe 0.4.0** (`PdfProcessing 0.4.0`), **Memoirem 0.5.1**, **Mastermindem 0.10.0**, **Harvesterem 0.2.1**, **Cookbookem 0.2.0**, **Heritage 1.8.0** (Data 1.7.0), Singularity **1.1.0**, Calendarem 0.8.1, Prismem 0.10.1, Synapse 0.7.2 a Pathfinderem 1.17.1.
 
 ## Začni zde
 

@@ -2,7 +2,7 @@
 
 ## Aktuální stav 1. 1. 2027
 
-**V `main` a vydáno:** RadimNexus – Shell 1.4.0, Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.5.0](MEMOIR_0_5_0_PLAN.md), [Mastermind 0.10.0](MASTERMIND_0_10_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.4.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md) a [Harvester 0.2.1](HARVESTER_0_2_1_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
+**V `main` a vydáno:** RadimNexus – Shell 1.5.0 (`Core 0.8.1`), Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.5.1](MEMOIR_0_5_0_PLAN.md), [Mastermind 0.10.0](MASTERMIND_0_10_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.4.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md) a [Harvester 0.2.1](HARVESTER_0_2_1_PLAN.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
 
 | Etapa | Stav | Další krok |
 | --- | --- | --- |
@@ -303,7 +303,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-014 | Bezpečné předávání dat mezi moduly bez přímé závislosti modulů | Plán |
 | RH-015 | Diagnostické centrum, bezpečná diagnostika bez tajných údajů; zdroj provozních problémů pro InfoCenter (RH-069) | Rozšíření |
 | RH-016 | Aktualizace a rollback | Odloženo |
-| RH-017 | Globální vyhledávání a příkazová paleta; v headeru RadimNexusu je pro ni vyhrazená plocha (RH-066). Nápad Radima (25. 12. 2026): fulltext napříč moduly přímo na úvodní obrazovce, odjinud přes Ctrl+K; výsledky při psaní, seskupené podle modulů, bez ohledu na diakritiku; kliknutí otevře konkrétní poznámku, událost, odkaz nebo uzel. Pro první verzi se nabízí Pathfinder, Memoir, Calendar, Mastermind a Heritage. Bez dalšího plánu a termínu | Plán |
+| RH-017 | Globální vyhledávání a příkazová paleta (`Ctrl+P` / `Ctrl+Shift+P`, ikona lupy v hlavičce): spouštění modulů, akce Shellu a read-only hledání bez diakritiky napříč Memoirem (přímý skok na stránku), Calendarem, Mastermindem, Heritage, Pathfinderem a Cookbookem | Hotovo (Shell 1.5.0, 1. 1. 2027) |
 | RH-018 | Průběžný technický dohled, audit před rizikovými změnami | Průběžné pravidlo |
 | RH-039 | Trvalá historie zpracování; odlišit od omezené historie TaskService. Zapisuje i výsledky sledovaných složek (RH-041) | Prověřit |
 | RH-040 | Automatizované pracovní postupy | Plán |
