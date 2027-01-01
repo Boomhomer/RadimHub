@@ -1,6 +1,6 @@
 # Mastermind 0.9.1: motivy, palety, editor motivu a šablony
 
-**Stav: rozpracováno na větvi `feature/mastermind-0.9.1`.** Návrh rozsahu, testování a akceptace schválil Radim 1. 1. 2027. Navazuje na [rozdělení v plánu 0.9.0](MASTERMIND_0_9_0_PLAN.md#p2-rozdělení-na-tři-vydání) a návrh [6-motivy-0.9.1.png](design/mastermind-090/6-motivy-0.9.1.png).
+**Stav: dokončeno, sloučeno do `main` a vydáno 1. 1. 2027 jako Mastermind `0.9.1`.** Návrh rozsahu, testování a akceptace schválil Radim 1. 1. 2027. Navazuje na [rozdělení v plánu 0.9.0](MASTERMIND_0_9_0_PLAN.md#p2-rozdělení-na-tři-vydání) a návrh [6-motivy-0.9.1.png](design/mastermind-090/6-motivy-0.9.1.png).
 
 **Základ:** vydaný Mastermind `0.9.0` (`main` `7159ce0`).
 
@@ -56,5 +56,4 @@ Všechny změny zůstávají uvnitř `src/Modules/Mastermind` (žádné změny v
   - `--mastermind-backup`: **1/1 PASS**
   - `--mastermind`: **81/81 PASS**
   - **Vizuální kontrola:** všech 8 nových motivů na ukázkové mapě *Výlet*, 4 nové šablony, galerie motivů (světlo/tma) i `ThemeEditorDialog` (světlo/tma/malé okno `820×560`). Zjištěné drobné vady rozvržení v dialogu (oříznutí *Smazat*, výška číselníku a šířka výběru režimu náhledu) byly opraveny a znovu ověřeny.
-- **Neprovedené / čeká na vydání:** `--settings-modernization` (po aktualizaci `CHANGELOG.md` při vydání), verze `0.9.1`, aktualizace `INDEX`/`ROADMAP`/`MODULE_VERSIONING`, merge do `main` a publikace do `artifacts/current`.
-- **Další krok:** po schválení sloučit do `main`, vydat Mastermind `0.9.1`, a pokračovat návrhem `0.9.2`.
+- **1. 1. 2027 (vydání):** verze `RadimHub.Mastermind` zvýšena na `0.9.1`, doplněny `CHANGELOG.md`, `INDEX.md`, `ROADMAP.md` a `MODULE_VERSIONING.md`, ověřeno `--settings-modernization`, sloučeno do `main`, odesláno na `origin/main` a publikováno Release `win-x64` do `artifacts/current`.

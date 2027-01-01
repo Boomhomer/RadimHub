@@ -2,6 +2,10 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**1. 1. 2027 · [Mastermind 0.9.1](MASTERMIND_0_9_1_PLAN.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.9.0 → **0.9.1** (PATCH/návazné vydání z rozdělení 0.9.x: 8 nových továrních motivů celkem 16, 8 nových palet větví celkem 14, editor motivů s živým SkiaSharp náhledem a CRUD vlastních motivů, 4 nové šablony celkem 20 a doplněný filtr kategorií šablon). Formát `.mmind` v7, balíček stylů `.mmstyle.json` v1 ani katalog knihovny se nemění.
+- **Beze změny:** `RadimHub.Shell` (`1.4.0`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
+
 **31. 12. 2026 · [Mastermind 0.9.0](MASTERMIND_0_9_0_PLAN.md)**
 - **Mastermind (`RadimHub.Mastermind`)** 0.8.0 → **0.9.0** (MINOR: šest nových diagramů — Vývojový, Procesní řada, Síť, SWOT, Matice priorit, Cyklus — 4skupinová galerie 13 struktur, 5 nových tvarů s 3×3 výběrem, vedení spojnic Přímá/Lomená/Oblouk s kotevními stranami a ručním úchytem, tažení spojnice z okrajů uzlu, mazání kroku se spojením sousedů, řazení sourozenců `Alt+šipky`, plovoucí lišta zarovnání a přichytávání k mřížce, 8 nových šablon a opakování zápisu knihovny při přechodném zámku). Formát `.mmind` v6 → **v7** (v1–v6 se čtou beze změny, 0.8.0 v7 neotevře) a výměnný JSON v1 → **v2** (v1 se čte dál).
 - **Beze změny:** `RadimHub.Shell` (`1.4.0`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
