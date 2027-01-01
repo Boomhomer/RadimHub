@@ -2,7 +2,6 @@ using System.Drawing.Drawing2D;
 using RadimHub.Controls;
 using RadimHub.Modules.Arcade.Data;
 using RadimHub.Modules.Arcade.Sudoku;
-using RadimHub.VisualIdentity;
 
 namespace RadimHub.Modules.Arcade.UI;
 
@@ -14,6 +13,7 @@ internal sealed class SudokuSetupView : Panel
 {
     private readonly FluentButton _backBtn = new() { Name = "SudokuSetupBack", Text = "← Výběr her" };
     private readonly Label _heading = new() { Name = "SudokuSetupHeading", Text = "Sudoku · Nastavení hry", AutoSize = true, UseMnemonic = false };
+    private readonly VersionPill _versionBadge = new("SudokuSetupVersion", "v" + SudokuInfo.Version);
 
     // Optional resume banner card
     private readonly ResumeBannerCard _resumeCard = new() { Visible = false };
@@ -93,27 +93,27 @@ internal sealed class SudokuSetupView : Panel
         _configCard.Controls.AddRange([_modeLabel, _modeClassic, _modeDaily, _diffLabel, _dailyInfo,
             _optsLabel, _chkSame, _chkConflicts, _chkAutoNotes, _chkTimer, _startBtn]);
 
-        Controls.AddRange([_backBtn, _heading, _resumeCard, _configCard]);
+        Controls.AddRange([_backBtn, _heading, _versionBadge, _resumeCard, _configCard]);
         PanelScroll.Attach(this);
         Layout += (_, _) => Arrange();
     }
 
-    public void UpdateState(ArcadeDocument doc, DateOnly today)
+    public void UpdateState(ArcadePreferences prefs, SudokuStats stats, SavedSudokuGame? activeGame, DateOnly today)
     {
         _syncing = true;
         try
         {
-            _chkSame.Checked = doc.Preferences.HighlightSameNumbers;
-            _chkConflicts.Checked = doc.Preferences.HighlightConflicts;
-            _chkAutoNotes.Checked = doc.Preferences.AutoClearNotes;
-            _chkTimer.Checked = doc.Preferences.ShowTimer;
-            _boardTheme = string.IsNullOrWhiteSpace(doc.Preferences.BoardTheme) ? "obsidian" : doc.Preferences.BoardTheme;
+            _chkSame.Checked = prefs.HighlightSameNumbers;
+            _chkConflicts.Checked = prefs.HighlightConflicts;
+            _chkAutoNotes.Checked = prefs.AutoClearNotes;
+            _chkTimer.Checked = prefs.ShowTimer;
+            _boardTheme = string.IsNullOrWhiteSpace(prefs.BoardTheme) ? "obsidian" : prefs.BoardTheme;
         }
         finally { _syncing = false; }
 
-        bool dailyDone = doc.SudokuStats.CompletedDailies.Contains(today);
+        bool dailyDone = stats.CompletedDailies.Contains(today);
         _modeDaily.Text = dailyDone ? $"Denní výzva · {today:d. M.} ✓" : $"Denní výzva · {today:d. M.}";
-        int streak = doc.SudokuStats.CurrentDailyStreak(today);
+        int streak = stats.CurrentDailyStreak(today);
         _dailyInfo.Text = dailyDone
             ? $"Dnešní výzvu ({today:d. M. yyyy}) už máte vyřešenou! Můžete si ji zahrát znovu pro lepší čas. Aktuální série: {streak}."
             : $"Každý den stejná unikátní mřížka střední obtížnosti pro datum {today:d. M. yyyy}. Vyřešením si prodloužíte denní sérii (nyní {streak}).";
@@ -121,10 +121,10 @@ internal sealed class SudokuSetupView : Panel
         foreach (DifficultyTile tile in _diffTiles)
         {
             tile.Selected = tile.Difficulty == _selectedDifficulty;
-            tile.UpdateStats(doc.SudokuStats.For(tile.Difficulty));
+            tile.UpdateStats(stats.For(tile.Difficulty));
         }
 
-        if (doc.ActiveSudoku is { } saved)
+        if (activeGame is { } saved)
         {
             _resumeCard.Visible = true;
             _resumeCard.UpdateSaved(saved);
@@ -152,10 +152,16 @@ internal sealed class SudokuSetupView : Panel
         Arrange();
     }
 
+    private static (Color Accent, Color Ink) BrandColors(bool dark)
+    {
+        SudokuVisualPalette pal = SudokuVisualThemes.Resolve(SudokuVisualThemes.ObsidianId, dark);
+        return (pal.Accent, pal.IsLightBoard ? pal.Accent : pal.AccentSoft);
+    }
+
     private void UpdateModeVisuals()
     {
         ControlTokens t = ControlTokens.For(_dark);
-        Color accent = ModuleIdentity.For(ArcadeModule.Id).AccentFor(_dark);
+        Color accent = BrandColors(_dark).Accent;
         Color onAccent = _dark ? ControlTokens.Dark.Canvas : Color.White;
 
         _modeClassic.Primary = !_dailyMode;
@@ -189,7 +195,7 @@ internal sealed class SudokuSetupView : Panel
     {
         _dark = dark;
         ControlTokens t = ControlTokens.For(dark);
-        Color accent = ModuleIdentity.For(ArcadeModule.Id).AccentFor(dark);
+        var (accent, ink) = BrandColors(dark);
         Color onAccent = dark ? ControlTokens.Dark.Canvas : Color.White;
 
         BackColor = t.Canvas;
@@ -197,6 +203,7 @@ internal sealed class SudokuSetupView : Panel
         _dailyInfo.ForeColor = t.Muted;
 
         _backBtn.Accent = accent; _backBtn.BackColor = t.Canvas; _backBtn.ForeColor = t.Text; _backBtn.Invalidate();
+        _versionBadge.ApplyTheme(dark, accent, ink);
         _startBtn.Primary = true; _startBtn.Accent = accent; _startBtn.BackColor = t.Panel; _startBtn.ForeColor = onAccent; _startBtn.Invalidate();
         _modeClassic.BackColor = _modeDaily.BackColor = t.Panel;
 
@@ -229,6 +236,8 @@ internal sealed class SudokuSetupView : Panel
         int backW = Px(112), backH = Px(34);
         _backBtn.SetBounds(left, y, backW, backH);
         _heading.Location = new Point(left + backW + Px(14), y + (backH - _heading.PreferredHeight) / 2);
+        int badgeW = Px(56), badgeH = Px(24);
+        _versionBadge.SetBounds(_heading.Right + Px(10), y + (backH - badgeH) / 2, badgeW, badgeH);
         y += backH + Px(16);
 
         // Resume card (if saved game exists)
@@ -364,7 +373,7 @@ internal sealed class SudokuSetupView : Panel
         {
             _dark = dark;
             ControlTokens t = ControlTokens.For(dark);
-            Color accent = ModuleIdentity.For(ArcadeModule.Id).AccentFor(dark);
+            Color accent = BrandColors(dark).Accent;
             Color onAccent = dark ? ControlTokens.Dark.Canvas : Color.White;
             BackColor = t.Canvas;
             _resume.Primary = true; _resume.Accent = accent; _resume.BackColor = t.Panel; _resume.ForeColor = onAccent; _resume.Invalidate();
@@ -396,8 +405,7 @@ internal sealed class SudokuSetupView : Panel
         {
             Graphics g = e.Graphics;
             ControlTokens t = ControlTokens.For(_dark);
-            Color accent = ModuleIdentity.For(ArcadeModule.Id).AccentFor(_dark);
-            Color ink = ModuleIdentity.For(ArcadeModule.Id).Ink(_dark);
+            var (accent, ink) = BrandColors(_dark);
             float s = S;
             g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -473,9 +481,7 @@ internal sealed class SudokuSetupView : Panel
         {
             Graphics g = e.Graphics;
             ControlTokens t = ControlTokens.For(_dark);
-            ModuleIdentity id = ModuleIdentity.For(ArcadeModule.Id);
-            Color accent = id.AccentFor(_dark);
-            Color ink = id.Ink(_dark);
+            var (accent, ink) = BrandColors(_dark);
             float s = DeviceDpi / 96f;
 
             g.Clear(BackColor);
@@ -518,4 +524,45 @@ internal sealed class SudokuSetupView : Panel
         (a.R * (100 - percent) + b.R * percent) / 100,
         (a.G * (100 - percent) + b.G * percent) / 100,
         (a.B * (100 - percent) + b.B * percent) / 100);
+
+    private sealed class VersionPill : Control
+    {
+        private bool _dark = true;
+        private Color _accent, _ink;
+
+        public VersionPill(string name, string text)
+        {
+            Name = name;
+            Text = text;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        public void ApplyTheme(bool dark, Color accent, Color ink)
+        {
+            _dark = dark;
+            _accent = accent;
+            _ink = ink;
+            BackColor = ControlTokens.For(dark).Canvas;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            float s = DeviceDpi / 96f;
+            RectangleF r = new(0.5f, 0.5f, Width - 1f, Height - 1f);
+            using var path = Rounded(r, r.Height / 2f);
+            using var bg = new SolidBrush(Color.FromArgb(_dark ? 34 : 24, _accent));
+            using var border = new Pen(Color.FromArgb(_dark ? 115 : 95, _accent), 1f * s);
+            g.FillPath(bg, path);
+            g.DrawPath(border, path);
+            using var font = new Font("Segoe UI", 11f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var tb = new SolidBrush(_ink.IsEmpty ? _accent : _ink);
+            using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(Text, font, tb, r, fmt);
+        }
+    }
 }

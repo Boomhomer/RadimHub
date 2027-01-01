@@ -1,5 +1,12 @@
 # Changelog – Arcade
 
+## 0.5.0 – 2027-01-01
+
+Formát dat (`arcade.json` schéma 1) ani záloh Backup V2 se nemění.
+
+- **Nezávislé verzování platformy Arcade a jednotlivých miniher:** hra **Sudoku** byla vyčleněna do vlastního projektu `RadimHub.Arcade.Sudoku` (`0.4.0`) s vlastním `CHANGELOG.md` a vlastní knihovnou, takže budoucí změny her i nově přidávané minihry se verzují zcela samostatně nezávisle na platformě Arcade.
+- **Zobrazení verze hry v rozhraní:** na kartě hry na domovské obrazovce Arcade (`Výběr her`) i v hlavičce obrazovky *Nastavení hry* se nově zobrazuje aktuální verze samotné hry (např. `v0.4.0`).
+
 ## 0.4.0 – 2027-01-01
 
 Formát dat (`arcade.json` schéma 1, volitelný klíč `boardTheme`) ani záloh Backup V2 se nemění.

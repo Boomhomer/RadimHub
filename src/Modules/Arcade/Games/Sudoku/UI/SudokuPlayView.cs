@@ -2,7 +2,6 @@ using System.Drawing.Drawing2D;
 using RadimHub.Controls;
 using RadimHub.Modules.Arcade.Data;
 using RadimHub.Modules.Arcade.Sudoku;
-using RadimHub.VisualIdentity;
 
 namespace RadimHub.Modules.Arcade.UI;
 

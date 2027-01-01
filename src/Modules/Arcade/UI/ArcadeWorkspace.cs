@@ -373,7 +373,7 @@ public sealed class ArcadeWorkspace : UserControl
         UpdateNavButtonStyles();
 
         if (_screen == ArcadeScreen.Home) _homeView.UpdateState(_doc, today);
-        else if (_screen == ArcadeScreen.SudokuSetup) _setupView.UpdateState(_doc, today);
+        else if (_screen == ArcadeScreen.SudokuSetup) _setupView.UpdateState(_doc.Preferences, _doc.SudokuStats, _doc.ActiveSudoku, today);
     }
 
     private void UpdateNavButtonStyles()
