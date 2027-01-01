@@ -111,8 +111,8 @@ internal static class MastermindGraphicsStylesTests
 
     public static void RunBlock02ThemesPalettesPresets()
     {
-        Require(MapTheme.BuiltIn.Length == 8, $"Expected 8 built-in themes, got {MapTheme.BuiltIn.Length}");
-        Require(BranchPalette.BuiltIn.Length == 6, $"Expected 6 built-in palettes, got {BranchPalette.BuiltIn.Length}");
+        Require(MapTheme.BuiltIn.Length == 16, $"Expected 16 built-in themes, got {MapTheme.BuiltIn.Length}");
+        Require(BranchPalette.BuiltIn.Length == 14, $"Expected 14 built-in palettes, got {BranchPalette.BuiltIn.Length}");
         Require(StylePreset.BuiltInNodePresets.Length == 8, $"Expected 8 node presets, got {StylePreset.BuiltInNodePresets.Length}");
         Require(StylePreset.BuiltInRelationPresets.Length == 3, $"Expected 3 relation presets, got {StylePreset.BuiltInRelationPresets.Length}");
 
@@ -237,7 +237,7 @@ internal static class MastermindGraphicsStylesTests
 
     public static void RunBlock04TemplatesAndFloatingPalette()
     {
-        Require(MapTemplates.BuiltIn.Length == 16, $"Expected 16 built-in templates, got {MapTemplates.BuiltIn.Length}");
+        Require(MapTemplates.BuiltIn.Length == 20, $"Expected 20 built-in templates, got {MapTemplates.BuiltIn.Length}");
         foreach (var bt in MapTemplates.BuiltIn)
         {
             var m = bt.Create();

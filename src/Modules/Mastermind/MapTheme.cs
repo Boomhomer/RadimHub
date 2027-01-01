@@ -69,6 +69,46 @@ internal sealed record MapTheme(int Background, Style Root, Style Main, Style To
         Style.Main(0) with { Fill = 0x1e3a8a, Ink = 0xffffff, Line = 0x000000, Shape = Shape.Rectangle, Weight = 2, Border = 0x000000 },
         new Style { Fill = 0xffffff, Ink = 0x000000, Border = 0x000000, Weight = 2, Line = 0x000000, Shape = Shape.Rectangle });
 
+    public static MapTheme Executive { get; } = new(0xf4f6f9,
+        Style.Main(0) with { Fill = 0x1f2f46, Ink = 0xffffff, Shape = Shape.Rounded, Size = 24, Padding = 18, Line = 0x3e5c82, Thickness = 3, Link = Link.Curve },
+        Style.Main(0) with { Fill = 0x3e5c82, Ink = 0xffffff, Shape = Shape.Rounded, Size = 18, Padding = 14, Line = 0x3e5c82, Thickness = 2, Link = Link.Curve },
+        new Style { Fill = 0xffffff, Ink = 0x22314a, Border = 0xc3cedd, Weight = 1, Shape = Shape.Rounded, Size = 15, Padding = 10, Line = 0x3e5c82, Thickness = 2, Link = Link.Curve });
+
+    public static MapTheme Vintage { get; } = new(0xf3e9d5,
+        Style.Main(0) with { Fill = 0x5b3a22, Ink = 0xffffff, Family = "Georgia", Shape = Shape.Rounded, Size = 24, Padding = 18, Line = 0x93643b, Thickness = 3, Link = Link.Curve },
+        Style.Main(0) with { Fill = 0x93643b, Ink = 0xffffff, Family = "Georgia", Shape = Shape.Rounded, Size = 18, Padding = 14, Line = 0x93643b, Thickness = 2, Link = Link.Curve },
+        new Style { Fill = 0xfbf4e4, Ink = 0x44301f, Border = 0xc9ae86, Weight = 1, Family = "Georgia", Shape = Shape.Rounded, Size = 15, Padding = 10, Line = 0x93643b, Thickness = 2, Link = Link.Curve });
+
+    public static MapTheme Midnight { get; } = new(0x0d1030,
+        Style.Main(0) with { Fill = 0x5b5bf0, Ink = 0xffffff, Shape = Shape.Rounded, Size = 24, Padding = 18, Line = 0x1fa8a8, Thickness = 3, Link = Link.Curve },
+        Style.Main(0) with { Fill = 0x1fa8a8, Ink = 0xffffff, Shape = Shape.Rounded, Size = 18, Padding = 14, Line = 0x1fa8a8, Thickness = 2, Link = Link.Curve },
+        new Style { Fill = 0x181c48, Ink = 0xe6e9ff, Border = 0x3b4290, Weight = 1, Shape = Shape.Rounded, Size = 15, Padding = 10, Line = 0x1fa8a8, Thickness = 2, Link = Link.Curve });
+
+    public static MapTheme Pastel { get; } = new(0xfffdfb,
+        Style.Main(0) with { Fill = 0x8a7bc8, Ink = 0xffffff, Shape = Shape.Capsule, Size = 24, Padding = 18, Line = 0xe9a6b8, Thickness = 3, Link = Link.Curve },
+        Style.Main(0) with { Fill = 0xe9a6b8, Ink = 0x3a3150, Shape = Shape.Capsule, Size = 18, Padding = 14, Line = 0xe9a6b8, Thickness = 2, Link = Link.Curve },
+        new Style { Fill = 0xffffff, Ink = 0x443a5e, Border = 0xe3d8ee, Weight = 1, Shape = Shape.Capsule, Size = 15, Padding = 10, Line = 0xe9a6b8, Thickness = 2, Link = Link.Curve });
+
+    public static MapTheme Monochrome { get; } = new(0xffffff,
+        Style.Main(0) with { Fill = 0x111111, Ink = 0xffffff, Shape = Shape.Rectangle, Size = 24, Padding = 18, Line = 0x4a4a4a, Thickness = 2, Link = Link.Elbow },
+        Style.Main(0) with { Fill = 0x4a4a4a, Ink = 0xffffff, Shape = Shape.Rectangle, Size = 18, Padding = 14, Line = 0x4a4a4a, Thickness = 2, Link = Link.Elbow },
+        new Style { Fill = 0xffffff, Ink = 0x111111, Border = 0x111111, Weight = 2, Shape = Shape.Rectangle, Size = 15, Padding = 10, Line = 0x4a4a4a, Thickness = 1, Link = Link.Elbow });
+
+    public static MapTheme Bauhaus { get; } = new(0xf5f0e6,
+        Style.Main(0) with { Fill = 0xd3261f, Ink = 0xffffff, Shape = Shape.Rectangle, Size = 24, Padding = 18, Line = 0x1d4e9e, Thickness = 4, Link = Link.Elbow },
+        Style.Main(0) with { Fill = 0x1d4e9e, Ink = 0xffffff, Shape = Shape.Rectangle, Size = 18, Padding = 14, Line = 0x1d4e9e, Thickness = 3, Link = Link.Elbow },
+        new Style { Fill = 0xf6c324, Ink = 0x141414, Border = 0x141414, Weight = 1, Shape = Shape.Rectangle, Size = 15, Padding = 10, Line = 0x1d4e9e, Thickness = 2, Link = Link.Elbow });
+
+    public static MapTheme Botanical { get; } = new(0xf3f5ea,
+        Style.Main(0) with { Fill = 0x3d5229, Ink = 0xffffff, Family = "Georgia", Shape = Shape.Capsule, Size = 24, Padding = 18, Line = 0x7c9150, Thickness = 3, Link = Link.Curve },
+        Style.Main(0) with { Fill = 0x7c9150, Ink = 0xffffff, Family = "Georgia", Shape = Shape.Capsule, Size = 18, Padding = 14, Line = 0x7c9150, Thickness = 2, Link = Link.Curve },
+        new Style { Fill = 0xfcfdf6, Ink = 0x2f3f20, Border = 0xbac79b, Weight = 1, Family = "Georgia", Shape = Shape.Capsule, Size = 15, Padding = 10, Line = 0x7c9150, Thickness = 2, Link = Link.Curve });
+
+    public static MapTheme NordicPro { get; } = new(0xeaf0ef,
+        Style.Main(0) with { Fill = 0x2e4a4b, Ink = 0xffffff, Shape = Shape.Rounded, Size = 24, Padding = 18, Line = 0x5f8583, Thickness = 3, Link = Link.Curve },
+        Style.Main(0) with { Fill = 0x5f8583, Ink = 0xffffff, Shape = Shape.Rounded, Size = 18, Padding = 14, Line = 0x5f8583, Thickness = 2, Link = Link.Curve },
+        new Style { Fill = 0xffffff, Ink = 0x233a3b, Border = 0xb5c9c6, Weight = 1, Shape = Shape.Rounded, Size = 15, Padding = 10, Line = 0x5f8583, Thickness = 2, Link = Link.Curve });
+
     public static readonly (string Name, MapTheme Theme)[] BuiltIn =
     [
         ("Modrý", Blue),
@@ -78,6 +118,41 @@ internal sealed record MapTheme(int Background, Style Root, Style Main, Style To
         ("Písek", Sand),
         ("Severský", Nordic),
         ("Vínový", Rose),
-        ("Vysoký kontrast", Contrast)
+        ("Vysoký kontrast", Contrast),
+        ("Executive", Executive),
+        ("Vintage", Vintage),
+        ("Midnight", Midnight),
+        ("Pastel", Pastel),
+        ("Monochrome", Monochrome),
+        ("Bauhaus", Bauhaus),
+        ("Botanical", Botanical),
+        ("Nordic Pro", NordicPro)
     ];
+
+    public static BranchPalette? DefaultPaletteFor(MapTheme theme)
+    {
+        if (theme == Pastel) return BranchPalette.PastelSpectrum;
+        if (theme == Bauhaus) return BranchPalette.Primary;
+        return null;
+    }
+
+    public static bool IsThemePairedPalette(BranchPalette? palette) =>
+        palette != null && (palette.Equals(BranchPalette.PastelSpectrum) || palette.Equals(BranchPalette.Primary));
+
+    public Map ApplyWithPairedPalette(Map map, bool preserveLocalOverrides = true)
+    {
+        var applied = Apply(map, preserveLocalOverrides);
+        var paired = DefaultPaletteFor(this);
+        if (paired != null)
+        {
+            var rules = new SheetStyleRules(applied.StyleRules?.Levels ?? [], paired);
+            return applied with { StyleRules = rules };
+        }
+        if (IsThemePairedPalette(applied.StyleRules?.Palette))
+        {
+            var rules = new SheetStyleRules(applied.StyleRules?.Levels ?? [], null);
+            return applied with { StyleRules = rules.IsEmpty ? null : rules };
+        }
+        return applied;
+    }
 }

@@ -353,7 +353,8 @@ internal sealed partial class Workspace : UserControl
         popupThemeGallery = new ThemeGallery(compact: false,
             theme => { themePopup?.Close(); ApplyThemeToDocument(theme); canvas.Focus(); },
             () => { themePopup?.Close(); SaveCustomTheme(); },
-            name => { themePopup?.Close(); DeleteCustomTheme(name); });
+            name => { themePopup?.Close(); DeleteCustomTheme(name); },
+            () => { themePopup?.Close(); OpenThemeEditor(); });
         themePopup = new PopupHost(popupThemeGallery);
 
         inspectorStructureSlot.Controls.Clear();
@@ -364,7 +365,8 @@ internal sealed partial class Workspace : UserControl
         inspectorThemeGallery = new ThemeGallery(compact: true,
             theme => { ApplyThemeToDocument(theme); canvas.Focus(); },
             SaveCustomTheme,
-            DeleteCustomTheme) { Dock = DockStyle.Top };
+            DeleteCustomTheme,
+            OpenThemeEditor) { Dock = DockStyle.Top };
         inspectorThemeSlot.Controls.Add(inspectorThemeGallery);
 
         RefreshInspectorGalleries();

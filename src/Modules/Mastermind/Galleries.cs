@@ -403,27 +403,30 @@ internal sealed class ThemeGallery : Panel
     private readonly Action<MapTheme> onSelect;
     private readonly Action onSaveCustom;
     private readonly Action<string> onDeleteCustom;
+    private readonly Action? onOpenEditor;
     private readonly TableLayoutPanel cards = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
     private readonly Label titleLabel;
     private readonly FluentButton? saveButton;
+    private readonly FluentButton? editorButton;
     private readonly Panel? scrollHost;
     private bool dark;
     private Color accent = SystemColors.Highlight;
 
-    public ThemeGallery(bool compact, Action<MapTheme> onSelect, Action onSaveCustom, Action<string> onDeleteCustom)
+    public ThemeGallery(bool compact, Action<MapTheme> onSelect, Action onSaveCustom, Action<string> onDeleteCustom, Action? onOpenEditor = null)
     {
         this.compact = compact;
         this.onSelect = onSelect;
         this.onSaveCustom = onSaveCustom;
         this.onDeleteCustom = onDeleteCustom;
+        this.onOpenEditor = onOpenEditor;
         AutoSize = true;
         // Viz StructureGallery: nabídka lišty si měřítko i šířku určuje sama.
         int U(int size) => compact ? size : LogicalToDeviceUnits(size);
         Padding = new(compact ? 0 : U(10));
         if (!compact)
         {
-            MinimumSize = new(U(372), 0);
-            MaximumSize = new(U(372), U(460));
+            MinimumSize = new(U(384), 0);
+            MaximumSize = new(U(384), U(500));
         }
 
         titleLabel = new Label
@@ -442,15 +445,30 @@ internal sealed class ThemeGallery : Panel
             cards.ColumnStyles.Add(new(SizeType.Percent, 33.33f));
             cards.ColumnStyles.Add(new(SizeType.Percent, 33.33f));
             cards.ColumnStyles.Add(new(SizeType.Percent, 33.34f));
+
+            var actions = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = U(38), ColumnCount = onOpenEditor != null ? 2 : 1, Padding = new(0, 6, 0, 0) };
+            actions.ColumnStyles.Add(new(SizeType.Percent, onOpenEditor != null ? 55 : 100));
             saveButton = new FluentButton
             {
-                Text = "+ Uložit současný vzhled jako motiv…", Dock = DockStyle.Bottom, Height = U(32), Margin = new(4, 8, 4, 2)
+                Text = "+ Uložit současný…", Dock = DockStyle.Fill, Margin = new(2, 0, 3, 0)
             };
             saveButton.Click += (_, _) => onSaveCustom();
-            scrollHost = new Panel { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new(U(352), U(340)), AutoScroll = true };
+            actions.Controls.Add(saveButton, 0, 0);
+            if (onOpenEditor != null)
+            {
+                actions.ColumnStyles.Add(new(SizeType.Percent, 45));
+                editorButton = new FluentButton
+                {
+                    Text = "Editor motivů…", Dock = DockStyle.Fill, Margin = new(3, 0, 2, 0)
+                };
+                editorButton.Click += (_, _) => onOpenEditor();
+                actions.Controls.Add(editorButton, 1, 0);
+            }
+
+            scrollHost = new Panel { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new(U(364), U(366)), AutoScroll = true };
             PanelScroll.Attach(scrollHost);
             scrollHost.Controls.Add(cards);
-            Controls.AddRange([saveButton, scrollHost, titleLabel]);
+            Controls.AddRange([actions, scrollHost, titleLabel]);
         }
         else
         {
@@ -517,9 +535,16 @@ internal sealed class ThemeGallery : Panel
         if (scrollHost != null) PanelScroll.ApplyTheme(scrollHost, dark);
         if (saveButton != null)
         {
+            if (saveButton.Parent != null) saveButton.Parent.BackColor = t.Panel;
             saveButton.BackColor = t.Raised;
             saveButton.ForeColor = t.Text;
             saveButton.Accent = accent;
+        }
+        if (editorButton != null)
+        {
+            editorButton.BackColor = t.Raised;
+            editorButton.ForeColor = t.Text;
+            editorButton.Accent = accent;
         }
         foreach (Control c in cards.Controls)
             if (c is ThemeCard card) card.ApplyTheme(dark, accent);
@@ -596,15 +621,38 @@ internal sealed class ThemeGallery : Panel
                 g.FillRoundedRectangle(canvasFill, preview, new Size(5, 5));
 
             float cy = preview.Top + preview.Height / 2f;
-            float rx = preview.Left + preview.Width * .24f;
-            float mx = preview.Left + preview.Width * .58f;
-            float tx = preview.Left + preview.Width * .84f;
-            using (var linePen = new Pen(FromRgb(mapTheme.Main.Line), 1.4f))
+            float rx = preview.Left + preview.Width * .22f;
+            float mx = preview.Left + preview.Width * .56f;
+            float tx = preview.Left + preview.Width * .85f;
+            float dy = Math.Max(6f, preview.Height * .24f);
+            var paired = MapTheme.DefaultPaletteFor(mapTheme);
+            Style mainTop = paired != null && paired.Colors.Length >= 1
+                ? mapTheme.Main with { Fill = paired.Colors[0], Line = paired.Colors[0] }
+                : mapTheme.Main;
+            Style mainBot = paired != null && paired.Colors.Length >= 2
+                ? mapTheme.Main with { Fill = paired.Colors[1], Line = paired.Colors[1] }
+                : mapTheme.Main;
+
+            void DrawBranchLink(float x1, float y1, float x2, float y2, int rgb)
             {
-                g.DrawLine(linePen, rx + 8, cy, mx - 6, cy);
-                g.DrawLine(linePen, mx + 6, cy, tx - 5, cy - 7);
-                g.DrawLine(linePen, mx + 6, cy, tx - 5, cy + 7);
+                using var lp = new Pen(FromRgb(rgb), mapTheme.Main.Thickness >= 3 ? 1.8f : 1.3f);
+                if (mapTheme.Main.Link == Link.Elbow)
+                {
+                    float mid = (x1 + x2) * 0.5f;
+                    g.DrawLine(lp, x1, y1, mid, y1);
+                    g.DrawLine(lp, mid, y1, mid, y2);
+                    g.DrawLine(lp, mid, y2, x2, y2);
+                }
+                else
+                {
+                    g.DrawLine(lp, x1, y1, x2, y2);
+                }
             }
+
+            DrawBranchLink(rx + 8, cy, mx - 6, cy - dy * 0.65f, mainTop.Line);
+            DrawBranchLink(rx + 8, cy, mx - 6, cy + dy * 0.65f, mainBot.Line);
+            DrawBranchLink(mx + 6, cy - dy * 0.65f, tx - 5, cy - dy * 0.65f, mainTop.Line);
+            DrawBranchLink(mx + 6, cy + dy * 0.65f, tx - 5, cy + dy * 0.65f, mainBot.Line);
 
             void DrawMiniNode(float cx, float ny, float w, float h, Style s)
             {
@@ -621,10 +669,11 @@ internal sealed class ThemeGallery : Panel
                 }
             }
 
-            DrawMiniNode(rx, cy, Math.Max(16, preview.Width * .26f), Math.Max(11, preview.Height * .38f), mapTheme.Root);
-            DrawMiniNode(mx, cy, Math.Max(13, preview.Width * .20f), Math.Max(9, preview.Height * .30f), mapTheme.Main);
-            DrawMiniNode(tx, cy - 7, Math.Max(11, preview.Width * .18f), Math.Max(7, preview.Height * .22f), mapTheme.Topic);
-            DrawMiniNode(tx, cy + 7, Math.Max(11, preview.Width * .18f), Math.Max(7, preview.Height * .22f), mapTheme.Topic);
+            DrawMiniNode(rx, cy, Math.Max(15, preview.Width * .24f), Math.Max(11, preview.Height * .36f), mapTheme.Root);
+            DrawMiniNode(mx, cy - dy * 0.65f, Math.Max(13, preview.Width * .20f), Math.Max(8, preview.Height * .26f), mainTop);
+            DrawMiniNode(mx, cy + dy * 0.65f, Math.Max(13, preview.Width * .20f), Math.Max(8, preview.Height * .26f), mainBot);
+            DrawMiniNode(tx, cy - dy * 0.65f, Math.Max(11, preview.Width * .17f), Math.Max(7, preview.Height * .22f), mapTheme.Topic);
+            DrawMiniNode(tx, cy + dy * 0.65f, Math.Max(11, preview.Width * .17f), Math.Max(7, preview.Height * .22f), mapTheme.Topic);
 
             if (isCustom && (Hovered || hoverDelete))
             {

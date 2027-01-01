@@ -139,6 +139,15 @@ internal sealed record BranchPalette(string Name, int[] Colors, bool ColorMainBr
 
     public override int GetHashCode() => HashCode.Combine(Name, ColorMainBranches, TintSubtopics, Colors?.Length ?? 0);
 
+    public static BranchPalette Corporate { get; } = new("Kancelář", [0x1f2f46, 0x3e5c82, 0x4b6b8a, 0x2b4c7e, 0x5c768d, 0x334155]);
+    public static BranchPalette WarmEarth { get; } = new("Teplá země", [0x5b3a22, 0x93643b, 0x8c4a27, 0x6b5344, 0xa47148, 0x7f4f24]);
+    public static BranchPalette DeepOcean { get; } = new("Hluboký oceán", [0x1fa8a8, 0x5b5bf0, 0x0e7490, 0x4338ca, 0x0284c7, 0x0f766e]);
+    public static BranchPalette PastelSpectrum { get; } = new("Pastelové spektrum", [0xe9a6b8, 0x9ccfc0, 0xf2c891, 0xb8b2e8, 0xa8d5e5, 0xf4b6a6]);
+    public static BranchPalette Grayscale { get; } = new("Odstíny šedi", [0x111111, 0x4a4a4a, 0x6b7280, 0x374151, 0x52525b, 0x27272a]);
+    public static BranchPalette Primary { get; } = new("Primární", [0x1d4e9e, 0x141414, 0xd3261f, 0x0f5c99, 0x3f3f46, 0xb91c1c], ColorMainBranches: true, TintSubtopics: false);
+    public static BranchPalette Botanical { get; } = new("Botanická", [0x3d5229, 0x7c9150, 0x4d7c0f, 0x65a30d, 0x5f7161, 0x3f6212]);
+    public static BranchPalette Arctic { get; } = new("Arktická", [0x2e4a4b, 0x5f8583, 0x476b6e, 0x3b6e75, 0x64888b, 0x2c5258]);
+
     public static readonly BranchPalette[] BuiltIn =
     [
         new("Klasická", [0x385ac9, 0x06796f, 0x8841aa, 0xb44b29, 0x286897, 0x3b7a57]),
@@ -146,7 +155,15 @@ internal sealed record BranchPalette(string Name, int[] Colors, bool ColorMainBr
         new("Podzim", [0xb45309, 0x9a3412, 0x991b1b, 0x4d7c0f, 0xa16207, 0x7c2d12]),
         new("Pastel", [0x6366f1, 0x14b8a6, 0xf59e0b, 0xec4899, 0x8b5cf6, 0x0ea5e9]),
         new("Korporátní", [0x1e3a8a, 0x334155, 0x0f766e, 0x475569, 0x1d4ed8, 0x64748b]),
-        new("Vysoký kontrast", [0x0050b3, 0xa8071a, 0x237804, 0xad6800, 0x531dab, 0x006d75])
+        new("Vysoký kontrast", [0x0050b3, 0xa8071a, 0x237804, 0xad6800, 0x531dab, 0x006d75]),
+        Corporate,
+        WarmEarth,
+        DeepOcean,
+        PastelSpectrum,
+        Grayscale,
+        Primary,
+        Botanical,
+        Arctic
     ];
 }
 
