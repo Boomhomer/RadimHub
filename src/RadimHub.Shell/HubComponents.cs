@@ -3,6 +3,8 @@ using RadimHub.Backup;
 using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Mastermind;
+using RadimHub.Modules.Arcade;
+using RadimHub.Modules.Arcade.Data;
 using RadimHub.Modules.ArchiveTool;
 using RadimHub.Modules.ArchiveTool.Data;
 using RadimHub.Modules.Archivist;
@@ -46,7 +48,8 @@ internal static class HubComponents
         new ArchivistComponentProvider(paths.ModuleDirectory(ArchivistModule.Id)),
         new ScribeComponentProvider(paths.ModuleDirectory(ScribeServices.ComponentId)),
         new CookbookComponentProvider(paths.ModuleDirectory(CookbookModule.Id)),
-        new HarvesterComponentProvider(paths.ModuleDirectory(HarvesterServices.ComponentId))
+        new HarvesterComponentProvider(paths.ModuleDirectory(HarvesterServices.ComponentId)),
+        new ArcadeComponentProvider(paths.ModuleDirectory(ArcadeModule.Id))
     ];
 
     /// <summary>
@@ -195,6 +198,18 @@ internal sealed class HarvesterComponentProvider(string directory) : IComponentD
     {
         registration.AddBackup(HarvesterTransfer.Backup(directory));
         registration.AddRestore(HarvesterTransfer.Restore(directory));
+    }
+}
+
+/// <summary>Arcade: Sudoku stats, preferences and active paused game. Not required, so older backups stay complete.</summary>
+internal sealed class ArcadeComponentProvider(string directory) : IComponentDataProvider
+{
+    public string ComponentId => ArcadeModule.Id;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(ArcadeTransfer.Backup(directory));
+        registration.AddRestore(ArcadeTransfer.Restore(directory));
     }
 }
 

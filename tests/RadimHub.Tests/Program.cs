@@ -765,6 +765,14 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("Mastermind Backup V2 v Shellu", () => BackupLab.MastermindRoundTrip(backupFolder));
         }
+        else if (args is ["--arcade", ..])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int shotIndex = Array.IndexOf(args, "--screenshots");
+            string? shots = shotIndex >= 0 && shotIndex + 1 < args.Length ? args[shotIndex + 1] : null;
+            ArcadeSudokuTests.Register(Run, shots);
+        }
         else if (args is ["--shell-150", ..])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
