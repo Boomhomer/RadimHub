@@ -81,7 +81,9 @@ public static class PdfBatch
         private async Task RenderAsync(FileRun file)
         {
             if (cancellation.IsCancellationRequested) { file.Canceled = true; return; }
-            using var pdf = new PdfDocument(file.Source);
+            string? pwd = null;
+            options.Passwords?.TryGetValue(file.Source, out pwd);
+            using var pdf = new PdfDocument(file.Source, pwd);
             int[] pages = options.Pages?.Select(pdf.PageCount) ?? [.. Enumerable.Range(1, pdf.PageCount)];
             if (pages.Length == 0) throw new PdfException(PdfErrorCode.Page, $"PDF nemá žádnou z vybraných stránek ({options.Pages}).");
             string[] names = PlanNames(file.Source, pages, options.Format == PdfImageFormat.Png ? ".png" : ".jpg", _taken);

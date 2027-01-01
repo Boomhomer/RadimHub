@@ -7,6 +7,8 @@ public sealed record PdfExtractionOptions
     public const int LargestMinSize = 10_000;
     /// <summary>Images with a side shorter than this many pixels are skipped; 1 keeps all.</summary>
     public int MinSize { get; init; } = 100;
+    /// <summary>Optional in-memory passwords keyed by file path; never persisted.</summary>
+    public IReadOnlyDictionary<string, string>? Passwords { get; init; }
 
     internal void Validate()
     {
@@ -47,7 +49,9 @@ public static class PdfExtraction
             if (cancellation.IsCancellationRequested) state = PdfFileState.Canceled;
             else
             {
-                using var pdf = new PdfDocument(source);
+                string? pwd = null;
+                options.Passwords?.TryGetValue(source, out pwd);
+                using var pdf = new PdfDocument(source, pwd);
                 pages = pdf.PageCount;
                 Report(PdfFileState.Running);
                 for (; done < pages && state == PdfFileState.Completed; done++, Report(PdfFileState.Running))

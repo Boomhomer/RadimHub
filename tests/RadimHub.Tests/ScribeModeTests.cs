@@ -73,7 +73,7 @@ internal static partial class ScribeTests
         var restored = new ScribeServices(temp.Root);
         Check(restored.Profiles.Inspect().Profiles.Single().Name == "Náhledy" && restored.Profiles.BeginDraft(id).Value == new ScribeProfile(96, 70), "restored profile");
         Check(restored.ReadSettings() is { Mode: ScribeMode.Compose } settings && settings.OutputDirectory == temp.Root, "the local mode stays, the folder is restored");
-        Check(targets.All(target => Fails(() => Plan(target, 3)) is InvalidDataException), "a newer payload was accepted");
+        Check(targets.All(target => Fails(() => Plan(target, ScribeTransfer.PayloadVersion + 1)) is InvalidDataException), "a newer payload was accepted");
     }
 
     private static void ModeProfiles()

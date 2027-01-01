@@ -15,7 +15,11 @@ internal sealed partial class ScribeWorkspace : UserControl
     private readonly ScribeServices _services;
     private readonly ITaskService _tasks;
     // Every mode keeps its own files, profile and last result.
-    private readonly ModeState[] _states = [new(ScribeMode.PdfToImages), new(ScribeMode.Compose), new(ScribeMode.ExtractImages)];
+    private readonly ModeState[] _states =
+    [
+        new(ScribeMode.PdfToImages), new(ScribeMode.Compose), new(ScribeMode.ExtractImages),
+        new(ScribeMode.EditPages), new(ScribeMode.Compress), new(ScribeMode.PdfToText)
+    ];
     private ModeState _state;
     private ScribeLook _look = new(true);
 
@@ -110,8 +114,15 @@ internal sealed partial class ScribeWorkspace : UserControl
             item.Click += (_, _) => SetMode(mode);
             return item;
         }
-        _modes = [Mode(ScribeMode.PdfToImages, "PDF na obrázky", "ui-image"), Mode(ScribeMode.Compose, "Složit do PDF", "ui-copy"),
-            Mode(ScribeMode.ExtractImages, "Vytáhnout obrázky", "ui-export")];
+        _modes =
+        [
+            Mode(ScribeMode.PdfToImages, "PDF na obrázky", "ui-image"),
+            Mode(ScribeMode.Compose, "Složit do PDF", "ui-copy"),
+            Mode(ScribeMode.ExtractImages, "Vytáhnout obrázky", "ui-export"),
+            Mode(ScribeMode.EditPages, "Upravit stránky", "ui-grid"),
+            Mode(ScribeMode.Compress, "Zmenšit PDF", "ui-archive"),
+            Mode(ScribeMode.PdfToText, "PDF na text", "ui-file")
+        ];
         _names = Caption("");
         _names.Name = "ScribeNames";
         var qualityCaption = Caption("Kvalita JPEG");
@@ -120,12 +131,13 @@ internal sealed partial class ScribeWorkspace : UserControl
         _range.PlaceholderText = "1-3, 7";
         bool In(ScribeMode mode) => _state.Mode == mode;
         void Group(Func<bool> visible, params Control[] controls) { _groups.Add((controls, visible)); _stack.Controls.AddRange(controls); }
-        _stack.Controls.AddRange([Heading("Nastavení"), Caption("Profil"), _profile]);
+        _stack.Controls.Add(Heading("Nastavení"));
+        Group(() => !In(ScribeMode.EditPages), Caption("Profil"), _profile);
         Group(() => In(ScribeMode.PdfToImages), Caption("Formát"), _format, _resolution);
-        _groups.Add(([qualityCaption, _quality], () => _format.SelectedIndex == 0));
+        _groups.Add(([qualityCaption, _quality], () => In(ScribeMode.PdfToImages) && _format.SelectedIndex == 0));
         _stack.Controls.AddRange([_dpiError, _qualityError]);
-        Group(() => In(ScribeMode.PdfToImages), Caption("Stránky"), _pages);
-        Group(() => In(ScribeMode.PdfToImages) && _pages.SelectedIndex == 2, _range);
+        Group(() => In(ScribeMode.PdfToImages) || In(ScribeMode.PdfToText), Caption("Stránky"), _pages);
+        Group(() => (In(ScribeMode.PdfToImages) || In(ScribeMode.PdfToText)) && _pages.SelectedIndex == 2, _range);
         _stack.Controls.Add(_rangeError);
         Group(() => In(ScribeMode.Compose), Caption("Výsledek"), _result);
         Group(() => In(ScribeMode.Compose), Caption("Velikost stránky obrázku"), _pageSize);
@@ -133,11 +145,19 @@ internal sealed partial class ScribeWorkspace : UserControl
         _stack.Controls.Add(_marginError);
         Group(() => In(ScribeMode.ExtractImages), Caption("Nejmenší velikost (px)"), _minSize);
         _stack.Controls.Add(_minSizeError);
-        _stack.Controls.AddRange([_saveChanges, _saveAs, _rule, Heading("Uložení")]);
-        Group(() => In(ScribeMode.Compose) && _result.SelectedIndex == 0, Caption("Název PDF"), _name);
+        Group(() => In(ScribeMode.EditPages), Caption("Rozdělit"), _splitMode);
+        Group(() => In(ScribeMode.EditPages) && _splitMode.SelectedIndex == 2, Caption("Stránek v souboru"), _splitCount);
+        _stack.Controls.Add(_splitCountError);
+        Group(() => In(ScribeMode.EditPages) && _splitMode.SelectedIndex == 3, Caption("Rozsahy stránek"), _splitRanges);
+        _stack.Controls.Add(_splitRangesError);
+        Group(() => In(ScribeMode.Compress), Caption("Úroveň zmenšení"), _compressPreset);
+        Group(() => In(ScribeMode.PdfToText), Caption("Záhlaví stránek"), _textHeaders);
+        Group(() => !In(ScribeMode.EditPages), _saveChanges, _saveAs);
+        _stack.Controls.AddRange([_passwordBtn, _rule, Heading("Uložení")]);
+        Group(() => (In(ScribeMode.Compose) && _result.SelectedIndex == 0) || In(ScribeMode.EditPages), Caption("Název PDF"), _name);
         _stack.Controls.Add(_nameError);
         _stack.Controls.AddRange([Caption("Uložit do"), _output, new ButtonPair(_change, _open)]);
-        Group(() => !In(ScribeMode.Compose), _names);
+        Group(() => !In(ScribeMode.Compose) && !In(ScribeMode.EditPages), _names);
         _order = [.. _stack.Controls.Cast<Control>()];
         _sidebar = new ModuleSidebar(new ModuleBrandHeader(ScribeModule.Id, "Scribe", "Převody PDF"), _nav);
         _nav.Controls.AddRange(_modes);
@@ -147,7 +167,7 @@ internal sealed partial class ScribeWorkspace : UserControl
         _up.Font = _down.Font = new Font("Segoe UI", 12f);
         _convert.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
         _main = new MainArea(ArrangeMain) { Dock = DockStyle.Fill, Margin = Padding.Empty };
-        _main.Controls.AddRange([_title, _table, _progress, _status]);
+        _main.Controls.AddRange([_title, _table, _pageEditor, _progress, _status]);
         _table.SetTools(_up, _down, _clear, _add);
         _backdrop = new WorkspaceBackdrop(_main, ScribeModule.Id);
 
@@ -185,6 +205,7 @@ internal sealed partial class ScribeWorkspace : UserControl
         _saveChanges.Click += (_, _) => SaveChanges();
         _saveAs.Click += (_, _) => SaveAs();
         _timer.Tick += (_, _) => ShowProgress();
+        WirePagesAndTools();
 
         ApplyTheme(true);
         foreach (var state in _states) ShowValues(state.Saved);
@@ -193,8 +214,8 @@ internal sealed partial class ScribeWorkspace : UserControl
         ResumeLayout(true);
     }
 
-    private FluentTextBox[] Boxes => [_dpi, _quality, _range, _name, _margin, _minSize];
-    private FluentComboBox[] Choices => [_format, _pages, _result, _pageSize];
+    private FluentTextBox[] Boxes => [_dpi, _quality, _range, _name, _margin, _minSize, _splitCount, _splitRanges];
+    private FluentComboBox[] Choices => [_format, _pages, _result, _pageSize, _splitMode, _compressPreset, _textHeaders];
 
     private static FluentTextBox Field(string name, string caption, int length = 5) => new() { Name = name, AccessibleName = caption, MaxLength = length, Margin = new(0, 0, 0, 8) };
     private static FluentComboBox Choice(string name, string caption, params string[] items)
@@ -275,9 +296,18 @@ internal sealed partial class ScribeWorkspace : UserControl
         _title.SetBounds(left - Px(3), y, width, Px(32));
         y += Px(32 + 12);
         int below = Px(14 + 7 + 8 + 42 + 10);
-        int height = _table.FitHeight(Math.Max(Px(110), _main.ClientSize.Height - y - below));
-        _table.SetBounds(left, y, width, height);
-        y += height + Px(14);
+        int avail = Math.Max(Px(110), _main.ClientSize.Height - y - below);
+        if (_pageEditor.Visible)
+        {
+            _pageEditor.SetBounds(left, y, width, avail);
+            y += avail + Px(14);
+        }
+        else
+        {
+            int height = _table.FitHeight(avail);
+            _table.SetBounds(left, y, width, height);
+            y += height + Px(14);
+        }
         _progress.SetBounds(left, y, width, Px(7));
         if (_progress.Visible) y += Px(7 + 8);
         _status.SetBounds(left - Px(3), y, width, Px(42));
@@ -298,7 +328,7 @@ internal sealed partial class ScribeWorkspace : UserControl
         foreach (var label in _headings) label.ForeColor = tokens.Text;
         _rule.BackColor = tokens.Border;
         foreach (var item in _modes) item.ApplyTheme(ScribeModule.Id, dark);
-        foreach (var label in (Label[])[_dpiError, _qualityError, _rangeError, _nameError, _marginError, _minSizeError]) label.ForeColor = tokens.Error;
+        foreach (var label in (Label[])[_dpiError, _qualityError, _rangeError, _nameError, _marginError, _minSizeError, _splitCountError, _splitRangesError]) label.ForeColor = tokens.Error;
         foreach (var box in Boxes) look.Apply(box);
         foreach (var box in (FluentComboBox[])[_profile, .. Choices])
         {
@@ -306,13 +336,14 @@ internal sealed partial class ScribeWorkspace : UserControl
             box.BackColor = tokens.Raised;
             box.ForeColor = tokens.Text;
         }
-        foreach (var button in (FluentButton[])[_add, _convert, _cancel, _open, _clear, _up, _down, _change, _saveAs, _saveChanges]) look.Apply(button);
+        foreach (var button in (FluentButton[])[_add, _convert, _cancel, _open, _clear, _up, _down, _passwordBtn, _change, _saveAs, _saveChanges]) look.Apply(button);
         _saveAs.ForeColor = look.Accent;
         foreach (var menu in (ContextMenuStrip[])[_addMenu, _changeMenu]) look.Apply(menu);
         _main.BackColor = tokens.Canvas;
         _title.ForeColor = _output.ForeColor = tokens.Text;
         _status.ForeColor = _state.StatusIsError ? tokens.Error : tokens.Muted;
         _table.ApplyTheme(look);
+        _pageEditor.ApplyTheme(look);
         _progress.ApplyTheme(look);
         _backdrop.ApplyTheme(dark);
         Invalidate(true);
@@ -341,14 +372,24 @@ internal sealed partial class ScribeWorkspace : UserControl
         var mode = _state.Mode;
         foreach (var item in _modes) item.IsSelected = item == _modes[(int)mode];
         _title.Text = _modes[(int)mode].Text;
-        _convert.Text = mode switch { ScribeMode.Compose => "Vytvořit PDF", ScribeMode.ExtractImages => "Vytáhnout obrázky", _ => "Převést" };
+        _convert.Text = mode switch
+        {
+            ScribeMode.Compose => "Vytvořit PDF",
+            ScribeMode.ExtractImages => "Vytáhnout obrázky",
+            ScribeMode.EditPages => CurrentSplitMode == PdfSplitMode.None ? "Uložit PDF" : "Rozdělit PDF",
+            ScribeMode.Compress => "Zmenšit PDF",
+            ScribeMode.PdfToText => "Vytáhnout text",
+            _ => "Převést"
+        };
         _files.Text = Ordered ? "Soubory PDF a obrázky…" : "Soubory PDF…";
         _up.Visible = _down.Visible = Ordered;
+        _pageEditor.Visible = mode == ScribeMode.EditPages;
+        _table.Visible = !(_pageEditor.Visible);
         _table.SetMode(Ordered);
         _progress.Value = 1;
         _progress.Visible = _state.ProgressVisible;
         ShowStatus(_state.Status, _state.StatusIsError);
-        LoadProfiles();
+        if (mode != ScribeMode.EditPages) LoadProfiles();
         ItemsChanged();
     }
 
@@ -422,8 +463,23 @@ internal sealed partial class ScribeWorkspace : UserControl
                 _pageSize.SelectedIndex = profile.PageSize == PdfPageSize.A4 ? 0 : 1;
                 _margin.Text = profile.Margin.ToString();
                 break;
-            default:
+            case ScribeMode.ExtractImages:
                 _minSize.Text = profile.MinSize.ToString();
+                break;
+            case ScribeMode.Compress:
+                _compressPreset.SelectedIndex = profile.CompressionPreset switch
+                {
+                    PdfCompressionPreset.Email => 0,
+                    PdfCompressionPreset.Print => 2,
+                    _ => 1
+                };
+                break;
+            case ScribeMode.PdfToText:
+                _pages.SelectedIndex = profile.Pages switch { "" => 0, "1" => 1, _ => 2 };
+                _range.Text = _pages.SelectedIndex == 2 ? profile.Pages : "";
+                _textHeaders.SelectedIndex = profile.TextPageHeaders ? 0 : 1;
+                break;
+            default:
                 break;
         }
         _syncing = false;
@@ -451,12 +507,24 @@ internal sealed partial class ScribeWorkspace : UserControl
             case ScribeMode.Compose:
                 return Number(_margin, _pageSize.SelectedIndex == 0, saved.Margin, 0, PdfCompositionOptions.MaxMargin) is { } margin
                     ? saved with { OnePdf = _result.SelectedIndex == 0, PageSize = _pageSize.SelectedIndex == 0 ? PdfPageSize.A4 : PdfPageSize.ByImage, Margin = margin } : null;
-            default:
+            case ScribeMode.ExtractImages:
                 return Number(_minSize.Text, 1, PdfExtractionOptions.LargestMinSize) is { } size ? saved with { MinSize = size } : null;
+            case ScribeMode.Compress:
+                PdfCompressionPreset preset = _compressPreset.SelectedIndex switch
+                {
+                    0 => PdfCompressionPreset.Email,
+                    2 => PdfCompressionPreset.Print,
+                    _ => PdfCompressionPreset.Reading
+                };
+                return saved with { CompressionPreset = preset };
+            case ScribeMode.PdfToText:
+                return PageText() is { } textPages ? saved with { Pages = textPages, TextPageHeaders = _textHeaders.SelectedIndex == 0 } : null;
+            default:
+                return saved;
         }
     }
 
-    private bool NameIsValid => !Ordered || _result.SelectedIndex != 0 || _name.Text.Trim().Length == 0 || PdfCompositionOptions.IsName(_name.Text);
+    private bool NameIsValid => !(Ordered && _result.SelectedIndex == 0 || EditingPages) || _name.Text.Trim().Length == 0 || PdfCompositionOptions.IsName(_name.Text);
 
     /// <summary>The name of the used settings for the log; edited values are not the profile any more.</summary>
     private string ProfileText(ScribeProfile values) =>
@@ -603,21 +671,29 @@ internal sealed partial class ScribeWorkspace : UserControl
         {
             while (!IsDisposed && !IsRunning && _items.Find(item => !item.Inspected) is { } item)
             {
-                var (pages, info, error) = await Task.Run<(int, string, string?)>(() =>
+                var (pages, info, error, needsPwd) = await Task.Run<(int, string, string?, bool)>(() =>
                 {
+                    _passwords.TryGetValue(item.Path, out string? pwd);
                     try
                     {
-                        if (item.Mode != ScribeMode.Compose) return (CountPages(item.Path), "", null);
-                        var (count, details) = PdfComposition.Inspect(item.Path);
-                        return (count, details, null);
+                        if (item.Mode != ScribeMode.Compose)
+                        {
+                            if (pwd is null) return (CountPages(item.Path), "", null, false);
+                            using var pdf = new PdfDocument(item.Path, pwd);
+                            return (pdf.PageCount, "otevřeno heslem", null, false);
+                        }
+                        var (count, details) = PdfComposition.Inspect(item.Path, pwd);
+                        string extra = pwd is not null ? (string.IsNullOrEmpty(details) ? "otevřeno heslem" : $"otevřeno heslem, {details}") : details;
+                        return (count, extra, null, false);
                     }
-                    catch (PdfException e) { return (0, "", e.Message); }
-                    catch (Exception e) { return (0, "", "Soubor nelze zkontrolovat. " + e.Message); } // one file must not end the others
+                    catch (PdfException e) { return (0, "", e.Message, e.Code == PdfErrorCode.Password); }
+                    catch (Exception e) { return (0, "", "Soubor nelze zkontrolovat. " + e.Message, false); } // one file must not end the others
                 });
                 item.Inspected = true;
                 if (IsDisposed || IsRunning || item.State is not null) continue; // the batch knows better
-                (item.Pages, item.Info, item.Error) = (pages, info, error);
+                (item.Pages, item.Info, item.Error, item.NeedsPassword) = (pages, info, error, needsPwd);
                 if (_items.IndexOf(item) is >= 0 and var index) _table.Update(index);
+                UpdateState();
             }
         }
         finally { _inspecting = false; }
@@ -626,6 +702,7 @@ internal sealed partial class ScribeWorkspace : UserControl
     private void Remove(IReadOnlyCollection<PdfItem> items)
     {
         if (IsRunning || items.Count == 0) return;
+        foreach (PdfItem item in items) _passwords.Remove(item.Path);
         _items.RemoveAll(items.Contains);
         if (_items.Count == 0) { _progress.Visible = false; ShowStatus(""); }
         ItemsChanged();
@@ -705,7 +782,16 @@ internal sealed partial class ScribeWorkspace : UserControl
         base.OnDragDrop(e);
         _table.ShowInsertion(null);
         if (IsRows(e)) MoveTo(_dragged!, _table.InsertionAt(new(e.X, e.Y)));
-        else if (e.Data?.GetData(DataFormats.FileDrop) is string[] paths) _ = AddAsync(paths);
+        else if (e.Data?.GetData(DataFormats.FileDrop) is string[] paths)
+        {
+            if (EditingPages)
+            {
+                string? pdf = paths.FirstOrDefault(PdfComposition.IsPdf);
+                if (pdf is not null) _ = OpenPdfInPageEditorAsync(pdf);
+                else ShowStatus("Přetáhněte soubor PDF.", true);
+            }
+            else _ = AddAsync(paths);
+        }
     }
 
     private bool IsRows(DragEventArgs e) => _dragged is not null && e.Data?.GetDataPresent(RowsFormat) == true;
@@ -740,27 +826,43 @@ internal sealed partial class ScribeWorkspace : UserControl
 
     private void UpdateState()
     {
-        bool idle = !IsRunning, images = _state.Mode == ScribeMode.PdfToImages;
+        bool idle = !IsRunning, images = _state.Mode == ScribeMode.PdfToImages, textMode = _state.Mode == ScribeMode.PdfToText, edit = EditingPages;
         var values = Values();
         _stack.SuspendLayout();
         foreach (var (controls, visible) in _groups) foreach (var control in controls) control.Visible = visible();
         void Mark(FluentTextBox box, Label note, bool wrong) => box.InvalidInput = note.Visible = wrong;
         Mark(_dpi, _dpiError, images && Number(_dpi.Text, PdfLimits.MinDpi, PdfLimits.MaxDpi) is null);
         Mark(_quality, _qualityError, images && _format.SelectedIndex == 0 && Number(_quality.Text, 1, 100) is null);
-        Mark(_range, _rangeError, images && PageText() is null);
+        Mark(_range, _rangeError, (images || textMode) && PageText() is null);
         Mark(_name, _nameError, !NameIsValid);
         Mark(_margin, _marginError, Ordered && _pageSize.SelectedIndex == 0 && Number(_margin.Text, 0, PdfCompositionOptions.MaxMargin) is null);
         Mark(_minSize, _minSizeError, _state.Mode == ScribeMode.ExtractImages && values is null);
-        _names.Text = "Např. " + (!images ? "stitek_1.jpg, stitek_2.png" : _format.SelectedIndex == 1 ? "stitek.png, stitek_2.png" : "stitek.jpg, stitek_2.jpg");
-        _saveChanges.Visible = _state.Selected is not null && values is not null && values != _state.Saved;
+        Mark(_splitCount, _splitCountError, edit && CurrentSplitMode == PdfSplitMode.EveryNPages && Number(_splitCount.Text, 1, PdfLimits.MaxPages) is null);
+        Mark(_splitRanges, _splitRangesError, edit && CurrentSplitMode == PdfSplitMode.ByRanges && !PdfSplitRanges.TryParse(_splitRanges.Text, out _));
+        _names.Text = "Např. " + (_state.Mode switch
+        {
+            ScribeMode.PdfToImages => _format.SelectedIndex == 1 ? "stitek.png, stitek_2.png" : "stitek.jpg, stitek_2.jpg",
+            ScribeMode.ExtractImages => "stitek_1.jpg, stitek_2.png",
+            ScribeMode.Compress => "navod.pdf",
+            ScribeMode.PdfToText => "navod.txt",
+            _ => ""
+        });
+        if (edit)
+            _convert.Text = CurrentSplitMode == PdfSplitMode.None ? "Uložit PDF" : "Rozdělit PDF";
+        _saveChanges.Visible = !edit && _state.Selected is not null && values is not null && values != _state.Saved;
         // A control that is shown for the first time gets a new window on top of the others, and with it another place.
         for (int i = 0; i < _order.Length; i++) if (_stack.Controls[i] != _order[i]) _stack.Controls.SetChildIndex(_order[i], i);
         _stack.ResumeLayout();
-        _saveAs.Enabled = _saveChanges.Enabled = idle && values is not null;
+        _saveAs.Enabled = _saveChanges.Enabled = !edit && idle && values is not null;
         foreach (var control in (Control[])[_profile, _add, _change, .. Boxes, .. Choices]) control.Enabled = idle;
         foreach (var item in _modes) item.Enabled = idle || item.IsSelected;
-        _convert.Enabled = idle && values is not null && NameIsValid && _items.Count > 0;
+        _convert.Enabled = edit
+            ? idle && _pageEditor.SourcePath is not null && _pageEditor.Pages.Count > 0 && SplitOptionsValid && NameIsValid
+            : idle && values is not null && NameIsValid && _items.Count > 0;
         _clear.Enabled = idle && _items.Count > 0;
+        bool hasPasswordFiles = !edit && _items.Any(i => i.NeedsPassword);
+        _passwordBtn.Visible = hasPasswordFiles;
+        _passwordBtn.Enabled = idle && hasPasswordFiles;
         _cancel.Enabled = !idle && !_canceling;
         _cancel.Visible = !idle;
         _table.AcceptsFiles = idle;
@@ -769,14 +871,22 @@ internal sealed partial class ScribeWorkspace : UserControl
         UpdateMoves();
         _nextToFirst.Checked = _outputDirectory is null;
         _chosen.Checked = _outputDirectory is not null;
-        string? parent = _outputDirectory ?? (_items.Count > 0 ? Path.GetDirectoryName(_items[0].Path) : null);
+        string? parent = _outputDirectory ?? (edit ? (_pageEditor.SourcePath is { } sp ? Path.GetDirectoryName(sp) : null) : (_items.Count > 0 ? Path.GetDirectoryName(_items[0].Path) : null));
         _output.Text = _state.ShowLastOutput && _state.LastOutput is not null ? _state.LastOutput
             : parent is null ? NextToFirst : Path.Combine(parent, "Scribe_<datum a čas>", CommonName is { } name ? name + ".pdf" : "");
     }
 
     /// <summary>The name of the common PDF, or null when each file has its own result.</summary>
-    private string? CommonName => !Ordered || _result.SelectedIndex != 0 || _items.Count == 0 || !NameIsValid ? null
-        : _name.Text.Trim() is { Length: > 0 } name ? name : Path.GetFileNameWithoutExtension(_items[0].Path);
+    private string? CommonName
+    {
+        get
+        {
+            if (EditingPages && CurrentSplitMode == PdfSplitMode.None && _pageEditor.SourcePath is { } sp && NameIsValid)
+                return _name.Text.Trim() is { Length: > 0 } nm ? nm : Path.GetFileNameWithoutExtension(sp);
+            return !Ordered || _result.SelectedIndex != 0 || _items.Count == 0 || !NameIsValid ? null
+                : _name.Text.Trim() is { Length: > 0 } name ? name : Path.GetFileNameWithoutExtension(_items[0].Path);
+        }
+    }
 
     private void UpdateMoves()
     {
@@ -797,6 +907,7 @@ internal sealed partial class ScribeWorkspace : UserControl
     {
         if (disposing)
         {
+            _passwords.Clear();
             CancelBatch();
             _timer.Dispose();
             _backdrop.Dispose();

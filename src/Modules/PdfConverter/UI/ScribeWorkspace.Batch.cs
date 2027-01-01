@@ -20,7 +20,15 @@ internal sealed partial class ScribeWorkspace
     /// <summary>What the batch does, taken from the window at its start.</summary>
     private sealed record Job(ScribeMode Mode, string Profile, bool OnePdf, Func<string, IProgress<PdfBatchProgress>, CancellationToken, Task<PdfBatchResult>> Work)
     {
-        public string Name => Mode switch { ScribeMode.Compose => "Složení do PDF", ScribeMode.ExtractImages => "Vytažení obrázků", _ => "Převod PDF" };
+        public string Name => Mode switch
+        {
+            ScribeMode.Compose => "Složení do PDF",
+            ScribeMode.ExtractImages => "Vytažení obrázků",
+            ScribeMode.EditPages => "Úprava stránek PDF",
+            ScribeMode.Compress => "Zmenšení PDF",
+            ScribeMode.PdfToText => "PDF na text",
+            _ => "Převod PDF"
+        };
     }
 
     /// <summary>The end of a batch: its result, or the reason why it did not run, and a problem with the log.</summary>
@@ -33,6 +41,7 @@ internal sealed partial class ScribeWorkspace
     /// <summary>Processes every file of the list by the shown mode to a new folder.</summary>
     internal async Task ConvertAsync()
     {
+        if (EditingPages) { await RunPageEditorBatchAsync(); return; }
         if (IsRunning || _items.Count == 0 || Values() is not { } values || !NameIsValid) return;
         string[] sources = [.. _items.Select(item => item.Path)];
         string parent = _outputDirectory ?? Path.GetDirectoryName(sources[0])!;
@@ -74,17 +83,23 @@ internal sealed partial class ScribeWorkspace
 
     private Func<string, IProgress<PdfBatchProgress>, CancellationToken, Task<PdfBatchResult>> Work(ScribeProfile values, string[] sources)
     {
+        var passwords = SnapshotPasswords();
         switch (values.Mode)
         {
             case ScribeMode.Compose:
                 string name = _name.Text.Trim();
-                var compose = new PdfCompositionOptions { OnePdf = values.OnePdf, PageSize = values.PageSize, Margin = values.Margin, Name = values.OnePdf && name.Length > 0 ? name : null };
+                var compose = new PdfCompositionOptions { OnePdf = values.OnePdf, PageSize = values.PageSize, Margin = values.Margin, Name = values.OnePdf && name.Length > 0 ? name : null, Passwords = passwords };
                 return (folder, progress, token) => PdfComposition.RunAsync(sources, folder, compose, progress, token);
             case ScribeMode.ExtractImages:
-                return (folder, progress, token) => PdfExtraction.RunAsync(sources, folder, new() { MinSize = values.MinSize }, progress, token);
+                return (folder, progress, token) => PdfExtraction.RunAsync(sources, folder, new() { MinSize = values.MinSize, Passwords = passwords }, progress, token);
+            case ScribeMode.Compress:
+                return (folder, progress, token) => PdfCompression.RunAsync(sources, folder, new() { Preset = values.CompressionPreset, Passwords = passwords }, progress, token);
+            case ScribeMode.PdfToText:
+                PageRange.TryParse(values.Pages, out var textPages);
+                return (folder, progress, token) => PdfTextExtraction.RunAsync(sources, folder, new() { Pages = textPages, IncludePageHeaders = values.TextPageHeaders, Passwords = passwords }, progress, token);
             default:
                 PageRange.TryParse(values.Pages, out var pages); // empty: all pages
-                var options = new PdfConversionOptions { Dpi = values.Dpi, Quality = values.Quality, Format = values.Format, Pages = pages };
+                var options = new PdfConversionOptions { Dpi = values.Dpi, Quality = values.Quality, Format = values.Format, Pages = pages, Passwords = passwords };
                 return (folder, progress, token) => PdfBatch.RunAsync(sources, folder, options, progress, token);
         }
     }
@@ -156,6 +171,9 @@ internal sealed partial class ScribeWorkspace
         {
             ScribeMode.Compose => $"{start}: vytvořeno {done} {Czech.Of(count)} PDF{errors}",
             ScribeMode.ExtractImages => $"{start}: {images} {from}{errors}",
+            ScribeMode.EditPages => $"{start}: vytvořeno {result.Files.Sum(f => f.Outputs.Count)} PDF{errors}",
+            ScribeMode.Compress => $"{start}: zmenšeno {done} {from}{errors}",
+            ScribeMode.PdfToText => $"{start}: text z {done} {Czech.Of(count)} PDF{errors}",
             _ => $"{start}: převedeno {done} {from}, {images}{errors}"
         };
     }
@@ -167,13 +185,21 @@ internal sealed partial class ScribeWorkspace
     private void ShowProgress()
     {
         if (_batch is not { } batch) return;
+        if (EditingPages)
+        {
+            _progress.Value = batch.Value;
+            if (_state.LastFolder != batch.Folder && batch.Folder is not null) { _state.LastFolder = _state.LastOutput = batch.Folder; _state.ShowLastOutput = true; UpdateState(); }
+            if (!_canceling) ShowStatus(CurrentSplitMode == PdfSplitMode.None ? "Ukládá se PDF…" : "Rozděluje se PDF…");
+            return;
+        }
         int active = -1;
         foreach (var (index, update) in batch.Take())
         {
+            if (index < 0 || index >= _items.Count) continue;
             var item = _items[index];
             if (update.PageCount > 0) item.Total = update.PageCount;
             // A page range tells nothing about the length of the PDF.
-            if (update.PageCount > 0 && (item.Mode != ScribeMode.PdfToImages || _pages.SelectedIndex == 0)) { item.Pages = update.PageCount; item.Inspected = true; }
+            if (update.PageCount > 0 && (item.Mode is not (ScribeMode.PdfToImages or ScribeMode.PdfToText) || _pages.SelectedIndex == 0)) { item.Pages = update.PageCount; item.Inspected = true; }
             (item.State, item.Done, item.Error, item.Note) = (update.State, update.PagesDone, update.Error, update.Note);
             item.Images = item.Mode == ScribeMode.PdfToImages ? update.PagesDone : update.Images;
             _table.Update(index);
@@ -185,7 +211,7 @@ internal sealed partial class ScribeWorkspace
         if (_canceling) return;
         int finished = _items.Count(item => item.Finished || item.Loaded), failed = _items.Count(item => item.State == PdfFileState.Failed);
         if (finished < _items.Count)
-            ShowStatus($"{_job!.Mode switch { ScribeMode.Compose => "Skládá", ScribeMode.ExtractImages => "Prohledává", _ => "Převádí" }} se {finished + 1}. soubor {Czech.Of(_items.Count)}" + (failed > 0 ? $" · {Czech.Errors(failed)}, ostatní pokračují" : ""));
+            ShowStatus($"{_job!.Mode switch { ScribeMode.Compose => "Skládá", ScribeMode.ExtractImages => "Prohledává", ScribeMode.Compress => "Zmenšuje", ScribeMode.PdfToText => "Čte", _ => "Převádí" }} se {finished + 1}. soubor {Czech.Of(_items.Count)}" + (failed > 0 ? $" · {Czech.Errors(failed)}, ostatní pokračují" : ""));
         else if (_job!.OnePdf) ShowStatus("Ukládá se PDF…");
     }
 

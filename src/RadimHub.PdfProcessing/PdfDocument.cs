@@ -15,9 +15,10 @@ public sealed partial class PdfDocument : IDisposable
     public int PageCount { get; }
     public bool HasForm { get; }
     public bool HasBookmarks { get; }
+    public bool WasPasswordProtected { get; }
 
     /// <exception cref="PdfException">The file cannot be read, is not a usable PDF or is over the limits.</exception>
-    public PdfDocument(string path)
+    public PdfDocument(string path, string? password = null)
     {
         Pdfium.EnsureInitialized();
         try { _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); }
@@ -32,8 +33,14 @@ public sealed partial class PdfDocument : IDisposable
             Marshal.StructureToPtr(new Pdfium.FileAccess { Length = (uint)_stream.Length, GetBlock = Marshal.GetFunctionPointerForDelegate(_read) }, _access, false);
             lock (Pdfium.Gate)
             {
-                _document = Pdfium.FPDF_LoadCustomDocument(_access, 0);
-                if (_document == 0) throw Failure(Pdfium.FPDF_GetLastError());
+                nint pwd = string.IsNullOrEmpty(password) ? 0 : Marshal.StringToCoTaskMemUTF8(password);
+                try
+                {
+                    _document = Pdfium.FPDF_LoadCustomDocument(_access, pwd);
+                    if (_document == 0) throw Failure(Pdfium.FPDF_GetLastError(), hasPassword: pwd != 0);
+                    WasPasswordProtected = pwd != 0;
+                }
+                finally { if (pwd != 0) Marshal.ZeroFreeCoTaskMemUTF8(pwd); }
                 PageCount = Pdfium.FPDF_GetPageCount(_document);
                 HasForm = Pdfium.FPDF_GetFormType(_document) != 0;
                 HasBookmarks = Pdfium.FPDFBookmark_GetFirstChild(_document, 0) != 0;
@@ -125,10 +132,121 @@ public sealed partial class PdfDocument : IDisposable
         catch { return 0; }
     }
 
-    private static PdfException Failure(uint error) => error switch
+    /// <summary>Page size in PDF points (1/72 inch).</summary>
+    public (float WidthPt, float HeightPt) PageSizePt(int index)
+    {
+        lock (Pdfium.Gate)
+        {
+            ObjectDisposedException.ThrowIf(_document == 0, this);
+            if (Pdfium.FPDF_GetPageSizeByIndexF(_document, index, out Pdfium.SizeF size) == 0 || !(size.Width > 0 && size.Height > 0))
+                throw new PdfException(PdfErrorCode.Page, $"Stránku {index + 1} nelze načíst.");
+            return (size.Width, size.Height);
+        }
+    }
+
+    /// <summary>Stored page rotation in 90-degree clockwise steps (0..3).</summary>
+    public int GetPageRotation(int index)
+    {
+        lock (Pdfium.Gate)
+        {
+            ObjectDisposedException.ThrowIf(_document == 0, this);
+            nint page = Pdfium.FPDF_LoadPage(_document, index);
+            if (page == 0) throw new PdfException(PdfErrorCode.Page, $"Stránku {index + 1} nelze načíst.");
+            try { return Pdfium.FPDFPage_GetRotation(page) & 3; }
+            finally { Pdfium.FPDF_ClosePage(page); }
+        }
+    }
+
+    /// <summary>Renders a small 24-bit BMP thumbnail fitting inside <paramref name="maxSidePx"/>.</summary>
+    public byte[] RenderThumbnailBmp(int index, int maxSidePx = 220)
+    {
+        maxSidePx = Math.Clamp(maxSidePx, 32, 800);
+        lock (Pdfium.Gate)
+        {
+            var (ptW, ptH) = PageSizePt(index);
+            double scale = maxSidePx / Math.Max(ptW, ptH);
+            int width = Math.Max(1, (int)Math.Round(ptW * scale));
+            int height = Math.Max(1, (int)Math.Round(ptH * scale));
+            int stride = (int)Stride(width);
+            byte[] bmp = GC.AllocateUninitializedArray<byte>(checked(HeaderBytes + stride * height), pinned: true);
+            WriteHeader(bmp, width, height, 96);
+            nint page = Pdfium.FPDF_LoadPage(_document, index), bitmap = 0;
+            if (page == 0) throw new PdfException(PdfErrorCode.Page, $"Stránku {index + 1} nelze načíst.");
+            try
+            {
+                bitmap = Pdfium.FPDFBitmap_CreateEx(width, height, BitmapBgr, Marshal.UnsafeAddrOfPinnedArrayElement(bmp, HeaderBytes), stride);
+                if (bitmap == 0) throw new PdfException(PdfErrorCode.Page, $"Pro stránku {index + 1} nelze vytvořit náhled.");
+                Pdfium.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
+                Pdfium.FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, RenderAnnotations);
+                Pdfium.FPDF_FFLDraw(_form, bitmap, page, 0, 0, width, height, 0, RenderAnnotations);
+            }
+            finally
+            {
+                if (bitmap != 0) Pdfium.FPDFBitmap_Destroy(bitmap);
+                Pdfium.FPDF_ClosePage(page);
+            }
+            return bmp;
+        }
+    }
+
+    /// <summary>Extracts Unicode text from one page (preserving Czech diacritics).</summary>
+    public string ExtractPageText(int index)
+    {
+        lock (Pdfium.Gate)
+        {
+            ObjectDisposedException.ThrowIf(_document == 0, this);
+            nint page = Pdfium.FPDF_LoadPage(_document, index);
+            if (page == 0) throw new PdfException(PdfErrorCode.Page, $"Stránku {index + 1} nelze načíst.");
+            nint textPage = 0;
+            try
+            {
+                textPage = Pdfium.FPDFText_LoadPage(page);
+                if (textPage == 0) return "";
+                int count = Pdfium.FPDFText_CountChars(textPage);
+                if (count <= 0) return "";
+                var buffer = new ushort[count + 1];
+                int written = Pdfium.FPDFText_GetText(textPage, 0, count, buffer);
+                if (written <= 1) return "";
+                int len = written - 1; // exclude trailing NUL
+                while (len > 0 && buffer[len - 1] == 0) len--;
+                return new string(MemoryMarshal.Cast<ushort, char>(buffer.AsSpan(0, len)));
+            }
+            finally
+            {
+                if (textPage != 0) Pdfium.FPDFText_ClosePage(textPage);
+                Pdfium.FPDF_ClosePage(page);
+            }
+        }
+    }
+
+    /// <summary>Writes a PDFium document as a clean non-incremental PDF copy (also removes password protection).</summary>
+    internal static void SaveCopy(nint document, Stream output)
+    {
+        Exception? failure = null;
+        Pdfium.WriteBlock write = (_, data, size) =>
+        {
+            try
+            {
+                if (output.Length + size > PdfLimits.MaxFileBytes) throw new PdfException(PdfErrorCode.TooLarge, "Výsledné PDF by mělo víc než 1 GB, to je nad limitem.");
+                byte[] block = new byte[size];
+                Marshal.Copy(data, block, 0, block.Length);
+                output.Write(block);
+                return 1;
+            }
+            catch (Exception e) { failure ??= e; return 0; }
+        };
+        var file = new Pdfium.FileWrite { Version = 1, WriteBlock = Marshal.GetFunctionPointerForDelegate(write) };
+        int saved;
+        lock (Pdfium.Gate) saved = Pdfium.FPDF_SaveAsCopy(document, ref file, 2);
+        GC.KeepAlive(write);
+        if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        if (saved == 0) throw new PdfException(PdfErrorCode.Write, "Výsledné PDF nelze zapsat.");
+    }
+
+    private static PdfException Failure(uint error, bool hasPassword) => error switch
     {
         2 => new(PdfErrorCode.Read, "Soubor nelze přečíst."),
-        4 => new(PdfErrorCode.Password, "PDF je chráněné heslem. Scribe hesla nepodporuje."),
+        4 => new(PdfErrorCode.Password, hasPassword ? "Zadané heslo pro PDF není správné." : "PDF je chráněné heslem. Zadejte heslo k otevření."),
         5 => new(PdfErrorCode.UnsupportedSecurity, "PDF používá nepodporované zabezpečení."),
         _ => new(PdfErrorCode.NotPdf, "Soubor není platné PDF nebo je poškozený."),
     };

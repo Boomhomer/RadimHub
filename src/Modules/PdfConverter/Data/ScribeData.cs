@@ -9,7 +9,7 @@ namespace RadimHub.Modules.PdfConverter.Data;
 
 /// <summary>What the window does with the files. The names are stored in profiles and settings.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ScribeMode>))]
-public enum ScribeMode { PdfToImages, Compose, ExtractImages }
+public enum ScribeMode { PdfToImages, Compose, ExtractImages, EditPages, Compress, PdfToText }
 
 /// <summary>
 /// Portable settings of one mode; values of the other modes keep their defaults. File lists, the name of the PDF and the
@@ -31,17 +31,28 @@ public sealed record ScribeProfile(int Dpi, int Quality)
     public int Margin { get; init; } = 10;
     // ExtractImages
     public int MinSize { get; init; } = 100;
+    // Compress (0.4.0)
+    [JsonConverter(typeof(JsonStringEnumConverter<PdfCompressionPreset>))]
+    public PdfCompressionPreset CompressionPreset { get; init; } = PdfCompressionPreset.Reading;
+    // PdfToText (0.4.0)
+    public bool TextPageHeaders { get; init; } = true;
 
     /// <summary>The built-in profiles are not stored, so they cannot be changed or deleted.</summary>
     public static ScribeProfile BuiltInOf(ScribeMode mode) => BuiltIn with { Mode = mode };
     public static string BuiltInNameOf(ScribeMode mode) => mode switch
     {
-        ScribeMode.Compose => "Dokument A4", ScribeMode.ExtractImages => "Obrázky od 100 px", _ => BuiltInName
+        ScribeMode.Compose => "Dokument A4",
+        ScribeMode.ExtractImages => "Obrázky od 100 px",
+        ScribeMode.EditPages => "Upravit stránky",
+        ScribeMode.Compress => "Na čtení (150 DPI)",
+        ScribeMode.PdfToText => "Celý text se stránkami",
+        _ => BuiltInName
     };
 
     public static void Validate(ScribeProfile profile)
     {
-        if (!Enum.IsDefined(profile.Mode) || !Enum.IsDefined(profile.Format) || !Enum.IsDefined(profile.PageSize)) throw new InvalidDataException("Neznámá volba v profilu Scribe.");
+        if (!Enum.IsDefined(profile.Mode) || !Enum.IsDefined(profile.Format) || !Enum.IsDefined(profile.PageSize) || !Enum.IsDefined(profile.CompressionPreset))
+            throw new InvalidDataException("Neznámá volba v profilu Scribe.");
         if (profile.Dpi is < PdfLimits.MinDpi or > PdfLimits.MaxDpi)
             throw new InvalidDataException($"Rozlišení musí být {PdfLimits.MinDpi} až {PdfLimits.MaxDpi} DPI.");
         if (profile.Quality is < 1 or > 100) throw new InvalidDataException("Kvalita JPEG musí být 1 až 100.");
@@ -54,6 +65,14 @@ public sealed record ScribeProfile(int Dpi, int Quality)
     {
         ScribeMode.Compose => (OnePdf ? "jedno PDF" : "z každého souboru PDF") + (PageSize == PdfPageSize.A4 ? $" · obrázky na A4, okraj {Margin} mm" : " · stránka podle obrázku"),
         ScribeMode.ExtractImages => $"vložené obrázky od {MinSize} px",
+        ScribeMode.EditPages => "úprava a rozdělení stránek PDF",
+        ScribeMode.Compress => CompressionPreset switch
+        {
+            PdfCompressionPreset.Email => "zmenšit · na e-mail (96 DPI)",
+            PdfCompressionPreset.Print => "zmenšit · na tisk (220 DPI)",
+            _ => "zmenšit · na čtení (150 DPI)"
+        },
+        ScribeMode.PdfToText => (TextPageHeaders ? "text UTF-8 · se záhlavími stránek" : "text UTF-8 · souvislý") + (Pages.Length > 0 ? $" · stránky {Pages}" : ""),
         _ => (Format == PdfImageFormat.Png ? $"PNG · {Dpi} DPI" : $"JPEG · {Dpi} DPI · kvalita {Quality}") + (Pages.Length > 0 ? $" · stránky {Pages}" : "")
     };
 }
@@ -64,12 +83,14 @@ public sealed record ScribeProfile(int Dpi, int Quality)
 /// </summary>
 public sealed record ScribeSettings(int SchemaVersion, string? OutputDirectory)
 {
-    public const int Version = 2, OldestVersion = 1;
+    public const int Version = 3, OldestVersion = 1;
     public static ScribeSettings Empty { get; } = new(Version, null);
 
     public ScribeMode Mode { get; init; }
     public Guid? ComposeProfile { get; init; }
     public Guid? ExtractProfile { get; init; }
+    public Guid? CompressProfile { get; init; }
+    public Guid? TextProfile { get; init; }
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -109,8 +130,8 @@ public sealed record ScribeSettings(int SchemaVersion, string? OutputDirectory)
 public sealed class ScribeServices
 {
     public const string ComponentId = "PdfConverter";
-    public static readonly ProfileFamily<ScribeProfile> Family = new(ComponentId, "convert", 2, ScribeProfile.Validate,
-        1, (_, payload) => payload); // the values added in version 2 have defaults
+    public static readonly ProfileFamily<ScribeProfile> Family = new(ComponentId, "convert", 3, ScribeProfile.Validate,
+        1, (_, payload) => payload); // the values added in versions 2 and 3 have defaults
 
     private readonly string _directory;
     private readonly Func<IDisposable>? _enterWriter;
@@ -148,16 +169,30 @@ public sealed class ScribeServices
     public void SaveLastProfile(ScribeMode mode, Guid? id)
     {
         if (mode == ScribeMode.PdfToImages) Profiles.SetLastActive(id);
-        else SaveSettings(settings => mode == ScribeMode.Compose ? settings with { ComposeProfile = id } : settings with { ExtractProfile = id });
+        else if (mode == ScribeMode.EditPages) return;
+        else SaveSettings(settings => mode switch
+        {
+            ScribeMode.Compose => settings with { ComposeProfile = id },
+            ScribeMode.ExtractImages => settings with { ExtractProfile = id },
+            ScribeMode.Compress => settings with { CompressProfile = id },
+            ScribeMode.PdfToText => settings with { TextProfile = id },
+            _ => settings
+        });
     }
 
     /// <summary>The profile to offer first in a mode.</summary>
     public Guid? LastProfile(ScribeMode mode)
     {
+        if (mode == ScribeMode.EditPages) return null;
         var library = Profiles.Inspect();
+        var s = ReadSettings();
         Guid? last = mode switch
         {
-            ScribeMode.Compose => ReadSettings().ComposeProfile, ScribeMode.ExtractImages => ReadSettings().ExtractProfile, _ => library.LastActiveId
+            ScribeMode.Compose => s.ComposeProfile,
+            ScribeMode.ExtractImages => s.ExtractProfile,
+            ScribeMode.Compress => s.CompressProfile,
+            ScribeMode.PdfToText => s.TextProfile,
+            _ => library.LastActiveId
         };
         // The default profile is common to the library, so it counts only in its own mode.
         foreach (var id in (Guid?[])[last, library.DefaultId])

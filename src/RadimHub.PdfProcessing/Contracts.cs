@@ -35,6 +35,8 @@ public sealed record PdfConversionOptions
     public int Dpi { get; init; } = 200;
     /// <summary>JPEG quality 1 to 100.</summary>
     public int Quality { get; init; } = 90;
+    /// <summary>Optional in-memory passwords keyed by file path; never persisted.</summary>
+    public IReadOnlyDictionary<string, string>? Passwords { get; init; }
 
     internal void Validate()
     {

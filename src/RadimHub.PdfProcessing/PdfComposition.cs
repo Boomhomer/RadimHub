@@ -16,6 +16,8 @@ public sealed record PdfCompositionOptions
     public int Margin { get; init; } = 10;
     /// <summary>File name of the common PDF without the extension; null takes the name of the first source.</summary>
     public string? Name { get; init; }
+    /// <summary>Optional in-memory passwords keyed by file path; never persisted.</summary>
+    public IReadOnlyDictionary<string, string>? Passwords { get; init; }
 
     internal void Validate()
     {
@@ -45,11 +47,11 @@ public static class PdfComposition
 
     /// <summary>The number of pages and a short description of a source, checked without composing it.</summary>
     /// <exception cref="PdfException">The file cannot be used.</exception>
-    public static (int Pages, string Details) Inspect(string path)
+    public static (int Pages, string Details) Inspect(string path, string? password = null)
     {
         if (IsPdf(path))
         {
-            using var pdf = new PdfDocument(path);
+            using var pdf = new PdfDocument(path, password);
             return (pdf.PageCount, Note(pdf) ?? "");
         }
         var image = SourceImage.Load(path, decode: false).GetAwaiter().GetResult();
@@ -121,11 +123,23 @@ public static class PdfComposition
                 {
                     if (IsPdf(source))
                     {
+                        string? pwd = null;
+                        options.Passwords?.TryGetValue(source, out pwd);
                         int pages;
-                        using (var pdf = new PdfDocument(source)) pages = pdf.PageCount;
+                        using (var pdf = new PdfDocument(source, pwd)) pages = pdf.PageCount;
                         Report(i, PdfFileState.Running, pages);
-                        await OutputFile.WriteAsync(target, "PDF", async output => { await using var input = File.OpenRead(source); await input.CopyToAsync(output); });
-                        _results[i] = new(source, PdfFileState.Completed, pages, [target], Note: "zkopírováno beze změny");
+                        if (string.IsNullOrEmpty(pwd))
+                        {
+                            await OutputFile.WriteAsync(target, "PDF", async output => { await using var input = File.OpenRead(source); await input.CopyToAsync(output); });
+                            _results[i] = new(source, PdfFileState.Completed, pages, [target], Note: "zkopírováno beze změny");
+                        }
+                        else
+                        {
+                            using var unlocked = new NewDocument();
+                            using (var pdf = new PdfDocument(source, pwd)) unlocked.Append(pdf);
+                            await SaveAsync(unlocked, target);
+                            _results[i] = new(source, PdfFileState.Completed, pages, [target], Note: "uloženo bez hesla");
+                        }
                     }
                     else
                     {
@@ -150,7 +164,9 @@ public static class PdfComposition
                 Report(index, PdfFileState.Running, 0);
                 if (IsPdf(source))
                 {
-                    using var pdf = new PdfDocument(source);
+                    string? pwd = null;
+                    options.Passwords?.TryGetValue(source, out pwd);
+                    using var pdf = new PdfDocument(source, pwd);
                     output.Append(pdf);
                     _results[index] = new(source, PdfFileState.Running, pdf.PageCount, [], Note: Note(pdf));
                 }

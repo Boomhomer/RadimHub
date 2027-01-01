@@ -41,6 +41,13 @@ internal static class Pdfium
     [DllImport(Library)] internal static extern int FPDF_GetPageSizeByIndexF(nint document, int index, out SizeF size);
     [DllImport(Library)] internal static extern nint FPDF_LoadPage(nint document, int index);
     [DllImport(Library)] internal static extern void FPDF_ClosePage(nint page);
+    [DllImport(Library)] internal static extern int FPDFPage_GetRotation(nint page);
+    [DllImport(Library)] internal static extern void FPDFPage_SetRotation(nint page, int rotate);
+    [DllImport(Library)] internal static extern int FPDFPageObj_GetBounds(nint item, out float left, out float bottom, out float right, out float top);
+    [DllImport(Library)] internal static extern nint FPDFText_LoadPage(nint page);
+    [DllImport(Library)] internal static extern void FPDFText_ClosePage(nint textPage);
+    [DllImport(Library)] internal static extern int FPDFText_CountChars(nint textPage);
+    [DllImport(Library)] internal static extern int FPDFText_GetText(nint textPage, int startIndex, int count, [Out] ushort[] result);
     [DllImport(Library)] internal static extern nint FPDFBitmap_CreateEx(int width, int height, int format, nint scan, int stride);
     [DllImport(Library)] internal static extern int FPDFBitmap_FillRect(nint bitmap, int left, int top, int width, int height, uint color);
     [DllImport(Library)] internal static extern void FPDFBitmap_Destroy(nint bitmap);
@@ -71,11 +78,13 @@ internal static class Pdfium
     [DllImport(Library)] internal static extern nint FPDFPage_GetObject(nint page, int index);
     [DllImport(Library)] internal static extern int FPDFPageObj_GetType(nint item);
     [DllImport(Library)] internal static extern void FPDFPageObj_Destroy(nint item);
+    [DllImport(Library)] internal static extern int FPDFPageObj_GetMatrix(nint item, out Matrix matrix);
     [DllImport(Library)] internal static extern int FPDFPageObj_SetMatrix(nint item, ref Matrix matrix);
     [DllImport(Library)] internal static extern int FPDFFormObj_CountObjects(nint form);
     [DllImport(Library)] internal static extern nint FPDFFormObj_GetObject(nint form, uint index);
     [DllImport(Library)] internal static extern nint FPDFPageObj_NewImageObj(nint document);
     [DllImport(Library)] internal static extern int FPDFImageObj_LoadJpegFileInline(nint pages, int count, nint image, nint access);
+    [DllImport(Library)] internal static extern int FPDFImageObj_LoadJpegFileInline(ref nint pages, int count, nint image, nint access);
     [DllImport(Library)] internal static extern int FPDFImageObj_SetBitmap(nint pages, int count, nint image, nint bitmap);
     [DllImport(Library)] internal static extern int FPDFImageObj_GetImagePixelSize(nint image, out uint width, out uint height);
     [DllImport(Library)] internal static extern int FPDFImageObj_GetImageFilterCount(nint image);

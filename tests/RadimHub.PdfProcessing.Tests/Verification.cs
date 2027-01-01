@@ -219,6 +219,7 @@ internal static partial class Verification
             Require(child.ExitCode == 1 && output.Contains("CHYBA a-velka.pdf") && output.Contains("nestačí paměť") && output.Contains("OK    b-stitek.pdf"), output);
         });
         await ModesAsync(root);
+        await EditAndToolsAsync(root);
         await Check("Zdrojové soubory se nezměnily", () => { Require(before == Hashes(), "SHA-256"); return Task.CompletedTask; });
         Console.WriteLine(_failed == 0 ? "\nVŠE PASS" : $"\nFAIL: {_failed}");
         return _failed;

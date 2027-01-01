@@ -18,6 +18,7 @@ internal static partial class ScribeTests
         run("Scribe: profiles and settings respect the shared writer gate", WriterGate);
         run("Scribe: backup and restore (replace, merge, older backup) in an isolated profile", () => { using var ui = new RadimNexusTests.UiContext(); BackupRoundTrip(); });
         RegisterModes(run, screenshots);
+        Register030And040(run, screenshots);
         RegisterWindow((name, test) => run(name, () => { using var ui = new RadimNexusTests.UiContext(); test(); }), screenshots);
     }
 

@@ -104,6 +104,8 @@ internal sealed class PdfItem(string path, ScribeMode mode)
     public string? Error, Note;
     /// <summary>Found before the batch: the size of an image or what a PDF loses when it is joined.</summary>
     public string Info = "";
+    /// <summary>True when inspection or conversion failed because the PDF requires a password.</summary>
+    public bool NeedsPassword;
     /// <summary>The file becomes a part of one common PDF; otherwise a PDF is only copied and loses nothing.</summary>
     public bool Common = true;
 
@@ -115,7 +117,14 @@ internal sealed class PdfItem(string path, ScribeMode mode)
     public string PagesText => Pages > 0 ? Pages.ToString() : "–";
     public string StateText => Failed ? "! Chyba" : Loaded ? "Načteno" : State switch
     {
-        PdfFileState.Running => Mode switch { ScribeMode.Compose => "Načítá se", ScribeMode.ExtractImages => "Prohledává se", _ => "Převádí se" },
+        PdfFileState.Running => Mode switch
+        {
+            ScribeMode.Compose => "Načítá se",
+            ScribeMode.ExtractImages => "Prohledává se",
+            ScribeMode.Compress => "Zmenšuje se",
+            ScribeMode.PdfToText => "Čte se text",
+            _ => "Převádí se"
+        },
         PdfFileState.Completed => "✓ Hotovo", PdfFileState.Canceled => "Zrušeno", PdfFileState.Skipped => "Nepoužito", _ => "Čeká"
     };
 
@@ -126,9 +135,11 @@ internal sealed class PdfItem(string path, ScribeMode mode)
         null => Error ?? InfoText,
         _ when Mode == ScribeMode.Compose => Error ?? string.Join(", ", new[] { InfoText, NoteText }.Where(text => !string.IsNullOrEmpty(text))),
         PdfFileState.Running => Total > 0 ? $"stránka {Math.Min(Done + 1, Total)} {Czech.Of(Total)}" : "",
+        PdfFileState.Completed when Mode is ScribeMode.Compress or ScribeMode.PdfToText => Note ?? (Mode == ScribeMode.Compress ? "uloženo PDF" : "uložen text"),
         PdfFileState.Completed => (Images > 0 ? Czech.Images(Images) : "žádné obrázky") + (Note is null ? "" : ", " + Note),
+        PdfFileState.Canceled when Mode is ScribeMode.Compress or ScribeMode.PdfToText => "",
         PdfFileState.Canceled => Images > 0 ? "uloženo: " + Czech.Images(Images) : "",
-        _ => Images > 0 ? $"{Error} Uloženo: {Czech.Images(Images)}." : Error ?? ""
+        _ => Images > 0 && Mode is ScribeMode.PdfToImages or ScribeMode.ExtractImages ? $"{Error} Uloženo: {Czech.Images(Images)}." : Error ?? ""
     };
 
     /// <summary>Forgets the last batch. A page count stays; a file without one is inspected again, so its error comes back.</summary>

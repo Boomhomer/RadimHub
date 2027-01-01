@@ -7,25 +7,36 @@ public sealed partial class PdfDocument
 {
     private const int ImageObject = 3, FormObject = 5, MaxNesting = 8;
 
+    private bool _flattened;
+
     /// <summary>
     /// Copies all pages to another document. Copied form fields would lose their values, so a form is first turned into
     /// ordinary page content. The change stays in memory; after this call the document can only be closed.
     /// </summary>
-    internal void ImportInto(nint target, int position)
+    internal void ImportInto(nint target, int position) => ImportPagesInto(target, null, position);
+
+    /// <summary>
+    /// Copies the specified 0-based pages (or all pages when <paramref name="indices"/> is null) into <paramref name="target"/>.
+    /// </summary>
+    internal void ImportPagesInto(nint target, int[]? indices, int position)
     {
         lock (Pdfium.Gate)
         {
             ObjectDisposedException.ThrowIf(_document == 0, this);
-            for (int i = 0; HasForm && i < PageCount; i++)
+            if (HasForm && !_flattened)
             {
-                nint page = Pdfium.FPDF_LoadPage(_document, i);
-                if (page == 0) throw new PdfException(PdfErrorCode.Page, $"Stránku {i + 1} nelze načíst.");
-                // The form environment first draws the fields that have no stored appearance.
-                Pdfium.FORM_OnAfterLoadPage(page, _form);
-                try { if (Pdfium.FPDFPage_Flatten(page, 0) == 0) throw new PdfException(PdfErrorCode.Page, $"Pole formuláře na stránce {i + 1} nelze převést na obsah stránky."); }
-                finally { Pdfium.FORM_OnBeforeClosePage(page, _form); Pdfium.FPDF_ClosePage(page); }
+                for (int i = 0; i < PageCount; i++)
+                {
+                    nint page = Pdfium.FPDF_LoadPage(_document, i);
+                    if (page == 0) throw new PdfException(PdfErrorCode.Page, $"Stránku {i + 1} nelze načíst.");
+                    // The form environment first draws the fields that have no stored appearance.
+                    Pdfium.FORM_OnAfterLoadPage(page, _form);
+                    try { if (Pdfium.FPDFPage_Flatten(page, 0) == 0) throw new PdfException(PdfErrorCode.Page, $"Pole formuláře na stránce {i + 1} nelze převést na obsah stránky."); }
+                    finally { Pdfium.FORM_OnBeforeClosePage(page, _form); Pdfium.FPDF_ClosePage(page); }
+                }
+                _flattened = true;
             }
-            if (Pdfium.FPDF_ImportPagesByIndex(target, _document, null, 0, position) == 0)
+            if (Pdfium.FPDF_ImportPagesByIndex(target, _document, indices, (uint)(indices?.Length ?? 0), position) == 0)
                 throw new PdfException(PdfErrorCode.Page, "Stránky PDF nelze převzít.");
         }
     }

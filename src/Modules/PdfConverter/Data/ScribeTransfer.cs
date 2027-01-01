@@ -13,8 +13,8 @@ public sealed record ScribePortable(int SchemaVersion, ProfileLibraryContent<Scr
 /// <summary>Backup V2 adapter and restore targets of Scribe.</summary>
 public static class ScribeTransfer
 {
-    /// <summary>Version 2 adds the modes to the profiles; a payload of version 1 is read with their defaults.</summary>
-    public const int PayloadVersion = 2, OldestPayloadVersion = 1, SchemaVersion = 1;
+    /// <summary>Version 3 adds Compress and PdfToText modes/settings; payloads 1 and 2 are read with defaults.</summary>
+    public const int PayloadVersion = 3, OldestPayloadVersion = 1, SchemaVersion = 1;
     public const string ProfilesTargetId = "pdfconverter.profiles", SettingsTargetId = "pdfconverter.settings";
 
     private static readonly JsonSerializerOptions Json = new()
