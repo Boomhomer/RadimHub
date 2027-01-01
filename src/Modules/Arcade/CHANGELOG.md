@@ -1,5 +1,13 @@
 # Changelog – Arcade
 
+## 0.3.0 – 2027-01-01
+
+Formát dat (`arcade.json` schéma 1) ani záloh Backup V2 se nemění.
+
+- **Plovoucí nabídka čísel u buňky:** po kliknutí do prázdné nebo upravitelné buňky se vedle ní (vpravo/vlevo bez zakrytí samotné buňky) otevře 3×3 nabídka čísel `1–9` ve stylu MS Office / MS Sudoku s počty zbývajících výskytů, přepínačem `Číslo | Tužka` a tlačítkem `Smazat buňku`.
+- **Rychlé poznámky tužkou:** v režimu `Tužka` (otevřitelném i pravým kliknutím na buňku) zůstává nabídka otevřená pro pohodlné naklikání kandidátů a zvýrazňuje již zapsané poznámky; v režimu `Číslo` se po vložení automaticky zavře. Klávesové zkratky (`1–9`, šipky/`WASD`, `N`, `H`, `P`, `Delete`, `Esc`, `Ctrl+Z`/`Ctrl+Y`) zůstávají plně zachovány.
+- **Vycentrovaný herní layout Sudoku:** odstraněn postranní panel *Číselník* — hrací mřížka 9×9 je větší a čistě vycentrovaná, nad ní je ukazatel postupu `X / 81` a pod ní tenký 6tlačítkový akční panel (`Tužka`, `Smazat`, `Zpět`, `Znovu`, `Nápověda`, `Restart`) s přehledovým proužkem zbývajících číslic `1–9`.
+
 ## 0.2.0 – 2027-01-01
 
 Formát dat (`arcade.json` schéma 1) ani záloh Backup V2 se nemění.

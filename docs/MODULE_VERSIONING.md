@@ -2,6 +2,10 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**1. 1. 2027 · Arcade 0.3.0 (Plovoucí nabídka čísel a vycentrovaný layout Sudoku)**
+- **Arcade (`RadimHub.Arcade`)** 0.2.0 → **0.3.0** (MINOR: odstranění postranního panelu *Číselník*, větší vycentrovaná hrací deska Sudoku s ukazatelem postupu nad ní, tenký 6tlačítkový akční panel a proužek zbývajících číslic `1–9` pod ní, a plovoucí 3×3 nabídka čísel přímo u kliknuté buňky s přepínačem `Číslo | Tužka`, pravým klikem pro poznámky a tlačítkem `Smazat buňku`). Formát `arcade.json` (schéma 1) ani Backup V2 se nemění.
+- **Beze změny:** `RadimHub.Shell` (`1.6.0`), `RadimHub.Core` (`0.8.1`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
+
 **1. 1. 2027 · Arcade 0.2.0 (Vlastní Domů, ruční nastavení a layout Sudoku)**
 - **Arcade (`RadimHub.Arcade`)** 0.1.0 → **0.2.0** (MINOR: vlastní domovská obrazovka výběru her, přípravná obrazovka *Sudoku · Nastavení hry* bez automatického spouštění partie/stopek, volba zobrazení stopek a přepracovaný společně vycentrovaný herní layout s kartou *Číselník*, ukazatelem postupu a nabídkou `Možnosti ▾`). Formát `arcade.json` (schéma 1) ani Backup V2 se nemění.
 - **Beze změny:** `RadimHub.Shell` (`1.6.0`), `RadimHub.Core` (`0.8.1`), `RadimHub.Backup` (`2.3.0`), `RadimHub.Restore` (`1.1.1`) a všechny ostatní moduly i knihovny.
