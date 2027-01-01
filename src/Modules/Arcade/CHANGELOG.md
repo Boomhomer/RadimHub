@@ -1,5 +1,14 @@
 # Changelog – Arcade
 
+## 0.4.0 – 2027-01-01
+
+Formát dat (`arcade.json` schéma 1, volitelný klíč `boardTheme`) ani záloh Backup V2 se nemění.
+
+- **4 přepínatelná herní témata desky (`Vzhled ▾`):** okamžité přepínání mezi motivy **Obsidián (výchozí)**, **Teplý papír (NYT)**, **Půlnoční safír** a **Smaragdový stůl** s ambientní radiální září na herním stole a uložením volby v nastavení modulu.
+- **Plastická 3D deska a 60 FPS animace:** zaoblený vyvýšený rám s měkkým vrstveným stínem a horním odleskem, jemné šachovnicové odlišení 3×3 sektorů, svítící výběr buňky, rohové indikátory konfliktů, záblesk při tahu, světelná vlna při dokončení řádku/sloupce/3×3 bloku a nová vítězná karta.
+- **Přepracovaný plovoucí picker:** směrový ukazatel (zobáček) mířící na střed vybrané buňky, vrstvený stín pod nabídkou, pilulkový přepínač `Číslo | ✎ Tužka`, vzdušné dlaždice `1–9` s počtem zbývajících v rohu a vektorové tlačítko `Smazat buňku`.
+- **Herní HUD, vektorová ikonová lišta a kruhové žetony:** odznak obtížnosti/denní výzvy s ukazatelem chyb a gradientním postupem `X / 81`, 6tlačítková ikonová herní lišta pod deskou a 9 kruhových žetonů čísel `1–9` s pokrokovým prstencem.
+
 ## 0.3.0 – 2027-01-01
 
 Formát dat (`arcade.json` schéma 1) ani záloh Backup V2 se nemění.
