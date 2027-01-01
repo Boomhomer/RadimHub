@@ -58,7 +58,7 @@ public class HubButton : FluentButton
     /// <summary>Logical width reserved at the right edge of a chrome item, for example a close button.</summary>
     internal virtual float TrailingWidth => 0;
     /// <summary>Logical width with the text cut to a short, still readable start (RN-02.1 tab shrinking).</summary>
-    internal float ChromeMinimumWidth(float text = 34) => ChromePadding * 2 + (HasGlyph ? ChromeIcon + ChromeGap : 0) + text + TrailingWidth;
+    internal float ChromeMinimumWidth(float text = 20) => ChromePadding * 2 + (HasGlyph ? ChromeIcon + ChromeGap : 0) + text + TrailingWidth;
     /// <summary>Logical width of a chrome item with or without its text.</summary>
     internal float ChromeWidth(bool compact)
     {

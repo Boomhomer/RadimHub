@@ -12,6 +12,8 @@ public sealed class HubHeader : UserControl
 {
     public HubButton HomeButton { get; } = new()
     { Name = "HomeButton", Text = "Domů", Icon = HubIcon.Home, AccessibleName = "Domů – výběr modulů", Chrome = true };
+    public HubIconButton SearchButton { get; } = new(HubIcon.Search, "Příkazová paleta a hledání (Ctrl+P)") { Name = "ShellSearch", Chrome = true };
+    public HubIconButton ThemeButton { get; } = new(HubIcon.Sun, "Přepnout barevný motiv") { Name = "ShellTheme", Chrome = true };
     public HubIconButton TasksButton { get; } = new(HubIcon.Tasks, "Přehled úloh a stavu") { Name = "ShellTasks", Chrome = true };
     public HubIconButton SettingsButton { get; } = new(HubIcon.Settings, "Nastavení RadimNexusu") { Name = "ShellSettings", Chrome = true };
     public HubIconButton AboutButton { get; } = new(HubIcon.Info, "O aplikaci " + BrandingAssets.ProductName) { Name = "ShellAbout", Chrome = true };
@@ -52,12 +54,14 @@ public sealed class HubHeader : UserControl
     public HubHeader()
     {
         Dock = DockStyle.Fill; DoubleBuffered = true; TabStop = false;
-        Controls.AddRange([HomeButton, OverflowButton, _context, TasksButton, SettingsButton, AboutButton, _dropMarker]);
+        Controls.AddRange([HomeButton, OverflowButton, _context, SearchButton, ThemeButton, TasksButton, SettingsButton, AboutButton, _dropMarker]);
         _context.Font = _contextFont;
         _context.Visible = false;
         AccessibleName = BrandingAssets.ProductName;
         HomeButton.Selected = true; HomeButton.AccessibleDescription = "Aktivní, vždy první záložka";
         _tips.SetToolTip(HomeButton, "Domů – výběr modulů (Ctrl+1)");
+        _tips.SetToolTip(SearchButton, "Příkazová paleta a hledání (Ctrl+P)");
+        _tips.SetToolTip(ThemeButton, "Přepnout na světlý motiv");
         _tips.SetToolTip(TasksButton, _tasksTip);
         _tips.SetToolTip(SettingsButton, SettingsButton.AccessibleName); _tips.SetToolTip(AboutButton, AboutButton.AccessibleName);
         _tips.SetToolTip(OverflowButton, OverflowButton.AccessibleName);
@@ -95,7 +99,7 @@ public sealed class HubHeader : UserControl
     /// <summary>Module tabs moved to the overflow menu for lack of room.</summary>
     internal IReadOnlyList<HubTab> OverflowTabs => _tabs.Where(tab => !tab.Visible).ToArray();
     /// <summary>The header actions in visual order.</summary>
-    internal IReadOnlyList<HubButton> ActionButtons => [TasksButton, SettingsButton, AboutButton];
+    internal IReadOnlyList<HubButton> ActionButtons => [SearchButton, ThemeButton, TasksButton, SettingsButton, AboutButton];
     internal ContextMenuStrip TabMenu => _tabMenu;
     internal ContextMenuStrip OverflowMenu => _overflowMenu;
     internal Control DropMarker => _dropMarker;
@@ -260,6 +264,10 @@ public sealed class HubHeader : UserControl
     public void ApplyPalette(ShellPalette palette)
     {
         _palette = palette; BackColor = palette.Chrome;
+        ThemeButton.Icon = palette.IsDark ? HubIcon.Sun : HubIcon.Moon;
+        string themeTip = palette.IsDark ? "Přepnout na světlý motiv" : "Přepnout na tmavý motiv";
+        ThemeButton.AccessibleName = themeTip;
+        _tips.SetToolTip(ThemeButton, themeTip);
         foreach (HubButton button in Controls.OfType<HubButton>()) { button.BackColor = BackColor; button.Palette = palette; }
         foreach (HubTab tab in _tabs) tab.Indicator = ModuleVisualProfile.For(tab.ModuleId).Ink(palette);
         HomeButton.Indicator = palette.AccentLight;
@@ -303,8 +311,8 @@ public sealed class HubHeader : UserControl
         int right = Width - edge;
         foreach (HubButton action in ActionButtons.Reverse())
         { action.SetBounds(right - item, top, item, item); right -= item + gap; }
-        int actionsLeft = TasksButton.Left;
-        int limit = actionsLeft - Px(24);
+        int actionsLeft = SearchButton.Left;
+        int limit = actionsLeft - Px(12);
         int logoWidth = _logo.WidthFor(Px(LogoHeight), _palette.IsDark);
         int logoBlock = Px(18) + logoWidth + Px(29);
         int home = Px(HomeButton.ChromeWidth(false));

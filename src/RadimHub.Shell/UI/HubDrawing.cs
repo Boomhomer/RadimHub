@@ -4,7 +4,7 @@ namespace RadimHub.Shell.UI;
 
 // Simple glyphs of planned modules are temporary, not final module artwork.
 public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook, Harvester,
-    Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning, Singularity }
+    Palette, Clock, Window, Power, Restore, Pulse, Storage, History, Folder, Shield, Cards, Warning, Singularity, Search, Sun, Moon }
 
 internal static class HubDrawing
 {
@@ -92,6 +92,23 @@ internal static class HubDrawing
                 g.DrawBezier(pen, 15.5f, 16, 18, 15, 21, 16, 21, 11.5f);
                 g.DrawBezier(pen, 21, 11.5f, 21, 7, 17.5f, 3.5f, 12, 3.5f);
                 g.FillEllipse(brush, 7, 10, 2.4f, 2.4f); g.FillEllipse(brush, 10.3f, 6.4f, 2.4f, 2.4f); g.FillEllipse(brush, 14.8f, 7.6f, 2.4f, 2.4f);
+                break;
+            case HubIcon.Search:
+                g.DrawEllipse(pen, 4.5f, 4.5f, 11.5f, 11.5f);
+                g.DrawLine(pen, 14.5f, 14.5f, 20, 20);
+                break;
+            case HubIcon.Sun:
+                g.DrawEllipse(pen, 8, 8, 8, 8);
+                for (int r = 0; r < 8; r++)
+                {
+                    double ang = r * Math.PI / 4;
+                    g.DrawLine(pen, 12 + (float)(6.2 * Math.Cos(ang)), 12 + (float)(6.2 * Math.Sin(ang)),
+                        12 + (float)(9.2 * Math.Cos(ang)), 12 + (float)(9.2 * Math.Sin(ang)));
+                }
+                break;
+            case HubIcon.Moon:
+                g.DrawArc(pen, 5, 4.5f, 14, 15, 35, 225);
+                g.DrawArc(pen, 9.5f, 5.5f, 11, 11.5f, 70, 175);
                 break;
             case HubIcon.Clock:
                 g.DrawEllipse(pen, 3, 3, 18, 18); g.DrawLines(pen, [new PointF(12, 7), new PointF(12, 12), new PointF(15.5f, 14)]); break;

@@ -241,15 +241,21 @@ public sealed class HomeDashboard : Control
     private static readonly CultureInfo Czech = CultureInfo.GetCultureInfo("cs-CZ");
     private readonly HomeDashboardData _data;
     private readonly HubButton _tasksLink, _calendarLink;
+    private readonly HubButton? _backupsLink;
+    private readonly Action _openCalendar;
     private readonly bool _calendarRegistered;
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     private List<Placed> _placed = [];
+    private readonly List<RectangleF> _calendarEntryRects = [];
+    private int _hoverCalendarEntry = -1;
     private float _layoutWidth = -1;
 
-    internal HomeDashboard(HomeDashboardData data, bool calendarRegistered, Action showTasks, Action openCalendar, bool infoCenter = false)
+    internal HomeDashboard(HomeDashboardData data, bool calendarRegistered, Action showTasks, Action openCalendar,
+        bool infoCenter = false, Action? openBackups = null)
     {
         if (infoCenter) Presentation = OverviewPresentation.InfoCenter;
         _data = data;
+        _openCalendar = openCalendar;
         _calendarRegistered = calendarRegistered;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
             ControlStyles.ResizeRedraw, true);
@@ -258,14 +264,17 @@ public sealed class HomeDashboard : Control
         AccessibleRole = AccessibleRole.Grouping; AccessibleName = "Pracovní přehled";
         _tasksLink = Link("OverviewTasks", "Přehled úloh", HubIcon.Tasks, showTasks);
         _calendarLink = Link("OverviewCalendar", "Otevřít Calendar", HubIcon.Arrow, openCalendar);
+        if (openBackups is not null)
+            _backupsLink = Link("OverviewBackups", "Otevřít zálohy", HubIcon.Archive, openBackups);
         if (infoCenter)
         {
             Name = AccessibleName = "InfoCenter";
             _tasksLink.Name = "InfoTasks";
             _calendarLink.Name = "InfoCalendar";
+            if (_backupsLink is not null) _backupsLink.Name = "InfoBackups";
         }
         _calendarLink.Visible = calendarRegistered;
-        Controls.AddRange([_tasksLink, _calendarLink]);
+        Controls.AddRange(_backupsLink is not null ? [_tasksLink, _calendarLink, _backupsLink] : [_tasksLink, _calendarLink]);
         _data.Changed += OnDataChanged;
         UpdateAccessibility();
     }
@@ -285,15 +294,30 @@ public sealed class HomeDashboard : Control
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal float? ScaleOverride
     {
-        get; set { field = value; _tasksLink.ScaleOverride = _calendarLink.ScaleOverride = value; _layoutWidth = -1; Invalidate(); }
+        get; set
+        {
+            field = value;
+            _tasksLink.ScaleOverride = _calendarLink.ScaleOverride = value;
+            if (_backupsLink is not null) _backupsLink.ScaleOverride = value;
+            _layoutWidth = -1; Invalidate();
+        }
     }
     private float DpiScale => ScaleOverride ?? DeviceDpi / 96f;
     internal HubButton TasksLink => _tasksLink;
     internal HubButton CalendarLink => _calendarLink;
+    internal HubButton? BackupsLink => _backupsLink;
+    internal IReadOnlyList<RectangleF> CalendarEntryBounds => _calendarEntryRects;
     /// <summary>Names of the sections shown, in reading order.</summary>
     internal IReadOnlyList<string> SectionNames => Sections().Select(section => section.Name).ToArray();
     /// <summary>Raised when the data changed the height this overview needs.</summary>
     internal event EventHandler? HeightChanged;
+
+    private IEnumerable<HubButton> AllLinks()
+    {
+        yield return _tasksLink;
+        yield return _calendarLink;
+        if (_backupsLink is not null) yield return _backupsLink;
+    }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ShellPalette Palette
@@ -302,7 +326,7 @@ public sealed class HomeDashboard : Control
         set
         {
             _palette = value;
-            foreach (HubButton link in new[] { _tasksLink, _calendarLink }) { link.Palette = value; link.BackColor = BackColor; }
+            foreach (HubButton link in AllLinks()) { link.Palette = value; link.BackColor = BackColor; }
             Invalidate();
         }
     }
@@ -310,7 +334,7 @@ public sealed class HomeDashboard : Control
     protected override void OnBackColorChanged(EventArgs e)
     {
         base.OnBackColorChanged(e);
-        _tasksLink.BackColor = _calendarLink.BackColor = BackColor;
+        foreach (HubButton link in AllLinks()) link.BackColor = BackColor;
     }
 
     private void OnDataChanged()
@@ -407,7 +431,7 @@ public sealed class HomeDashboard : Control
             _placed = Arrange(Width / scale).Item1;
             _layoutWidth = Width;
         }
-        foreach (HubButton link in new[] { _tasksLink, _calendarLink })
+        foreach (HubButton link in AllLinks())
         {
             Placed? owner = _placed.FirstOrDefault(item => item.Section.Link == link);
             if (owner is null) { link.Visible = false; continue; }
@@ -436,6 +460,7 @@ public sealed class HomeDashboard : Control
         using var headline = new Font(style.HeadlineFamily, style.Headline, FontStyle.Regular, GraphicsUnit.Pixel);
         using var body = HubDrawing.Font(style.Body);
         using var rule = new Pen(contrast ? SystemColors.WindowText : _palette.Border, 1);
+        _calendarEntryRects.Clear();
         foreach (Placed item in _placed)
         {
             RectangleF r = item.Bounds;
@@ -460,6 +485,19 @@ public sealed class HomeDashboard : Control
             foreach (Line line in item.Section.Lines)
             {
                 float height = Wrap(g, Compose(line), body, r.Width, 2);
+                bool clickableCalendarEntry = _calendarRegistered && item.Section.Name == "calendar" && line.Lead is not null;
+                int entryIndex = clickableCalendarEntry ? _calendarEntryRects.Count : -1;
+                if (clickableCalendarEntry)
+                {
+                    RectangleF hitRect = new(r.X - 4, y - 2, r.Width + 8, height + 4);
+                    _calendarEntryRects.Add(hitRect);
+                    if (entryIndex == _hoverCalendarEntry && !contrast)
+                    {
+                        using var hoverBrush = new SolidBrush(_palette.Hover);
+                        using var hoverPath = HubDrawing.Rounded(hitRect, 6);
+                        g.FillPath(hoverBrush, hoverPath);
+                    }
+                }
                 if (line.Lead is { } lead)
                 {
                     using var bold = HubDrawing.Font(style.Body, FontStyle.Bold);
@@ -480,6 +518,46 @@ public sealed class HomeDashboard : Control
                 }
             }
         }
+    }
+
+    private int CalendarEntryAt(Point clientPoint)
+    {
+        if (!_calendarRegistered || _calendarEntryRects.Count == 0) return -1;
+        float scale = DpiScale;
+        PointF logical = new(clientPoint.X / scale, clientPoint.Y / scale);
+        for (int i = 0; i < _calendarEntryRects.Count; i++)
+            if (_calendarEntryRects[i].Contains(logical)) return i;
+        return -1;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int hit = CalendarEntryAt(e.Location);
+        if (hit != _hoverCalendarEntry)
+        {
+            _hoverCalendarEntry = hit;
+            Cursor = hit >= 0 ? Cursors.Hand : Cursors.Default;
+            Invalidate();
+        }
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_hoverCalendarEntry >= 0)
+        {
+            _hoverCalendarEntry = -1;
+            Cursor = Cursors.Default;
+            Invalidate();
+        }
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (e.Button == MouseButtons.Left && CalendarEntryAt(e.Location) >= 0)
+            _openCalendar();
     }
 
     private Color Color(Tone tone, bool contrast) => contrast ? SystemColors.WindowText : tone switch
@@ -577,7 +655,7 @@ public sealed class HomeDashboard : Control
         if (backups.Notice is { } notice) lines.Add(new(notice, Tone.Warning));
         if (backups.Message is { } message) lines.Add(new(message, backups.State == DataState.Stale ? Tone.Warning : Tone.Error));
         if (backups.State == DataState.Unavailable) lines.Add(new("Zálohování není v této instalaci integrované.", Tone.Muted));
-        return new("backups", "Zálohování", headline, backups.State == DataState.Error ? Tone.Error : Tone.Normal, lines, null, null);
+        return new("backups", "Zálohování", headline, backups.State == DataState.Error ? Tone.Error : Tone.Normal, lines, null, _backupsLink);
     }
 
     /// <summary>

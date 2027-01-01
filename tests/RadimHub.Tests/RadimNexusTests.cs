@@ -425,7 +425,7 @@ internal static partial class RadimNexusTests
     {
         HubHeader header = Descendants(form).OfType<HubHeader>().Single();
         IReadOnlyList<HubButton> actions = header.ActionButtons;
-        Check(actions.Select(action => action.Name).SequenceEqual(["ShellTasks", "ShellSettings", "ShellAbout"]), "Action group order");
+        Check(actions.Select(action => action.Name).SequenceEqual(["ShellSearch", "ShellTheme", "ShellTasks", "ShellSettings", "ShellAbout"]), "Action group order");
         Check(actions.All(action => action.Size == actions[0].Size && action.Top == actions[0].Top && action.Width == action.Height),
             "Actions do not share one metric");
         Check(actions.Zip(actions.Skip(1)).Select(pair => pair.Second.Left - pair.First.Right).Distinct().Count() == 1, "Uneven action spacing");

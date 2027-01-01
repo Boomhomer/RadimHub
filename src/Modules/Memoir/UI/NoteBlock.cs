@@ -559,6 +559,7 @@ internal sealed class NoteBlock : Control
         // On a page the buttons stand beside the callout, on the paper of the page.
         Color outside = Look == NoteLook.Page ? _palette.Page : surface;
         BackColor = Editor.BackColor = _title.BackColor = surface;
+        Editor.ForeColor = _palette.Text;
         _title.ForeColor = Picture is null ? _palette.Text : _palette.Muted;
         Picture?.Colour(_palette, surface);
         Row?.Colour(_palette, surface);

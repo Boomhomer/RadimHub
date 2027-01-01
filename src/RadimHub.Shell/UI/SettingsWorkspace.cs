@@ -67,6 +67,7 @@ internal sealed class SettingsWorkspace : UserControl
         Minimum = 0, Maximum = 3, SmallChange = 1, LargeChange = 1, TickStyle = TickStyle.None, Width = 200 };
     private readonly Label _transparencyValue = new() { Name = "HomeTransparencyValue", AutoSize = true, UseMnemonic = false };
     private readonly FluentToggle _planned = SettingsPage.Toggle("HomePlanned", "Zobrazit připravované moduly");
+    private FluentToggle? _restoreTabs;
     private readonly List<Action<HomeAppearance>> _appearanceRefresh = [];
     private readonly HomeLayoutPicker _layouts = new();
     private readonly Label _layoutState;
@@ -268,7 +269,7 @@ internal sealed class SettingsWorkspace : UserControl
         if (_layout.ColumnStyles.Count > 0 && Math.Abs(_layout.ColumnStyles[0].Width - width) > .5f) _layout.ColumnStyles[0].Width = width;
     }
 
-    private static SettingsPage General(TraySettings tray, Func<TraySettings, bool> save, LoginStartup? login)
+    private SettingsPage General(TraySettings tray, Func<TraySettings, bool> save, LoginStartup? login)
     {
         var page = new SettingsPage(Sections[1].Title);
         // SET-01: the four options keep their independent meaning, defaults and immediate saving; only the presentation changes.
@@ -297,6 +298,14 @@ internal sealed class SettingsWorkspace : UserControl
         hidden.Click += Change;
         page.Info("Dvojklikem na ikonu u hodin okno znovu otevřete. Pro ukončení klikněte na ikonu pravým tlačítkem a vyberte Ukončit RadimNexus.",
             "TrayExitInfo");
+
+        page.Section("Záložky", HubIcon.Cards);
+        _restoreTabs = Option("SettingsRestoreTabs", "Obnovit otevřené záložky při spuštění", false,
+            "Po restartu RadimNexusu znovu otevře moduly, které zůstaly v záložkách při posledním zavření.");
+        _restoreTabs.CheckedChanged += (_, _) =>
+        {
+            if (!_syncing) ChangeRestoreTabs?.Invoke(_restoreTabs.Checked);
+        };
 
         page.Section("Spuštění na tomto počítači", HubIcon.Power);
         var startup = Option("TrayStartup", "Spustit po přihlášení do Windows");
@@ -455,6 +464,10 @@ internal sealed class SettingsWorkspace : UserControl
     internal Func<HomeAppearance>? CurrentAppearance { get; init; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Action<HomeAppearance>? ChangeAppearance { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<bool>? CurrentRestoreTabs { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<bool>? ChangeRestoreTabs { get; init; }
 
     internal void RefreshAppearance()
     {
@@ -489,6 +502,14 @@ internal sealed class SettingsWorkspace : UserControl
         ShowSection(0);
         _navigation[0].Focus();
     }
+
+    internal void OpenSectionById(int sectionId)
+    {
+        int index = Array.FindIndex(Sections, section => section.Id == sectionId);
+        if (index < 0) return;
+        ShowSection(index);
+        _navigation[index].Focus();
+    }
     internal bool IsBusy => _work.Busy;
     internal bool ConfirmDraft() => true;
     internal bool CanLeave() => !_work.Busy && ConfirmDraft();
@@ -518,6 +539,12 @@ internal sealed class SettingsWorkspace : UserControl
             _navigation[i].Primary = i == index;
             _navigation[i].AccessibleDescription = i == index ? "Aktivní sekce" : null;
             _navigation[i].Invalidate();
+        }
+        if (index == 1 && _restoreTabs is not null)
+        {
+            _syncing = true;
+            try { _restoreTabs.Checked = CurrentRestoreTabs?.Invoke() ?? false; }
+            finally { _syncing = false; }
         }
         if (index == 0)
         {
