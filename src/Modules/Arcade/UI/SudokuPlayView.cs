@@ -7,8 +7,8 @@ using RadimHub.VisualIdentity;
 namespace RadimHub.Modules.Arcade.UI;
 
 /// <summary>
-/// Focused, balanced Sudoku gameplay view: slim action bar on top and a cohesively centered
-/// [9×9 Board | Controls Card] pair with 3×3 keypad, pencil/action grid, progress indicator and options menu.
+/// Clean, centered Sudoku gameplay view: slim top bar, large centered 9×9 board, floating MS Office style
+/// 3×3 cell number picker on cell click, slim bottom action toolbar and subtle remaining-digit strip.
 /// </summary>
 internal sealed class SudokuPlayView : Panel
 {
@@ -27,21 +27,22 @@ internal sealed class SudokuPlayView : Panel
     private readonly ToolStripMenuItem _miTimer = new("Zobrazit stopky") { CheckOnClick = true };
 
     private readonly Panel _arena = new() { Name = "SudokuArena", Dock = DockStyle.Fill };
-    private readonly SudokuBoardControl _board = new();
-    private readonly ControlsCard _controlsCard = new();
-    private readonly Label _padTitle = new() { Text = "Číselník", AutoSize = true, UseMnemonic = false };
+    private readonly Label _modeStatusLabel = new() { Name = "SudokuModeStatus", AutoSize = false, AutoEllipsis = true, UseMnemonic = false };
     private readonly Label _progressLabel = new() { Name = "SudokuProgressLabel", AutoSize = true, UseMnemonic = false };
     private readonly ProgressStrip _progressBar = new();
-    private readonly FluentButton[] _numButtons = new FluentButton[9];
+    private readonly SudokuBoardControl _board = new();
+    private readonly SudokuCellPicker _picker = new();
+
+    private readonly ToolbarCard _actionBar = new();
     private readonly FluentButton _pencilBtn = new() { Name = "SudokuPencil", Text = "Tužka (N)" };
     private readonly FluentButton _eraseBtn = new() { Name = "SudokuErase", Text = "Smazat" };
     private readonly FluentButton _undoBtn = new() { Name = "SudokuUndo", Text = "Zpět" };
     private readonly FluentButton _redoBtn = new() { Name = "SudokuRedo", Text = "Znovu" };
     private readonly FluentButton _hintBtn = new() { Name = "SudokuHint", Text = "Nápověda" };
     private readonly FluentButton _restartBtn = new() { Name = "SudokuRestart", Text = "Restart" };
-    private readonly Label _shortcutsHint = new() { AutoSize = false, UseMnemonic = false,
-        Text = "Šipky pohyb · 1–9 číslo · N tužka · H nápověda · P pauza" };
-    private readonly Label _notice = new() { Name = "ArcadeNotice", AutoSize = false, Visible = false, UseMnemonic = false };
+
+    private readonly RemainingStrip _remainingStrip = new();
+    private readonly Label _notice = new() { Name = "ArcadeNotice", AutoSize = false, Visible = false, UseMnemonic = false, TextAlign = ContentAlignment.MiddleCenter };
 
     private SudokuGame? _game;
     private ArcadePreferences _prefs = new();
@@ -49,6 +50,7 @@ internal sealed class SudokuPlayView : Panel
     private bool _syncingMenu;
 
     public SudokuBoardControl Board => _board;
+    internal SudokuCellPicker Picker => _picker;
 
     public event Action? BackToSetupRequested;
     public event Action<int, bool>? DigitEntered;
@@ -70,66 +72,130 @@ internal sealed class SudokuPlayView : Panel
         _heading.Font = new Font("Segoe UI", 12.5f, FontStyle.Bold);
         _timerLabel.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
         _metaLabel.Font = new Font("Segoe UI", 9.3f);
-        _padTitle.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
-        _progressLabel.Font = new Font("Segoe UI", 9f);
-        _shortcutsHint.Font = new Font("Segoe UI", 8.4f);
+        _modeStatusLabel.Font = new Font("Segoe UI", 9f);
+        _progressLabel.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
 
         _optionsMenu.Items.AddRange([_miSame, _miConflicts, _miAutoNotes, _miTimer]);
         foreach (ToolStripMenuItem item in new[] { _miSame, _miConflicts, _miAutoNotes, _miTimer })
             item.CheckedChanged += (_, _) => EmitPreferences();
 
-        _backBtn.Click += (_, _) => BackToSetupRequested?.Invoke();
-        _newSetupBtn.Click += (_, _) => BackToSetupRequested?.Invoke();
-        _pauseBtn.Click += (_, _) => PauseToggleRequested?.Invoke();
-        _optionsBtn.Click += (_, _) => _optionsMenu.Show(_optionsBtn, new Point(0, _optionsBtn.Height));
+        _backBtn.Click += (_, _) => { _picker.HidePicker(); BackToSetupRequested?.Invoke(); };
+        _newSetupBtn.Click += (_, _) => { _picker.HidePicker(); BackToSetupRequested?.Invoke(); };
+        _pauseBtn.Click += (_, _) => { _picker.HidePicker(); PauseToggleRequested?.Invoke(); };
+        _optionsBtn.Click += (_, _) => { _picker.HidePicker(); _optionsMenu.Show(_optionsBtn, new Point(0, _optionsBtn.Height)); };
 
         _topBar.Controls.AddRange([_backBtn, _heading, _metaLabel, _timerLabel, _pauseBtn, _optionsBtn, _newSetupBtn]);
         _topBar.Layout += (_, _) => LayoutTopBar();
 
-        for (int i = 0; i < 9; i++)
-        {
-            int digit = i + 1;
-            var btn = new FluentButton
-            {
-                Name = "SudokuNum" + digit,
-                Text = digit.ToString(),
-                AccessibleName = "Číslice " + digit
-            };
-            btn.Click += (_, _) => DigitEntered?.Invoke(digit, false);
-            _numButtons[i] = btn;
-            _controlsCard.Controls.Add(btn);
-        }
-
         _pencilBtn.Click += (_, _) => TogglePencilRequested?.Invoke();
-        _eraseBtn.Click += (_, _) => EraseRequested?.Invoke();
-        _undoBtn.Click += (_, _) => UndoRequested?.Invoke();
-        _redoBtn.Click += (_, _) => RedoRequested?.Invoke();
-        _hintBtn.Click += (_, _) => HintRequested?.Invoke();
-        _restartBtn.Click += (_, _) => RestartRequested?.Invoke();
+        _eraseBtn.Click += (_, _) => { _picker.HidePicker(); EraseRequested?.Invoke(); };
+        _undoBtn.Click += (_, _) => { _picker.HidePicker(); UndoRequested?.Invoke(); };
+        _redoBtn.Click += (_, _) => { _picker.HidePicker(); RedoRequested?.Invoke(); };
+        _hintBtn.Click += (_, _) => { _picker.HidePicker(); HintRequested?.Invoke(); };
+        _restartBtn.Click += (_, _) => { _picker.HidePicker(); RestartRequested?.Invoke(); };
 
-        _board.DigitEntered += (d, shift) => DigitEntered?.Invoke(d, shift);
-        _board.ClearRequested += () => EraseRequested?.Invoke();
+        _actionBar.Controls.AddRange([_pencilBtn, _eraseBtn, _undoBtn, _redoBtn, _hintBtn, _restartBtn]);
+        _actionBar.Layout += (_, _) => LayoutActionBar();
+
+        // Board & floating picker wiring
+        _board.CellClicked += OnBoardCellClicked;
+        _board.OutsideClicked += () => _picker.HidePicker();
+        _board.EscapeRequested += () => _picker.HidePicker();
+        _board.DigitEntered += (d, shift) => { _picker.HidePicker(); DigitEntered?.Invoke(d, shift); };
+        _board.ClearRequested += () => { _picker.HidePicker(); EraseRequested?.Invoke(); };
         _board.TogglePencilRequested += () => TogglePencilRequested?.Invoke();
-        _board.UndoRequested += () => UndoRequested?.Invoke();
-        _board.RedoRequested += () => RedoRequested?.Invoke();
-        _board.HintRequested += () => HintRequested?.Invoke();
-        _board.PauseToggleRequested += () => PauseToggleRequested?.Invoke();
+        _board.UndoRequested += () => { _picker.HidePicker(); UndoRequested?.Invoke(); };
+        _board.RedoRequested += () => { _picker.HidePicker(); RedoRequested?.Invoke(); };
+        _board.HintRequested += () => { _picker.HidePicker(); HintRequested?.Invoke(); };
+        _board.PauseToggleRequested += () => { _picker.HidePicker(); PauseToggleRequested?.Invoke(); };
 
-        _controlsCard.Controls.AddRange([_padTitle, _progressLabel, _progressBar,
-            _pencilBtn, _eraseBtn, _undoBtn, _redoBtn, _hintBtn, _restartBtn, _shortcutsHint, _notice]);
-        _controlsCard.Layout += (_, _) => LayoutControlsCard();
+        _picker.DigitPicked += (cellIndex, digit, pencil) =>
+        {
+            if (_game is null) return;
+            _game.SelectedIndex = cellIndex;
+            DigitEntered?.Invoke(digit, pencil);
+            if (!pencil || _game.Completed) _picker.HidePicker();
+            else _picker.SyncState(_game, _game.PencilMode);
+            _board.Focus();
+        };
+        _picker.ClearPicked += cellIndex =>
+        {
+            if (_game is null) return;
+            _game.SelectedIndex = cellIndex;
+            EraseRequested?.Invoke();
+            _picker.HidePicker();
+            _board.Focus();
+        };
+        _picker.PencilModeChanged += pencil =>
+        {
+            if (_game is not null && _game.PencilMode != pencil)
+                TogglePencilRequested?.Invoke();
+        };
+        _picker.DismissRequested += () => { _picker.HidePicker(); _board.Focus(); };
 
-        _arena.Controls.AddRange([_board, _controlsCard]);
+        _remainingStrip.DigitClicked += digit =>
+        {
+            if (_game is null || _game.Paused || _game.Completed) return;
+            _picker.HidePicker();
+            if (_game.SelectedIndex >= 0 && !_game.IsGiven(_game.SelectedIndex))
+                DigitEntered?.Invoke(digit, false);
+            _board.Focus();
+        };
+
+        _arena.MouseDown += (_, _) => _picker.HidePicker();
+        _arena.Controls.AddRange([_picker, _modeStatusLabel, _progressLabel, _progressBar, _board, _actionBar, _remainingStrip, _notice]);
         _arena.Layout += (_, _) => LayoutArena();
 
         Controls.Add(_arena);
         Controls.Add(_topBar);
     }
 
+    internal void OpenPickerForCell(int cellIndex, bool forcePencil = false)
+    {
+        if (_game is null || _game.Paused || _game.Completed || _game.IsGiven(cellIndex))
+        {
+            _picker.HidePicker();
+            return;
+        }
+        _game.SelectedIndex = cellIndex;
+        if (forcePencil && !_game.PencilMode) TogglePencilRequested?.Invoke();
+        Rectangle cellInBoard = _board.CellBounds(cellIndex);
+        if (cellInBoard.IsEmpty) return;
+        Rectangle cellInArena = new(
+            _board.Left + cellInBoard.Left,
+            _board.Top + cellInBoard.Top,
+            cellInBoard.Width,
+            cellInBoard.Height);
+        _picker.ShowForCell(_game, cellIndex, _game.PencilMode, cellInArena, _arena.ClientRectangle);
+    }
+
+    private void OnBoardCellClicked(int cellIndex, MouseButtons button)
+    {
+        if (_game is null || _game.Paused || _game.Completed)
+        {
+            _picker.HidePicker();
+            return;
+        }
+        if (_game.IsGiven(cellIndex))
+        {
+            // Clicking a fixed given digit closes picker and highlights matching digits on the board.
+            _picker.HidePicker();
+            return;
+        }
+        // Toggle off if left-clicking the exact cell already hosting the picker.
+        if (button == MouseButtons.Left && _picker.Visible && _picker.CellIndex == cellIndex)
+        {
+            _picker.HidePicker();
+            return;
+        }
+        OpenPickerForCell(cellIndex, forcePencil: button == MouseButtons.Right);
+    }
+
     public void Bind(SudokuGame game, ArcadePreferences prefs)
     {
         _game = game;
         _prefs = prefs;
+        _picker.HidePicker();
         _board.Game = game;
         _board.Preferences = prefs;
 
@@ -170,6 +236,13 @@ internal sealed class SudokuPlayView : Panel
         int filled = _game.Values.Count(v => v > 0);
         _progressLabel.Text = $"{filled} / 81";
         _progressBar.Progress = filled / 81f;
+        _modeStatusLabel.Text = _game.Paused
+            ? "Pozastaveno"
+            : _game.Completed
+                ? "Vyřešeno!"
+                : _game.PencilMode
+                    ? "Tužka zapnuta · klikněte do buňky pro poznámky"
+                    : "Klikněte do buňky pro výběr čísla · klávesy 1–9";
 
         _pauseBtn.Text = _game.Paused ? "Pokračovat" : "Pauza";
         _pauseBtn.Enabled = !_game.Completed;
@@ -185,17 +258,10 @@ internal sealed class SudokuPlayView : Panel
         _pencilBtn.Accent = accent;
         _pencilBtn.Invalidate();
 
-        for (int i = 0; i < 9; i++)
-        {
-            int digit = i + 1;
-            int rem = _game.RemainingCount(digit);
-            FluentButton btn = _numButtons[i];
-            btn.Text = rem > 0 ? $"{digit}  ({rem})" : $"{digit}  ✓";
-            btn.Enabled = !_game.Completed && !_game.Paused;
-            btn.ForeColor = rem == 0 ? tokens.Muted : tokens.Text;
-            btn.Invalidate();
-        }
+        if (_game.Paused || _game.Completed) _picker.HidePicker();
+        else if (_picker.Visible) _picker.SyncState(_game, _game.PencilMode);
 
+        _remainingStrip.UpdateGame(_game);
         _board.Preferences = _prefs;
         _board.Invalidate();
         LayoutTopBar();
@@ -216,11 +282,13 @@ internal sealed class SudokuPlayView : Panel
 
         BackColor = _arena.BackColor = t.Canvas;
         _topBar.BackColor = t.Panel;
-        _controlsCard.ApplyTheme(dark);
+        _actionBar.ApplyTheme(dark);
         _progressBar.ApplyTheme(dark, accent);
+        _remainingStrip.ApplyTheme(dark);
+        _picker.ApplyTheme(dark);
 
-        _heading.ForeColor = _timerLabel.ForeColor = _padTitle.ForeColor = t.Text;
-        _metaLabel.ForeColor = _progressLabel.ForeColor = _shortcutsHint.ForeColor = t.Muted;
+        _heading.ForeColor = _timerLabel.ForeColor = _progressLabel.ForeColor = t.Text;
+        _metaLabel.ForeColor = _modeStatusLabel.ForeColor = t.Muted;
         _notice.ForeColor = t.Error;
 
         void StyleBtn(FluentButton b, bool primary, Color bg)
@@ -237,7 +305,6 @@ internal sealed class SudokuPlayView : Panel
         StyleBtn(_optionsBtn, false, t.Panel);
         StyleBtn(_newSetupBtn, true, t.Panel);
 
-        foreach (FluentButton b in _numButtons) StyleBtn(b, false, t.Panel);
         StyleBtn(_pencilBtn, _game?.PencilMode == true, t.Panel);
         foreach (FluentButton b in new[] { _eraseBtn, _undoBtn, _redoBtn, _hintBtn, _restartBtn })
             StyleBtn(b, false, t.Panel);
@@ -273,6 +340,7 @@ internal sealed class SudokuPlayView : Panel
     {
         base.OnSizeChanged(e);
         _topBar.Height = Px(Width < Px(700) ? 90 : 54);
+        _picker.HidePicker();
     }
 
     private void LayoutTopBar()
@@ -328,68 +396,62 @@ internal sealed class SudokuPlayView : Panel
     {
         int w = _arena.ClientSize.Width;
         int h = _arena.ClientSize.Height;
-        int pad = Px(16);
-        int gap = Px(18);
-        int availW = Math.Max(Px(360), w - pad * 2);
-        int availH = Math.Max(Px(300), h - pad * 2);
+        int padX = Px(16), padY = Px(12);
 
-        int panelW = Px(w < Px(760) ? 236 : 268);
-        int maxBoardW = Math.Max(Px(270), availW - panelW - gap);
-        int boardSide = Math.Min(maxBoardW, Math.Min(availH, Px(620)));
-        // Align board container tightly around the 9x9 square + padding
-        int totalW = boardSide + gap + panelW;
-        int startX = Math.Max(pad, (w - totalW) / 2);
-        int startY = Math.Max(pad, (h - boardSide) / 2);
+        int headerH = Px(28);
+        int actionH = Px(48);
+        int stripH = Px(36);
+        int gaps = Px(8 + 10 + 8);
+        bool showStrip = h >= Px(450);
 
-        _board.SetBounds(startX, startY, boardSide, boardSide);
-        _controlsCard.SetBounds(startX + boardSide + gap, startY, panelW, boardSide);
+        int reservedH = headerH + actionH + (showStrip ? stripH : 0) + gaps + padY * 2;
+        int maxBoardH = Math.Max(Px(252), h - reservedH);
+        int maxBoardW = Math.Max(Px(252), w - padX * 2);
+        int boardSide = Math.Min(Math.Min(maxBoardH, maxBoardW), Px(580));
+
+        // Toolbar width matches board (with a sensible floor so 6 buttons never clip text)
+        int barW = Math.Min(maxBoardW, Math.Max(boardSide, Px(528)));
+        int totalH = headerH + Px(8) + boardSide + Px(10) + actionH + (showStrip ? Px(8) + stripH : 0);
+        int top = Math.Max(padY, (h - totalH) / 2);
+
+        int boardLeft = (w - boardSide) / 2;
+        int barLeft = (w - barW) / 2;
+
+        // Progress header aligned to board width without overlapping right-aligned counter
+        int progW = _progressLabel.PreferredWidth;
+        int statusW = Math.Max(Px(60), boardSide - progW - Px(10));
+        _modeStatusLabel.SetBounds(boardLeft, top, statusW, Px(18));
+        _progressLabel.Location = new Point(boardLeft + boardSide - progW, top);
+        _progressBar.SetBounds(boardLeft, top + Px(20), boardSide, Px(5));
+
+        int boardTop = top + headerH + Px(8);
+        _board.SetBounds(boardLeft, boardTop, boardSide, boardSide);
+
+        int actionTop = boardTop + boardSide + Px(10);
+        _actionBar.SetBounds(barLeft, actionTop, barW, actionH);
+
+        _remainingStrip.Visible = showStrip;
+        if (showStrip)
+            _remainingStrip.SetBounds(barLeft, actionTop + actionH + Px(8), barW, stripH);
+
+        if (_notice.Visible)
+            _notice.SetBounds(barLeft, h - Px(28), barW, Px(24));
     }
 
-    private void LayoutControlsCard()
+    private void LayoutActionBar()
     {
-        int w = _controlsCard.ClientSize.Width;
-        int h = _controlsCard.ClientSize.Height;
-        int pad = Px(14);
-        int innerW = Math.Max(Px(160), w - pad * 2);
-        bool compact = h < Px(420);
-        int gap = Px(compact ? 6 : 8);
-        int y = Px(compact ? 10 : 14);
-
-        // Header + progress
-        _padTitle.Location = new Point(pad, y);
-        _progressLabel.Location = new Point(w - pad - _progressLabel.PreferredWidth, y + Px(2));
-        y += _padTitle.PreferredHeight + Px(6);
-
-        _progressBar.SetBounds(pad, y, innerW, Px(5));
-        y += Px(compact ? 12 : 16);
-
-        // 3x3 keypad
-        int numW = (innerW - gap * 2) / 3;
-        int numH = Px(compact ? 36 : 46);
-        for (int i = 0; i < 9; i++)
+        int pad = Px(8), gap = Px(6);
+        int w = _actionBar.ClientSize.Width - pad * 2;
+        int h = _actionBar.ClientSize.Height - pad * 2;
+        FluentButton[] buttons = [_pencilBtn, _eraseBtn, _undoBtn, _redoBtn, _hintBtn, _restartBtn];
+        int btnW = Math.Max(Px(54), (w - gap * (buttons.Length - 1)) / buttons.Length);
+        int totalW = btnW * buttons.Length + gap * (buttons.Length - 1);
+        int x = (_actionBar.ClientSize.Width - totalW) / 2;
+        for (int i = 0; i < buttons.Length; i++)
         {
-            int r = i / 3, c = i % 3;
-            _numButtons[i].SetBounds(pad + c * (numW + gap), y + r * (numH + gap), numW, numH);
+            buttons[i].SetBounds(x, pad, btnW, h);
+            x += btnW + gap;
         }
-        y += 3 * numH + 2 * gap + Px(compact ? 10 : 16);
-
-        // 2x3 action buttons
-        int actW = (innerW - gap) / 2;
-        int actH = Px(compact ? 32 : 36);
-        FluentButton[] actions = [_pencilBtn, _eraseBtn, _undoBtn, _redoBtn, _hintBtn, _restartBtn];
-        for (int i = 0; i < actions.Length; i++)
-        {
-            int r = i / 2, c = i % 2;
-            actions[i].SetBounds(pad + c * (actW + gap), y + r * (actH + gap), actW, actH);
-        }
-        y += 3 * actH + 2 * gap + Px(compact ? 8 : 14);
-
-        int remainingH = h - pad - y;
-        _shortcutsHint.Visible = remainingH >= Px(28) && !_notice.Visible;
-        if (_shortcutsHint.Visible)
-            _shortcutsHint.SetBounds(pad, h - pad - Px(32), innerW, Px(32));
-        if (_notice.Visible)
-            _notice.SetBounds(pad, y, innerW, Math.Max(Px(24), remainingH));
     }
 
     private static string FormatTime(int totalSeconds)
@@ -404,12 +466,12 @@ internal sealed class SudokuPlayView : Panel
         base.Dispose(disposing);
     }
 
-    private sealed class ControlsCard : Panel
+    private sealed class ToolbarCard : Panel
     {
         private bool _dark = true;
-        public ControlsCard()
+        public ToolbarCard()
         {
-            Name = "SudokuControlsPanel";
+            Name = "SudokuActionBar";
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
         public void ApplyTheme(bool dark) { _dark = dark; BackColor = ControlTokens.For(dark).Panel; Invalidate(); }
@@ -427,6 +489,104 @@ internal sealed class SudokuPlayView : Panel
         }
     }
 
+    /// <summary>Compact horizontal row of 9 remaining-count pills (1–9) below the toolbar.</summary>
+    private sealed class RemainingStrip : Control
+    {
+        private readonly int[] _remaining = [9, 9, 9, 9, 9, 9, 9, 9, 9];
+        private readonly Rectangle[] _rects = new Rectangle[9];
+        private int _hover = -1;
+        private bool _dark = true;
+
+        public event Action<int>? DigitClicked;
+
+        public RemainingStrip()
+        {
+            Name = "SudokuRemainingStrip";
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        public void UpdateGame(SudokuGame game)
+        {
+            for (int d = 1; d <= 9; d++) _remaining[d - 1] = game.RemainingCount(d);
+            Invalidate();
+        }
+
+        public void ApplyTheme(bool dark)
+        {
+            _dark = dark;
+            BackColor = ControlTokens.For(dark).Canvas;
+            Invalidate();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            int hit = -1;
+            for (int i = 0; i < 9; i++) if (_rects[i].Contains(e.Location)) { hit = i; break; }
+            if (hit != _hover) { _hover = hit; Invalidate(); }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_hover >= 0) { _hover = -1; Invalidate(); }
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            for (int i = 0; i < 9; i++)
+                if (_rects[i].Contains(e.Location)) { DigitClicked?.Invoke(i + 1); break; }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            ControlTokens t = ControlTokens.For(_dark);
+            ModuleIdentity id = ModuleIdentity.For(ArcadeModule.Id);
+            Color accent = id.AccentFor(_dark);
+            float s = DeviceDpi / 96f;
+
+            g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            int gap = (int)Math.Round(6 * s);
+            int cellW = Math.Max(28, (Width - gap * 8) / 9);
+            int totalW = cellW * 9 + gap * 8;
+            int x0 = (Width - totalW) / 2;
+
+            using var numF = new Font("Segoe UI", 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var remF = new Font("Segoe UI", 9.5f * s, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
+            for (int i = 0; i < 9; i++)
+            {
+                Rectangle r = new(x0 + i * (cellW + gap), 1, cellW, Height - 2);
+                _rects[i] = r;
+                int rem = _remaining[i];
+                bool done = rem == 0;
+                bool hov = _hover == i && !done;
+
+                Color bg = done ? t.Canvas : hov ? Blend(t.Panel, accent, _dark ? 22 : 12) : t.Panel;
+                Color edge = done ? Blend(t.Canvas, t.Border, 45) : hov ? accent : t.Border;
+
+                using var path = Rounded(r, 6 * s);
+                using var fb = new SolidBrush(bg);
+                using var ep = new Pen(edge);
+                g.FillPath(fb, path);
+                g.DrawPath(ep, path);
+
+                using var nb = new SolidBrush(done ? Blend(t.Muted, t.Canvas, 45) : t.Text);
+                using var rb = new SolidBrush(done ? Blend(t.Muted, accent, 35) : t.Muted);
+                g.DrawString((i + 1).ToString(), numF, nb, new RectangleF(r.Left, r.Top + 1 * s, r.Width, r.Height * 0.56f), fmt);
+                g.DrawString(done ? "✓" : rem.ToString(), remF, rb, new RectangleF(r.Left, r.Top + r.Height * 0.54f, r.Width, r.Height * 0.42f), fmt);
+            }
+        }
+    }
+
     private sealed class ProgressStrip : Control
     {
         private float _progress;
@@ -440,11 +600,11 @@ internal sealed class SudokuPlayView : Panel
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
-        public void ApplyTheme(bool dark, Color accent) { _dark = dark; _accent = accent; BackColor = ControlTokens.For(dark).Panel; Invalidate(); }
+        public void ApplyTheme(bool dark, Color accent) { _dark = dark; _accent = accent; BackColor = ControlTokens.For(dark).Canvas; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
         {
             ControlTokens t = ControlTokens.For(_dark);
-            e.Graphics.Clear(t.Panel);
+            e.Graphics.Clear(t.Canvas);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             float r = Math.Max(1f, Height / 2f);
             using (var track = Rounded(new RectangleF(0, 0, Width, Height), r))
@@ -485,4 +645,9 @@ internal sealed class SudokuPlayView : Panel
         path.CloseFigure();
         return path;
     }
+
+    private static Color Blend(Color a, Color b, int percent) => Color.FromArgb(
+        (a.R * (100 - percent) + b.R * percent) / 100,
+        (a.G * (100 - percent) + b.G * percent) / 100,
+        (a.B * (100 - percent) + b.B * percent) / 100);
 }

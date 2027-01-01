@@ -2,7 +2,7 @@
 
 ## Aktuální stav 1. 1. 2027
 
-**V `main` a vydáno:** RadimNexus – Shell 1.6.0 (`Core 0.8.1`), Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.5.1](MEMOIR_0_5_0_PLAN.md), [Mastermind 0.10.0](MASTERMIND_0_10_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.4.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md), [Harvester 0.2.1](HARVESTER_0_2_1_PLAN.md) a [Arcade 0.2.0](../src/Modules/Arcade/CHANGELOG.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
+**V `main` a vydáno:** RadimNexus – Shell 1.6.0 (`Core 0.8.1`), Pathfinder 1.17.1, Prism 0.10.1, Synapse 0.7.2, Calendar 0.8.1, [Memoir 0.5.1](MEMOIR_0_5_0_PLAN.md), [Mastermind 0.10.0](MASTERMIND_0_10_0_PLAN.md), [Singularity 1.1.0](SINGULARITY_1_1_0_PLAN.md), [Heritage 1.8.0](HERITAGE_1_8_0_PLAN.md), [Scribe 0.4.0](SCRIBE_0_2_0_PLAN.md), [Cookbook 0.2.0](COOKBOOK_0_1_0_PLAN.md), [Harvester 0.2.1](HARVESTER_0_2_1_PLAN.md) a [Arcade 0.3.0](../src/Modules/Arcade/CHANGELOG.md). [Modernizace platformy PLAT](PLATFORM_MODERNIZATION.md) je vydaná jako Shell 1.0.0, S-C a `PLAT-F10` zůstávají `DEFER`. Verze knihoven uvádí [MODULE_VERSIONING](MODULE_VERSIONING.md).
 
 | Etapa | Stav | Další krok |
 | --- | --- | --- |

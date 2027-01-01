@@ -47,6 +47,7 @@ public sealed class ArcadeWorkspace : UserControl
     public ArcadeScreen ActiveScreen => _screen;
     public SudokuGame? CurrentGame => _game;
     public SudokuBoardControl Board => _playView.Board;
+    internal SudokuPlayView PlayView => _playView;
     public ArcadeDocument Document => _doc;
 
     public ArcadeWorkspace(ArcadeStore store, TimeProvider? time = null)
@@ -442,8 +443,8 @@ public sealed class ArcadeWorkspace : UserControl
         _navSudoku.SetBounds(pad, y, w, Px(36));
         y += Px(44);
 
-        _dailyBadge.SetBounds(pad, y, w, Px(22));
-        y += Px(30);
+        _dailyBadge.SetBounds(pad, y, w, Px(34));
+        y += Px(40);
 
         int cardH = Px(128);
         _statsCard.SetBounds(pad, y, w, cardH);
