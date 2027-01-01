@@ -801,6 +801,7 @@ internal sealed partial class Workspace
                     if (!silent) Warn("Cílový list v tomto dokumentu již neexistuje. Původní ID odkazu zůstává zachováno; můžete jej opravit nebo odstranit.");
                     return false;
                 }
+                PushNavLocation();
                 NavigateSheet(sheet.SheetId);
                 return true;
 
@@ -811,11 +812,19 @@ internal sealed partial class Workspace
                     if (!silent) Warn("Cílové téma v tomto dokumentu již neexistuje. Původní ID odkazu zůstává zachováno; můžete jej opravit nebo odstranit.");
                     return false;
                 }
+                PushNavLocation();
                 FocusTargetNode(target.SheetId, target.Node.Id);
                 return true;
 
             case InternalLinkKind.Document:
-                return NavigateExternalDocumentLink(link, silent);
+                PushNavLocation();
+                if (!NavigateExternalDocumentLink(link, silent))
+                {
+                    navHistory.Pop();
+                    SyncToolbarState();
+                    return false;
+                }
+                return true;
 
             default:
                 return false;

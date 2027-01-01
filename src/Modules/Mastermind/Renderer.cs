@@ -16,7 +16,9 @@ internal sealed record EditorOverlay(
     Guid? SelectedIncomingNode = null,
     Guid? HoveredIncomingNode = null,
     ConnectorDragPreview? ConnectorDrag = null,
-    bool ShowEdgeDots = false);
+    bool ShowEdgeDots = false,
+    HashSet<Guid>? DimmedNodes = null,
+    Guid? HoveredLinkNode = null);
 
 internal static partial class Renderer
 {
@@ -444,6 +446,13 @@ internal static partial class Renderer
             var n = box.Node;
             var s = box.ResolvedStyle;
             var r = box.Bounds;
+            bool dimmed = overlay?.DimmedNodes != null && overlay.DimmedNodes.Contains(n.Id);
+            int dimLayer = -1;
+            if (dimmed)
+            {
+                using var layerPaint = new SKPaint { Color = new SKColor(255, 255, 255, 62) };
+                dimLayer = canvas.SaveLayer(layerPaint);
+            }
             void ShapeAt(SKRect rect) => NodeShapes.Draw(canvas, s.Shape, rect, box.Radius, paint);
             paint.Style = SKPaintStyle.Fill;
             paint.Color = ColorOf(s.Fill, s.Opacity);
@@ -538,7 +547,7 @@ internal static partial class Renderer
             }
             if (card.ShowGraphicIcon || card.Badges.Length > 0)
             {
-                DrawTopBadgeRow(canvas, paint, n, s, card, r.MidX, top);
+                DrawTopBadgeRow(canvas, paint, n, s, card, r.MidX, top, overlay?.HoveredLinkNode == n.Id);
                 top += 26f;
             }
             float y = top + box.LineHeight / 2f - (font.Metrics.Ascent + font.Metrics.Descent) / 2f;
@@ -571,6 +580,7 @@ internal static partial class Renderer
                 if (n.Folded)
                     canvas.DrawLine(badgeCenter.X, badgeCenter.Y - 4, badgeCenter.X, badgeCenter.Y + 4, paint);
             }
+            if (dimLayer >= 0) canvas.RestoreToCount(dimLayer);
         }
         foreach (var visual in scene.GraphicVisuals.Values.Where(v => v.Object.Kind == GraphicKind.Summary))
             DrawGraphic(canvas, visual, paint, map.Layout);
@@ -930,7 +940,60 @@ internal static partial class Renderer
     private static readonly SKPath BadgeExternalLinkPath = SKPath.ParseSvgPathData("M9 3h4v4M13 3L7 9M11 9.5V13H3V5h3.5")!;
     private static readonly SKPath BadgePaperclipPath = SKPath.ParseSvgPathData("M11.5 5.5L6.2 10.8a1.8 1.8 0 0 1-2.5-2.5l5.8-5.8a3 3 0 0 1 4.2 4.2l-5.8 5.8a4.2 4.2 0 0 1-5.9-5.9l5.2-5.2")!;
 
-    private static void DrawTopBadgeRow(SKCanvas canvas, SKPaint paint, Node n, Style s, NodeCardMetrics card, float midX, float top)
+    internal static void GetNodeLinkHitRects(Box box, out SKRect? internalLinkRect, out SKRect? externalLinkRect)
+    {
+        internalLinkRect = null;
+        externalLinkRect = null;
+        var card = box.Card;
+        if (!card.ShowGraphicIcon && card.Badges.Length == 0) return;
+        if (!card.Badges.Any(b => b.Kind is NodeBadgeKind.InternalLink or NodeBadgeKind.Link)) return;
+
+        var s = box.ResolvedStyle;
+        var r = box.Bounds;
+        float totalContentH = card.TopExtraHeight + box.Lines.Length * box.LineHeight + card.BottomExtraHeight;
+        float top = r.MidY - totalContentH / 2f + NodeShapes.VerticalContentShift(s.Shape, r);
+        if (card.ShowPicture && box.Node.Picture != null) top += 108f;
+
+        const float graphicSize = 18f;
+        const float markSize = 14.5f;
+        const float gap = 6f;
+        const float countGap = 2.5f;
+
+        using var labelFont = new SKFont(Box.TypefaceFor("Segoe UI", bold: true), 11.5f) { Subpixel = true, LinearMetrics = true };
+        using var countFont = new SKFont(Box.TypefaceFor("Segoe UI", bold: false), 11.5f) { Subpixel = true, LinearMetrics = true };
+
+        float MeasureBadge(NodeBadge b) => b.Kind switch
+        {
+            NodeBadgeKind.Priority => labelFont.MeasureText(b.Text) + 8f,
+            NodeBadgeKind.Attachments or NodeBadgeKind.Fields => markSize + countGap + countFont.MeasureText(b.Text),
+            _ => markSize
+        };
+
+        float totalW = 0f;
+        int items = 0;
+        if (card.ShowGraphicIcon && box.Node.GraphicIcon != null) { totalW += graphicSize; items++; }
+        foreach (var b in card.Badges)
+        {
+            if (items > 0) totalW += gap;
+            totalW += MeasureBadge(b);
+            items++;
+        }
+
+        float bx = r.MidX - totalW / 2f;
+        float rowMidY = top + 12f;
+        if (card.ShowGraphicIcon && box.Node.GraphicIcon != null) bx += graphicSize + gap;
+
+        foreach (var b in card.Badges)
+        {
+            float bw = MeasureBadge(b);
+            var hit = SKRect.Inflate(SKRect.Create(bx, rowMidY - markSize / 2f, bw, markSize), 3f, 3f);
+            if (b.Kind == NodeBadgeKind.InternalLink) internalLinkRect = hit;
+            else if (b.Kind == NodeBadgeKind.Link) externalLinkRect = hit;
+            bx += bw + gap;
+        }
+    }
+
+    private static void DrawTopBadgeRow(SKCanvas canvas, SKPaint paint, Node n, Style s, NodeCardMetrics card, float midX, float top, bool highlightLink = false)
     {
         const float graphicSize = 18f;
         const float markSize = 14.5f;
@@ -1029,10 +1092,22 @@ internal static partial class Renderer
                     bx += markSize + gap;
                     break;
                 case NodeBadgeKind.Link:
+                    if (highlightLink)
+                    {
+                        paint.Style = SKPaintStyle.Fill;
+                        paint.Color = new SKColor(inkColor.Red, inkColor.Green, inkColor.Blue, 52);
+                        canvas.DrawRoundRect(SKRect.Inflate(markRect, 3f, 3f), 4f, 4f, paint);
+                    }
                     DrawCustomVectorMark(BadgeExternalLinkPath, markRect);
                     bx += markSize + gap;
                     break;
                 case NodeBadgeKind.InternalLink:
+                    if (highlightLink)
+                    {
+                        paint.Style = SKPaintStyle.Fill;
+                        paint.Color = new SKColor(inkColor.Red, inkColor.Green, inkColor.Blue, 52);
+                        canvas.DrawRoundRect(SKRect.Inflate(markRect, 3f, 3f), 4f, 4f, paint);
+                    }
                     IconLibrary.DrawBuiltIn(canvas, "tech-link", markRect, inkColor);
                     bx += markSize + gap;
                     break;

@@ -849,7 +849,7 @@ internal static class MastermindDocumentTests
         var buttons = Children(gallery).OfType<Button>().ToArray();
         Rectangle In(Control c) => gallery.RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
         var scroller = Children(gallery).OfType<Panel>().Single(p => p.VerticalScroll.Visible);
-        Check(buttons.Length == MapTheme.BuiltIn.Length + 13 && !scroller.HorizontalScroll.Visible);
+        Check(buttons.Length == MapTheme.BuiltIn.Length + 14 && !scroller.HorizontalScroll.Visible);
         Check(gallery.ClientRectangle.Contains(In(buttons.Single(b => b.Text.StartsWith("+ Uložit")))), "Tlačítko pro uložení motivu není vidět");
         Check(buttons.All(b => In(b).Left >= 0 && In(b).Right <= gallery.ClientSize.Width));
         gallery.Close();

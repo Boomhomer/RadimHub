@@ -127,6 +127,12 @@ internal sealed partial class Workspace
             "Vybrat nebo uložit motiv listu", ShowThemePicker, dropDown: true);
 
         // Zone 4: View & Panels (right-aligned)
+        navBackButton = AddTool(toolbarRight, UiIcon.None, "← Zpět", "Zpět na předchozí místo",
+            "Vrátit se zpět po prokliku odkazu (Alt+Backspace)", () => NavigateBack(), preserveEditing: true);
+        outlineButton = AddTool(toolbarRight, UiIcon.None, "Osnova", "Přepnout osnovu",
+            "Přepnout zobrazení Mapa / Osnova (Ctrl+Shift+O)", () => ToggleOutlineMode(), preserveEditing: true);
+        filterButton = AddTool(toolbarRight, UiIcon.None, "Filtr", "Filtrovat témata",
+            "Filtrovat témata podle stavu, štítku, priority nebo textu (Ctrl+Shift+L)", () => ToggleFilterBar(), preserveEditing: true);
         viewModeButton = AddTool(toolbarRight, UiIcon.None, "Standardní", "Režim zobrazení",
             "Přepnout režim zobrazení listu (Kompaktní / Standardní / Rozšířený)", ShowViewModeMenu, dropDown: true);
         searchButton = AddTool(toolbarRight, UiIcon.Search, "", "Hledat",
@@ -357,6 +363,9 @@ internal sealed partial class Workspace
         gridButton.Active = showGrid;
         focusButton.Active = focusMode;
         searchButton.Active = searchBarVisible;
+        if (navBackButton != null) navBackButton.Enabled = navHistory.CanGoBack;
+        if (outlineButton != null) outlineButton.Active = outlineMode;
+        if (filterButton != null) filterButton.Active = filterBarVisible || activeFilter.IsActive;
     }
 
     private void ApplyToolbarTheme(ControlTokens tokens, Color accent)

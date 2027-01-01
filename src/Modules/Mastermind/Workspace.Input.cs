@@ -506,6 +506,20 @@ internal sealed partial class Workspace
                 return;
             }
             var id = box!.Node.Id;
+            if (e.Button == MouseButtons.Left && e.Clicks == 1 && !ModifierKeys.HasFlag(Keys.Control) && !ModifierKeys.HasFlag(Keys.Shift))
+            {
+                Renderer.GetNodeLinkHitRects(box, out var ilRect, out var extRect);
+                if (ilRect is SKRect ir && ir.Contains(point))
+                {
+                    FollowNodeBadgeLink(box.Node, externalLink: false);
+                    return;
+                }
+                if (extRect is SKRect er && er.Contains(point))
+                {
+                    FollowNodeBadgeLink(box.Node, externalLink: true);
+                    return;
+                }
+            }
             if (ModifierKeys.HasFlag(Keys.Control))
             {
                 if (!selected.Add(id)) selected.Remove(id);
@@ -721,9 +735,20 @@ internal sealed partial class Workspace
             ? scene.HitRelation(Document, point, 8f / Math.Max(.3f, view.Scale)) : null;
         Guid? nextInc = box == null && foldHit == null && hitGraphic == null && nextRel == null
             ? scene.HitProcessEdge(point, 8f / Math.Max(.3f, view.Scale)) : null;
+        Guid? nextLinkNode = null;
+        if (box != null)
+        {
+            Renderer.GetNodeLinkHitRects(box, out var ilRect, out var extRect);
+            if ((ilRect is SKRect ir && ir.Contains(point)) || (extRect is SKRect er && er.Contains(point)))
+                nextLinkNode = box.Node.Id;
+        }
         if (TryHitEdgeDot(point, out _, out _, out _))
         {
             canvas.Cursor = Cursors.Cross;
+        }
+        else if (nextLinkNode != null)
+        {
+            canvas.Cursor = Cursors.Hand;
         }
         else if ((selectedRelation is { } selRel && Document.Relations.Contains(selRel)
             && (scene.HitRelationBendHandle(selRel, point, 10f / Math.Max(.4f, view.Scale)) || scene.HitRelationLabel(selRel, point)))
@@ -736,11 +761,12 @@ internal sealed partial class Workspace
             canvas.Cursor = graphicVisual.Object.Kind == GraphicKind.Callout ? Cursors.SizeAll : Cursors.Hand;
         else
             canvas.Cursor = foldHit != null || nextRel != null || nextInc != null ? Cursors.Hand : Cursors.Default;
-        if (nextNode != hoveredNode || nextRel != hoveredRelation || nextInc != hoveredIncomingNode)
+        if (nextNode != hoveredNode || nextRel != hoveredRelation || nextInc != hoveredIncomingNode || nextLinkNode != hoveredLinkNode)
         {
             hoveredNode = nextNode;
             hoveredRelation = nextRel;
             hoveredIncomingNode = nextInc;
+            hoveredLinkNode = nextLinkNode;
             canvas.Invalidate();
         }
     }
@@ -923,7 +949,15 @@ internal sealed partial class Workspace
             {
                 Item("Obsah tématu…", EditContent);
                 if (Document.Nodes.First(n => n.Id == Primary).Link.Length > 0) Item("Otevřít odkaz…", OpenLink);
+                if (Document.Nodes.First(n => n.Id == Primary).InternalLink is { } ctxLink)
+                    Item("Přejít na interní odkaz", () => NavigateInternalLink(ctxLink));
+                if (Primary != Document.RootId)
+                {
+                    Item("Zobrazit jen tuto větev    Ctrl+Shift+B", () => FocusBranch(Primary));
+                    Item("Vytvořit novou mapu z větve…", () => ExtractBranchToNewMap(Primary));
+                }
             }
+            if (focusedBranchId != null) Item("Zobrazit celou mapu", () => FocusBranch(null));
             if (selected.Count == 2) Item("Přidat / odstranit vztah", ToggleSelectedRelation);
             Item("Kopírovat    Ctrl+C", () => CopySelection(false));
             if (!selected.Contains(Document.RootId)) Item("Vyjmout    Ctrl+X", () => CopySelection(true));
@@ -979,6 +1013,8 @@ internal sealed partial class Workspace
         {
             if (floatingPalette is { Visible: true }) { HideFloatingPalette(); return true; }
             if (searchBarVisible) { CloseSearchBar(); return true; }
+            if (filterBarVisible) { ToggleFilterBar(false); return true; }
+            if (focusedBranchId != null) { FocusBranch(null); return true; }
             if (focusMode) { ToggleFocusMode(); return true; }
         }
         if (key is (Keys.Control | Keys.S) or (Keys.Control | Keys.Shift | Keys.S))
@@ -1025,6 +1061,16 @@ internal sealed partial class Workspace
             case Keys.Control | Keys.F: OpenSearch(); break;
             case Keys.Control | Keys.B: ToggleLibraryPanel(); break;
             case Keys.Control | Keys.I: ToggleInspectorPanel(); break;
+            case Keys.Control | Keys.Shift | Keys.O: ToggleOutlineMode(); break;
+            case Keys.Control | Keys.Shift | Keys.L: ToggleFilterBar(); break;
+            case Keys.Control | Keys.Shift | Keys.B:
+                if (focusedBranchId != null && (selected.Count != 1 || Primary == focusedBranchId)) FocusBranch(null);
+                else if (selected.Count == 1 && Primary != Document.RootId) FocusBranch(Primary);
+                break;
+            case Keys.Alt | Keys.Back:
+            case Keys.BrowserBack:
+                if (navHistory.CanGoBack) NavigateBack();
+                break;
             case Keys.Control | Keys.G: ToggleGrid(); break;
             case Keys.Control | Keys.M: ToggleMinimap(); break;
             case Keys.F11:

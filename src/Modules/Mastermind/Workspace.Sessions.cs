@@ -101,7 +101,8 @@ internal sealed partial class Workspace
         CloseSearchBar();
         active = next;
         preview = null;
-        hoveredNode = dropTargetNode = null;
+        focusedBranchId = null;
+        hoveredNode = dropTargetNode = hoveredLinkNode = null;
         hoveredRelation = null;
         selected.Clear();
         selected.UnionWith(next.Selected);

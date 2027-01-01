@@ -425,8 +425,8 @@ internal sealed class ThemeGallery : Panel
         Padding = new(compact ? 0 : U(10));
         if (!compact)
         {
-            MinimumSize = new(U(384), 0);
-            MaximumSize = new(U(384), U(500));
+            MinimumSize = new(U(472), 0);
+            MaximumSize = new(U(472), U(460));
         }
 
         titleLabel = new Label
@@ -440,11 +440,12 @@ internal sealed class ThemeGallery : Panel
         cards.ColumnStyles.Add(new(SizeType.Percent, 50));
         if (!compact)
         {
-            cards.ColumnCount = 3;
+            cards.ColumnCount = 4;
             cards.ColumnStyles.Clear();
-            cards.ColumnStyles.Add(new(SizeType.Percent, 33.33f));
-            cards.ColumnStyles.Add(new(SizeType.Percent, 33.33f));
-            cards.ColumnStyles.Add(new(SizeType.Percent, 33.34f));
+            cards.ColumnStyles.Add(new(SizeType.Percent, 25f));
+            cards.ColumnStyles.Add(new(SizeType.Percent, 25f));
+            cards.ColumnStyles.Add(new(SizeType.Percent, 25f));
+            cards.ColumnStyles.Add(new(SizeType.Percent, 25f));
 
             var actions = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = U(38), ColumnCount = onOpenEditor != null ? 2 : 1, Padding = new(0, 6, 0, 0) };
             actions.ColumnStyles.Add(new(SizeType.Percent, onOpenEditor != null ? 55 : 100));
@@ -465,7 +466,7 @@ internal sealed class ThemeGallery : Panel
                 actions.Controls.Add(editorButton, 1, 0);
             }
 
-            scrollHost = new Panel { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new(U(364), U(366)), AutoScroll = true };
+            scrollHost = new Panel { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new(U(452), U(352)), AutoScroll = true };
             PanelScroll.Attach(scrollHost);
             scrollHost.Controls.Add(cards);
             Controls.AddRange([actions, scrollHost, titleLabel]);
@@ -490,10 +491,10 @@ internal sealed class ThemeGallery : Panel
 
             cards.RowStyles.Clear();
             cards.RowCount = 0;
-            int cols = compact ? 2 : 3;
+            int cols = compact ? 2 : 4;
             int idx = 0;
-            int cardW = compact ? 120 : LogicalToDeviceUnits(106);
-            int cardH = compact ? 74 : LogicalToDeviceUnits(78);
+            int cardW = compact ? 120 : LogicalToDeviceUnits(102);
+            int cardH = compact ? 74 : LogicalToDeviceUnits(74);
 
             void AddCard(string name, MapTheme theme, bool custom)
             {

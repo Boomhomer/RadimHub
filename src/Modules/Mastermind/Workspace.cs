@@ -102,6 +102,7 @@ internal sealed partial class Workspace : UserControl
         BuildToolbar();
         BuildDocumentTabs();
         BuildCanvasChrome();
+        BuildLargeMapUi();
         BuildAlignmentBar();
         BuildLibrary(left);
         BuildInspector();
@@ -400,6 +401,7 @@ internal sealed partial class Workspace : UserControl
         innerSplit.ApplyTheme(t, accent);
         centerHost.BackColor = t.Canvas;
         ApplyToolbarTheme(t, accent);
+        ApplyLargeMapTheme(t, accent);
         documentTabs.ApplyTheme(t, accent);
         ApplyCanvasChromeTheme(t, accent);
         ApplyLibraryTheme(t);
@@ -461,9 +463,12 @@ internal sealed partial class Workspace : UserControl
                 selectedIncomingNode,
                 hoveredIncomingNode,
                 dragPreview,
-                showEdgeDots);
+                showEdgeDots,
+                GetDimmedNodesForOverlay(),
+                hoveredLinkNode);
+            var projected = GetProjectedDocument();
             var paintScene = preview == null ? scene : new Geometry(preview);
-            Renderer.Draw(c, preview ?? Document, paintScene, selected, view.Scale, overlay);
+            Renderer.Draw(c, preview ?? projected, paintScene, selected, view.Scale, overlay);
             if (selectedGraphic is Guid graphic && paintScene.GraphicVisuals.TryGetValue(graphic, out var visual))
             {
                 using var selectionPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke,
@@ -560,7 +565,8 @@ internal sealed partial class Workspace : UserControl
 
     private void RefreshMap(bool fit = false)
     {
-        scene = new(Document);
+        var projected = GetProjectedDocument();
+        scene = new(projected);
         selected.RemoveWhere(id => !scene.Boxes.ContainsKey(id));
         if (selectedRelation != null && !Document.Relations.Contains(selectedRelation))
             selectedRelation = null;
@@ -569,12 +575,15 @@ internal sealed partial class Workspace : UserControl
         if (selectedGraphic is Guid graphic && !scene.GraphicVisuals.ContainsKey(graphic)) selectedGraphic = null;
         if (hoveredNode != null && !scene.Boxes.ContainsKey(hoveredNode.Value))
             hoveredNode = null;
+        if (hoveredLinkNode != null && !scene.Boxes.ContainsKey(hoveredLinkNode.Value))
+            hoveredLinkNode = null;
         if (hoveredRelation != null && !Document.Relations.Contains(hoveredRelation))
             hoveredRelation = null;
         if (hoveredIncomingNode is Guid hInc && !scene.ProcessEdges.ContainsKey(hInc))
             hoveredIncomingNode = null;
         if (fit || autoFit) Fit();
         RefreshSheetBar();
+        RefreshLargeMapChrome(projected);
         SyncInspector();
         UpdateStatus();
         UpdateMinimap();
