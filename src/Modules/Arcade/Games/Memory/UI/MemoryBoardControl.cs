@@ -243,6 +243,8 @@ public sealed class MemoryBoardControl : Control
         if (idx >= 0) { _focusIndex = idx; _keyboardActive = false; CardClicked?.Invoke(idx); }
     }
 
+    internal void TestKeyDown(Keys key) => OnKeyDown(new KeyEventArgs(key));
+
     protected override bool IsInputKey(Keys keyData)
     {
         Keys code = keyData & Keys.KeyCode;

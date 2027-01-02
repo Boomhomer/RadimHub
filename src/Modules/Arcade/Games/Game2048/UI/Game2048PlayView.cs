@@ -90,6 +90,14 @@ internal sealed class Game2048PlayView : Panel
         RefreshState(bestScore, 0);
     }
 
+    internal void TestClickThemeMenuItem(int index)
+    {
+        if (index < 0 || index >= _themeItems.Count) return;
+        _themeMenu.Show(_themeBtn, new Point(0, _themeBtn.Height));
+        _themeItems[index].Item.PerformClick();
+        _themeMenu.Close();
+    }
+
     internal void SelectBoardTheme(string themeId)
     {
         string normalized = ArcadeVisualThemes.Normalize(themeId);
@@ -156,20 +164,30 @@ internal sealed class Game2048PlayView : Panel
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
-        _topBar.Height = Px(54);
+        _topBar.Height = Px(Width < Px(560) ? 90 : 54);
     }
 
     private void LayoutTopBar()
     {
         int w = _topBar.ClientSize.Width, pad = Px(14), ctrlH = Px(34);
-        int y = (_topBar.Height - ctrlH) / 2;
-        _backBtn.SetBounds(pad, y, Px(74), ctrlH);
-        _heading.Location = new Point(_backBtn.Right + Px(12), y + (ctrlH - _heading.PreferredHeight) / 2);
+        bool twoRows = w < Px(560);
+        int row1Y = twoRows ? Px(8) : (_topBar.Height - ctrlH) / 2;
+        _backBtn.SetBounds(pad, row1Y, Px(74), ctrlH);
+        _heading.Location = new Point(_backBtn.Right + Px(12), row1Y + (ctrlH - _heading.PreferredHeight) / 2);
         int themeW = Math.Max(Px(122), TextRenderer.MeasureText(_themeBtn.Text, _themeBtn.Font).Width + Px(24));
         int newW = Px(92);
-        int right = w - pad;
-        _newSetupBtn.SetBounds(right - newW, y, newW, ctrlH); right -= newW + Px(8);
-        _themeBtn.SetBounds(right - themeW, y, themeW, ctrlH);
+        if (!twoRows)
+        {
+            int right = w - pad;
+            _newSetupBtn.SetBounds(right - newW, row1Y, newW, ctrlH); right -= newW + Px(8);
+            _themeBtn.SetBounds(right - themeW, row1Y, themeW, ctrlH);
+        }
+        else
+        {
+            int row2Y = row1Y + ctrlH + Px(6);
+            _themeBtn.SetBounds(pad, row2Y, themeW, ctrlH);
+            _newSetupBtn.SetBounds(_themeBtn.Right + Px(8), row2Y, newW, ctrlH);
+        }
     }
 
     private void LayoutStage()

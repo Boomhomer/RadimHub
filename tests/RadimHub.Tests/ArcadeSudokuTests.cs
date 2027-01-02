@@ -417,8 +417,58 @@ internal static class ArcadeSudokuTests
             ws.MinesPlayView.SelectBoardTheme(ArcadeVisualThemes.PaperId);
             Pump();
             Capture(form, screenshots, "arcade060-mines-paper.png");
-            ws.MinesPlayView.SelectBoardTheme(ArcadeVisualThemes.ObsidianId);
+            // Point 2: Minesweeper Expert (24x16) smooth paint check + visual capture
+            ws.StartNewMinesweeper(MinesweeperDifficulty.Expert, seed: 77);
             Pump();
+            ws.MinesPlayView.Board.TestMouseDown(ws.MinesPlayView.Board.CellCenter(180), MouseButtons.Left);
+            Pump();
+            var swPerf = Stopwatch.StartNew();
+            for (int f = 0; f < 25; f++) ws.MinesPlayView.Board.Refresh();
+            swPerf.Stop();
+            double avgPaintMs = swPerf.Elapsed.TotalMilliseconds / 25.0;
+            Console.WriteLine($"  Minesweeper Expert (24x16) avg paint: {avgPaintMs:F2} ms/frame");
+            Check(avgPaintMs < 40.0, $"Minesweeper Expert paint too slow: {avgPaintMs:F2} ms");
+            Capture(form, screenshots, "wincheck-mines-expert.png");
+
+            // Point 3: Minesweeper keyboard-only cursor visible on revealed cell + full keyboard victory on Beginner
+            ws.StartNewMinesweeper(MinesweeperDifficulty.Beginner, seed: 42);
+            Pump();
+            ws.MinesPlayView.Board.Focus();
+            ws.MinesPlayView.Board.TestKeyDown(Keys.Enter); // reveals center (40)
+            ws.MinesPlayView.Board.TestKeyDown(Keys.Right); // moves cursor onto revealed neighbor
+            Pump();
+            Capture(form, screenshots, "wincheck-mines-kbd-cursor.png");
+            // Finish entire Beginner game via keyboard navigation only
+            int curRow = 4, curCol = 5;
+            for (int r = 0; r < 9 && !ws.CurrentMinesweeper!.IsFinished; r++)
+            {
+                for (int c = 0; c < 9 && !ws.CurrentMinesweeper.IsFinished; c++)
+                {
+                    int idx = r * 9 + c;
+                    if (ws.CurrentMinesweeper.Mines[idx] || ws.CurrentMinesweeper.Revealed[idx]) continue;
+                    while (curRow < r) { ws.MinesPlayView.Board.TestKeyDown(Keys.Down); curRow++; }
+                    while (curRow > r) { ws.MinesPlayView.Board.TestKeyDown(Keys.Up); curRow--; }
+                    while (curCol < c) { ws.MinesPlayView.Board.TestKeyDown(Keys.Right); curCol++; }
+                    while (curCol > c) { ws.MinesPlayView.Board.TestKeyDown(Keys.Left); curCol--; }
+                    ws.MinesPlayView.Board.TestKeyDown(Keys.Enter);
+                }
+            }
+            Check(ws.CurrentMinesweeper!.Status == MinesweeperStatus.Won, "Keyboard-only Minesweeper game did not finish with victory");
+
+            // Restore an active Minesweeper game for Session 2 persistence check (Point 7) & overwrite prompt check (Point 6)
+            ws.StartNewMinesweeper(MinesweeperDifficulty.Intermediate, seed: 42);
+            Pump();
+            ws.MinesPlayView.Board.TestMouseDown(ws.MinesPlayView.Board.CellCenter(119), MouseButtons.Left);
+            Pump();
+            bool minesPrompted = false;
+            ws.ConfirmOverride = _ => { minesPrompted = true; return false; };
+            ws.ShowMinesweeperSetup();
+            Pump();
+            Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "MinesStartBtn").PerformClick();
+            Pump();
+            Check(minesPrompted && ws.ActiveScreen == ArcadeScreen.MinesweeperSetup && ws.Document.ActiveMinesweeper is not null,
+                "Minesweeper new-game overwrite prompt 'No' did not preserve active game");
+            ws.ConfirmOverride = null;
 
             // Verify 2048 Setup + Play + Undo-after-win (no double win) + Undo-after-gameover (no double GamesPlayed)
             ws.ShowGame2048Setup();
@@ -455,11 +505,28 @@ internal static class ArcadeSudokuTests
             Check(ws.CurrentGame2048.IsGameOver && ws.Document.Game2048Stats.Grid4.GamesPlayed == gamesBefore + 1,
                 "2048 GamesPlayed incremented twice after Undo from Game Over");
 
-            // Point 9: selecting a board theme in 2048 keeps keyboard focus on the board
+            // Point 1 & 9: clicking a theme item from the real Vzhled dropdown keeps keyboard focus on 2048 board and arrows immediately move tiles
             ws.StartNewGame2048(Game2048Size.Grid4, seed: 99);
-            ws.Game2048PlayView.SelectBoardTheme(ArcadeVisualThemes.SapphireId);
             Pump();
-            Check(ws.Game2048PlayView.Board.Focused, "2048 board lost keyboard focus after theme switch");
+            ws.Game2048PlayView.TestClickThemeMenuItem(2); // Sapphire via real menu item click
+            Pump();
+            Check(ws.Game2048PlayView.Board.Focused, "2048 board lost keyboard focus after real Vzhled dropdown click");
+            int movesBeforeKey = ws.CurrentGame2048!.Moves;
+            ws.Game2048PlayView.Board.TestKeyDown(Keys.Left);
+            if (ws.CurrentGame2048.Moves == movesBeforeKey) ws.Game2048PlayView.Board.TestKeyDown(Keys.Up);
+            Check(ws.CurrentGame2048.Moves == movesBeforeKey + 1, "Arrow key after Vzhled menu click did not move 2048 tiles");
+
+            // Point 6: overwrite confirmation 'No' keeps active 2048 game intact
+            bool prompt2048 = false;
+            ws.ConfirmOverride = _ => { prompt2048 = true; return false; };
+            ws.ShowGame2048Setup();
+            Pump();
+            Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "Game2048StartBtn").PerformClick();
+            Pump();
+            Check(prompt2048 && ws.ActiveScreen == ArcadeScreen.Game2048Setup && ws.Document.ActiveGame2048 is { Moves: > 0 },
+                "2048 overwrite prompt 'No' did not preserve active game");
+            ws.ConfirmOverride = null;
+
             ws.Game2048PlayView.SelectBoardTheme(ArcadeVisualThemes.ObsidianId);
             Pump();
 
@@ -509,6 +576,36 @@ internal static class ArcadeSudokuTests
             form.Size = prevFormSize;
             Pump();
 
+            // Point 3: full Pexeso 4x4 game via keyboard only + visual cursor check on face-up matched card
+            ws.StartNewMemory(MemorySize.Small4x4, MemoryDeck.Mixed, seed: 15);
+            Pump();
+            ws.MemoryPlayView.Board.Focus();
+            int memCurR = 0, memCurC = 0;
+            void MoveMemCursor(int idx)
+            {
+                int tr = idx / 4, tc = idx % 4;
+                while (memCurR < tr) { ws.MemoryPlayView.Board.TestKeyDown(Keys.Down); memCurR++; }
+                while (memCurR > tr) { ws.MemoryPlayView.Board.TestKeyDown(Keys.Up); memCurR--; }
+                while (memCurC < tc) { ws.MemoryPlayView.Board.TestKeyDown(Keys.Right); memCurC++; }
+                while (memCurC > tc) { ws.MemoryPlayView.Board.TestKeyDown(Keys.Left); memCurC--; }
+            }
+            bool capturedMemKbd = false;
+            while (!ws.CurrentMemory!.Completed)
+            {
+                var (pa, pb) = ws.CurrentMemory.FindHintPair();
+                MoveMemCursor(pa);
+                ws.MemoryPlayView.Board.TestKeyDown(Keys.Enter);
+                MoveMemCursor(pb);
+                ws.MemoryPlayView.Board.TestKeyDown(Keys.Enter);
+                if (!capturedMemKbd)
+                {
+                    capturedMemKbd = true;
+                    Pump();
+                    Capture(form, screenshots, "wincheck-memory-kbd-cursor.png");
+                }
+            }
+            Check(ws.CurrentMemory.Completed, "Keyboard-only Pexeso game did not complete");
+
             ws.StartNewMemory(MemorySize.Classic6x4, MemoryDeck.Mixed, seed: 21);
             mg = ws.CurrentMemory!;
             for (int p = 0; p < 4; p++)
@@ -528,6 +625,17 @@ internal static class ArcadeSudokuTests
             Capture(form, screenshots, "arcade060-memory-emerald.png");
             ws.MemoryPlayView.SelectBoardTheme(ArcadeVisualThemes.ObsidianId);
             Pump();
+
+            // Point 6: overwrite confirmation 'No' keeps active Memory game intact
+            bool promptMem = false;
+            ws.ConfirmOverride = _ => { promptMem = true; return false; };
+            ws.ShowMemorySetup();
+            Pump();
+            Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "MemoryStartBtn").PerformClick();
+            Pump();
+            Check(promptMem && ws.ActiveScreen == ArcadeScreen.MemorySetup && ws.Document.ActiveMemory is { Moves: > 0 },
+                "Memory overwrite prompt 'No' did not preserve active game");
+            ws.ConfirmOverride = null;
 
             // Return to Home and verify Sudoku flow as well
             ws.ShowHome();
@@ -727,9 +835,24 @@ internal static class ArcadeSudokuTests
             Check(ws.ActiveScreen == ArcadeScreen.Home && ws.CurrentGame is null,
                 "Reopening Arcade with a saved game must still land on Home without auto-starting");
             Check(ws.Document.SudokuStats.TotalWon == 1, "Saved win count was not restored");
+            // Point 7: all 4 saved games (Sudoku, Minesweeper, 2048, Memory) persist across app close/reopen and resume cleanly
             FluentButton homeResume = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "ArcadeHomeResumeSudoku");
-            Check(homeResume.Visible, "Arcade Home did not show Resume button for saved game");
+            FluentButton homeResumeMines = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "ArcadeHomeResumeMines");
+            FluentButton homeResume2048 = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "ArcadeHomeResume2048");
+            FluentButton homeResumeMem = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "ArcadeHomeResumeMemory");
+            Check(homeResume.Visible && homeResumeMines.Visible && homeResume2048.Visible && homeResumeMem.Visible,
+                "Arcade Home did not show Resume buttons for all 4 saved games after restart");
             Capture(form, screenshots, "arcade020-home-resume-dark.png");
+
+            ws.ResumeSavedMinesweeper();
+            Check(ws.ActiveScreen == ArcadeScreen.MinesweeperPlay && ws.CurrentMinesweeper is { Generated: true, RevealedCount: > 0 },
+                "Saved Minesweeper did not resume after app restart");
+            ws.ResumeSavedGame2048();
+            Check(ws.ActiveScreen == ArcadeScreen.Game2048Play && ws.CurrentGame2048 is not null,
+                "Saved 2048 did not resume after app restart");
+            ws.ResumeSavedMemory();
+            Check(ws.ActiveScreen == ArcadeScreen.MemoryPlay && ws.CurrentMemory is { MatchedPairs: 4 },
+                "Saved Memory did not resume after app restart");
 
             // Check Setup also shows Resume Banner Card
             ws.ShowSudokuSetup();

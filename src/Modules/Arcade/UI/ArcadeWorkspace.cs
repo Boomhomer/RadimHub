@@ -31,7 +31,7 @@ public sealed class ArcadeWorkspace : UserControl
     private readonly ArcadeStore _store;
     private readonly TimeProvider _time;
     private readonly TableLayoutPanel _root = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-    private readonly Panel _sidebar = new() { Name = "ArcadeSidebar", Dock = DockStyle.Fill, Padding = new(14, 14, 14, 14) };
+    private readonly Panel _sidebar = new() { Name = "ArcadeSidebar", Dock = DockStyle.Fill, Padding = new(14, 14, 14, 14), AutoScroll = true };
     private readonly Panel _host = new() { Name = "ArcadeHost", Dock = DockStyle.Fill };
     private readonly Panel _viewsHost = new() { Name = "ArcadeViewsHost", Dock = DockStyle.Fill };
     private readonly Panel _noticeBanner = new() { Name = "ArcadeNoticeBanner", Dock = DockStyle.Top, Height = 34, Visible = false, Padding = new(14, 0, 14, 0) };
@@ -930,6 +930,7 @@ public sealed class ArcadeWorkspace : UserControl
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
+        _noticeBanner.Height = Px(34);
         UpdateSidebarWidth();
     }
 

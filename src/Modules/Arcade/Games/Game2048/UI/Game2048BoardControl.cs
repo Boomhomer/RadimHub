@@ -90,6 +90,8 @@ public sealed class Game2048BoardControl : Control
         }
     }
 
+    internal void TestKeyDown(Keys key) => OnKeyDown(new KeyEventArgs(key));
+
     protected override bool IsInputKey(Keys keyData)
     {
         Keys code = keyData & Keys.KeyCode;
