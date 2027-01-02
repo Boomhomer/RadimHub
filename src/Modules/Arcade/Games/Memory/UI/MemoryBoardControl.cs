@@ -31,6 +31,7 @@ public sealed class MemoryBoardControl : Control
     private string _boardTheme = ArcadeVisualThemes.ObsidianId;
     private int _hoverIndex = -1;
     private int _focusIndex = -1;
+    private bool _keyboardActive;
     private Rectangle _frameRect;
     private Rectangle _boardRect;
     private RectangleF[] _cardRects = [];
@@ -97,6 +98,7 @@ public sealed class MemoryBoardControl : Control
             _animTimer.Stop();
             _hoverIndex = -1;
             _focusIndex = -1;
+            _keyboardActive = false;
             Invalidate();
         }
     }
@@ -238,7 +240,7 @@ public sealed class MemoryBoardControl : Control
         if (_game.Paused) { PauseToggleRequested?.Invoke(); return; }
         if (_game.Completed) return;
         int idx = CardAt(e.Location);
-        if (idx >= 0) { _focusIndex = idx; CardClicked?.Invoke(idx); }
+        if (idx >= 0) { _focusIndex = idx; _keyboardActive = false; CardClicked?.Invoke(idx); }
     }
 
     protected override bool IsInputKey(Keys keyData)
@@ -265,12 +267,13 @@ public sealed class MemoryBoardControl : Control
         int r = cur / _game.Cols, c = cur % _game.Cols;
         switch (e.KeyCode)
         {
-            case Keys.Left or Keys.A: _focusIndex = r * _game.Cols + (c + _game.Cols - 1) % _game.Cols; Invalidate(); e.Handled = true; return;
-            case Keys.Right or Keys.D: _focusIndex = r * _game.Cols + (c + 1) % _game.Cols; Invalidate(); e.Handled = true; return;
-            case Keys.Up or Keys.W: _focusIndex = ((r + _game.Rows - 1) % _game.Rows) * _game.Cols + c; Invalidate(); e.Handled = true; return;
-            case Keys.Down or Keys.S: _focusIndex = ((r + 1) % _game.Rows) * _game.Cols + c; Invalidate(); e.Handled = true; return;
+            case Keys.Left or Keys.A: _focusIndex = r * _game.Cols + (c + _game.Cols - 1) % _game.Cols; _keyboardActive = true; Invalidate(); e.Handled = true; return;
+            case Keys.Right or Keys.D: _focusIndex = r * _game.Cols + (c + 1) % _game.Cols; _keyboardActive = true; Invalidate(); e.Handled = true; return;
+            case Keys.Up or Keys.W: _focusIndex = ((r + _game.Rows - 1) % _game.Rows) * _game.Cols + c; _keyboardActive = true; Invalidate(); e.Handled = true; return;
+            case Keys.Down or Keys.S: _focusIndex = ((r + 1) % _game.Rows) * _game.Cols + c; _keyboardActive = true; Invalidate(); e.Handled = true; return;
             case Keys.Enter or Keys.Space:
                 _focusIndex = cur;
+                _keyboardActive = true;
                 CardClicked?.Invoke(cur);
                 e.Handled = e.SuppressKeyPress = true;
                 return;
@@ -326,7 +329,7 @@ public sealed class MemoryBoardControl : Control
                 showFace = pastHalf ? _flipToFaceUp[i] : !_flipToFaceUp[i];
             }
 
-            bool hover = !_game.Paused && !_game.Completed && (i == _hoverIndex || (Focused && i == _focusIndex)) && !_game.Matched[i] && !showFace;
+            bool hover = !_game.Paused && !_game.Completed && (i == _hoverIndex || (_keyboardActive && Focused && i == _focusIndex)) && !_game.Matched[i] && !showFace;
             float liftY = hover ? -2.5f * s : 0f;
             float drawW = baseR.Width * scaleX;
             RectangleF r = new(baseR.X + (baseR.Width - drawW) / 2f, baseR.Y + liftY, drawW, baseR.Height);
@@ -436,6 +439,22 @@ public sealed class MemoryBoardControl : Control
                     using var db = new SolidBrush(ArcadeVisualThemes.Alpha(pal.Accent, hover ? 130 : 65));
                     g.FillPolygon(db, diamond);
                 }
+            }
+        }
+
+        // Crisp keyboard focus outline visible on both face-down and face-up / matched cards
+        if (_keyboardActive && Focused && !_game.Paused && !_game.Completed && _focusIndex >= 0 && _focusIndex < _cardRects.Length)
+        {
+            RectangleF fr = _cardRects[_focusIndex];
+            if (fr.Width >= 8)
+            {
+                float cardR = Math.Clamp(Math.Min(fr.Width, fr.Height) * 0.14f, 6f, 11f * s);
+                RectangleF ring = new(fr.X - 1.5f * s, fr.Y - 1.5f * s, fr.Width + 3f * s, fr.Height + 3f * s);
+                using var rp = ArcadeVisualThemes.Rounded(ring, cardR + 1.5f * s);
+                using var glow = new Pen(ArcadeVisualThemes.Alpha(pal.AccentGlow, 100), 4f * s);
+                using var pen = new Pen(pal.Accent, Math.Max(2f, 2.2f * s));
+                g.DrawPath(glow, rp);
+                g.DrawPath(pen, rp);
             }
         }
 

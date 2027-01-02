@@ -22,6 +22,7 @@ public sealed class MinesweeperBoardControl : Control
     private string _boardTheme = ArcadeVisualThemes.ObsidianId;
     private int _hoverIndex = -1;
     private int _focusIndex = -1;
+    private bool _keyboardActive;
     private int _chordAnchor = -1;
     private Rectangle _frameRect;
     private Rectangle _boardRect;
@@ -66,6 +67,7 @@ public sealed class MinesweeperBoardControl : Control
             _animTimer.Stop();
             _hoverIndex = -1;
             _focusIndex = -1;
+            _keyboardActive = false;
             _chordAnchor = -1;
             Invalidate();
         }
@@ -151,6 +153,17 @@ public sealed class MinesweeperBoardControl : Control
         return (new Rectangle(bx - bezel, by - bezel, bw + bezel * 2, bh + bezel * 2), new Rectangle(bx, by, bw, bh), cell);
     }
 
+    internal Point CellCenter(int index)
+    {
+        if (_game is null || _cellSize <= 0) (_, _boardRect, _cellSize) = ComputeLayout();
+        if (_game is null || _cellSize <= 0 || index < 0 || index >= _game.TotalCells) return Point.Empty;
+        int r = index / _game.Cols, c = index % _game.Cols;
+        return new Point(_boardRect.Left + c * _cellSize + _cellSize / 2, _boardRect.Top + r * _cellSize + _cellSize / 2);
+    }
+
+    internal void TestMouseDown(Point pt, MouseButtons btn) => OnMouseDown(new MouseEventArgs(btn, 1, pt.X, pt.Y, 0));
+    internal void TestKeyDown(Keys key) => OnKeyDown(new KeyEventArgs(key));
+
     private int CellAt(Point p)
     {
         if (_game is null || _cellSize <= 0 || !_boardRect.Contains(p)) return -1;
@@ -187,6 +200,7 @@ public sealed class MinesweeperBoardControl : Control
         int idx = CellAt(e.Location);
         if (idx < 0) return;
         _focusIndex = idx;
+        _keyboardActive = false;
 
         if (e.Button == MouseButtons.Right)
         {
@@ -235,17 +249,18 @@ public sealed class MinesweeperBoardControl : Control
         int r = cur / _game.Cols, c = cur % _game.Cols;
         switch (e.KeyCode)
         {
-            case Keys.Left or Keys.A: _focusIndex = r * _game.Cols + (c + _game.Cols - 1) % _game.Cols; Invalidate(); e.Handled = true; return;
-            case Keys.Right or Keys.D: _focusIndex = r * _game.Cols + (c + 1) % _game.Cols; Invalidate(); e.Handled = true; return;
-            case Keys.Up or Keys.W: _focusIndex = ((r + _game.Rows - 1) % _game.Rows) * _game.Cols + c; Invalidate(); e.Handled = true; return;
-            case Keys.Down or Keys.S: _focusIndex = ((r + 1) % _game.Rows) * _game.Cols + c; Invalidate(); e.Handled = true; return;
+            case Keys.Left or Keys.A: _focusIndex = r * _game.Cols + (c + _game.Cols - 1) % _game.Cols; _keyboardActive = true; Invalidate(); e.Handled = true; return;
+            case Keys.Right or Keys.D: _focusIndex = r * _game.Cols + (c + 1) % _game.Cols; _keyboardActive = true; Invalidate(); e.Handled = true; return;
+            case Keys.Up or Keys.W: _focusIndex = ((r + _game.Rows - 1) % _game.Rows) * _game.Cols + c; _keyboardActive = true; Invalidate(); e.Handled = true; return;
+            case Keys.Down or Keys.S: _focusIndex = ((r + 1) % _game.Rows) * _game.Cols + c; _keyboardActive = true; Invalidate(); e.Handled = true; return;
             case Keys.F:
-                if (_focusIndex >= 0 && !_game.Revealed[cur]) CellRightClicked?.Invoke(cur);
+                if (_keyboardActive && _focusIndex >= 0 && !_game.Revealed[cur]) CellRightClicked?.Invoke(cur);
                 else ToggleFlagModeRequested?.Invoke();
                 e.Handled = e.SuppressKeyPress = true;
                 return;
             case Keys.Enter or Keys.Space:
                 _focusIndex = cur;
+                _keyboardActive = true;
                 if (_game.Revealed[cur] && _game.Adjacent[cur] > 0) CellChordClicked?.Invoke(cur);
                 else if (_game.FlagMode) CellRightClicked?.Invoke(cur);
                 else CellLeftClicked?.Invoke(cur);
@@ -371,7 +386,7 @@ public sealed class MinesweeperBoardControl : Control
             {
                 // Unrevealed 3D tactile tile
                 RectangleF tr = new(cr.X + gap, cr.Y + gap, cr.Width - gap * 2, cr.Height - gap * 2);
-                bool hover = !_game.Paused && !_game.IsFinished && (i == _hoverIndex || (Focused && i == _focusIndex));
+                bool hover = !_game.Paused && !_game.IsFinished && (i == _hoverIndex || (_keyboardActive && Focused && i == _focusIndex));
                 Color topC = hover ? tileHoverTop : tileTop;
                 Color botC = hover ? tileHoverBot : tileBot;
                 Color bdrC = hover ? pal.Accent : tileBorder;
@@ -413,6 +428,18 @@ public sealed class MinesweeperBoardControl : Control
                     }
                 }
             }
+        }
+
+        // Crisp keyboard focus ring visible on both revealed and unrevealed cells
+        if (_keyboardActive && Focused && !_game.Paused && !_game.IsFinished && _focusIndex >= 0 && _focusIndex < _game.TotalCells)
+        {
+            int fr = _focusIndex / _game.Cols, fc = _focusIndex % _game.Cols;
+            RectangleF fRect = new(_boardRect.Left + fc * _cellSize + 1.5f * s, _boardRect.Top + fr * _cellSize + 1.5f * s, _cellSize - 3f * s, _cellSize - 3f * s);
+            using var fPath = ArcadeVisualThemes.Rounded(fRect, Math.Max(3f, tileR));
+            using var glowPen = new Pen(ArcadeVisualThemes.Alpha(pal.AccentGlow, 95), 4f * s);
+            using var ringPen = new Pen(pal.Accent, Math.Max(2f, 2.2f * s));
+            g.DrawPath(glowPen, fPath);
+            g.DrawPath(ringPen, fPath);
         }
 
         // Paused / Won / Lost overlays

@@ -12,6 +12,7 @@ using RadimHub.Modules.Arcade.Data;
 using RadimHub.Modules.Arcade.Game2048;
 using RadimHub.Modules.Arcade.Memory;
 using RadimHub.Modules.Arcade.Minesweeper;
+using RadimHub.Modules.Arcade.Minesweeper.UI;
 using RadimHub.Modules.Arcade.Sudoku;
 using RadimHub.Modules.Arcade.UI;
 using RadimHub.Modules.Kalendar;
@@ -387,11 +388,28 @@ internal static class ArcadeSudokuTests
             Check(minesVer.Visible && minesVer.Text == "v" + MinesweeperInfo.Version, "Minesweeper setup version badge mismatch");
             ws.StartNewMinesweeper(MinesweeperDifficulty.Intermediate, seed: 42);
             Pump();
-            ws.CurrentMinesweeper!.Reveal(119); // center safe opening
-            int mFlag1 = Array.FindIndex(ws.CurrentMinesweeper.Mines, m => m);
-            int mFlag2 = Array.FindLastIndex(ws.CurrentMinesweeper.Mines, m => m);
-            ws.CurrentMinesweeper.ToggleMark(mFlag1);
-            ws.CurrentMinesweeper.ToggleMark(mFlag2);
+            // Point A regression: mouse click -> F (FlagMode ON) -> mouse click places flag -> F again turns FlagMode OFF without turning flag into '?'
+            MinesweeperBoardControl mBoard = ws.MinesPlayView.Board;
+            mBoard.TestMouseDown(mBoard.CellCenter(119), MouseButtons.Left);
+            Pump();
+            Check(ws.CurrentMinesweeper!.Revealed[119], "Mouse click did not reveal center cell");
+            mBoard.TestKeyDown(Keys.F);
+            Check(ws.CurrentMinesweeper.FlagMode, "Pressing F after mouse click should enable FlagMode");
+            int unrevA = Array.FindIndex(ws.CurrentMinesweeper.Revealed, r => !r);
+            mBoard.TestMouseDown(mBoard.CellCenter(unrevA), MouseButtons.Left);
+            Check(ws.CurrentMinesweeper.Marks[unrevA] == (byte)MinesweeperCellMark.Flag, "Click in FlagMode did not place flag");
+            mBoard.TestKeyDown(Keys.F);
+            Check(!ws.CurrentMinesweeper.FlagMode, "Second F after mouse-placed flag must turn FlagMode OFF");
+            Check(ws.CurrentMinesweeper.Marks[unrevA] == (byte)MinesweeperCellMark.Flag, "Second F after mouse-placed flag must NOT change flag into '?'");
+            // Keyboard navigation -> F flags focused unrevealed cell without toggling FlagMode
+            mBoard.TestKeyDown(Keys.Right);
+            int focusAfterRight = (unrevA / ws.CurrentMinesweeper.Cols) * ws.CurrentMinesweeper.Cols + ((unrevA % ws.CurrentMinesweeper.Cols) + 1) % ws.CurrentMinesweeper.Cols;
+            if (!ws.CurrentMinesweeper.Revealed[focusAfterRight])
+            {
+                mBoard.TestKeyDown(Keys.F);
+                Check(ws.CurrentMinesweeper.Marks[focusAfterRight] == (byte)MinesweeperCellMark.Flag && !ws.CurrentMinesweeper.FlagMode,
+                    "F after keyboard arrow move should flag focused cell without toggling FlagMode");
+            }
             ws.CurrentMinesweeper.ElapsedSeconds = 74;
             ws.MinesPlayView.RefreshState();
             Pump();
@@ -415,24 +433,35 @@ internal static class ArcadeSudokuTests
             ws.Perform2048Move(MoveDirection.Left);
             Check(ws.CurrentGame2048.Reached2048 && ws.Document.Game2048Stats.Grid4.Wins2048 == 1, "2048 win not recorded");
             ws.Perform2048Undo();
-            Check(!ws.CurrentGame2048.Reached2048 && ws.CurrentGame2048.MaxTile == 1024, "2048 Undo after win failed in workspace");
+            Check(!ws.CurrentGame2048.Reached2048 && ws.CurrentGame2048.MaxTile == 1024 && ws.CurrentGame2048.WinRecorded,
+                "2048 Undo after win failed in workspace");
+            // Saved game after Undo must persist WinRecorded across restarts
+            Check(ws.CurrentGame2048.ToSaved().WinRecorded, "SavedGame2048 did not persist WinRecorded after Undo");
             ws.Perform2048Move(MoveDirection.Left);
             Check(ws.CurrentGame2048.Reached2048 && ws.Document.Game2048Stats.Grid4.Wins2048 == 1, "2048 win must not be double-counted after Undo");
 
-            // Check GamesPlayed not incremented twice on Undo from Game Over
+            // Deterministic test: GamesPlayed must NOT increment twice on Undo from Game Over
+            // After Left merge of [3,2]=64 and [3,3]=64 -> [3,2]=128, spawn in [3,3] is 2 or 4; neighbors [2,3]=16 and [3,2]=128 -> guaranteed Game Over!
             ws.StartNewGame2048(Game2048Size.Grid4, seed: 101);
-            int[] nearOver = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2, 4, 8, 16, 32, 32];
-            Array.Copy(nearOver, ws.CurrentGame2048!.Cells, 16);
+            int[] deterministicOver = [2, 4, 8, 16, 4, 8, 16, 32, 8, 16, 32, 16, 16, 32, 64, 64];
+            Array.Copy(deterministicOver, ws.CurrentGame2048!.Cells, 16);
             int gamesBefore = ws.Document.Game2048Stats.Grid4.GamesPlayed;
-            ws.Perform2048Move(MoveDirection.Left); // merges last two 32s, spawns in bottom-right; if game over, test undo
-            if (ws.CurrentGame2048.IsGameOver)
-            {
-                int afterFirst = ws.Document.Game2048Stats.Grid4.GamesPlayed;
-                ws.Perform2048Undo();
-                ws.Perform2048Move(MoveDirection.Left);
-                Check(ws.Document.Game2048Stats.Grid4.GamesPlayed == afterFirst, "2048 GamesPlayed incremented twice after Undo");
-            }
-            Check(ws.Document.Game2048Stats.Grid4.GamesPlayed >= gamesBefore, "GamesPlayed check");
+            ws.Perform2048Move(MoveDirection.Left);
+            Check(ws.CurrentGame2048.IsGameOver, "Deterministic 2048 board did not reach Game Over");
+            Check(ws.Document.Game2048Stats.Grid4.GamesPlayed == gamesBefore + 1, "2048 GamesPlayed did not increment on first Game Over");
+            ws.Perform2048Undo();
+            Check(!ws.CurrentGame2048.IsGameOver, "2048 Undo from Game Over did not clear IsGameOver");
+            ws.Perform2048Move(MoveDirection.Left);
+            Check(ws.CurrentGame2048.IsGameOver && ws.Document.Game2048Stats.Grid4.GamesPlayed == gamesBefore + 1,
+                "2048 GamesPlayed incremented twice after Undo from Game Over");
+
+            // Point 9: selecting a board theme in 2048 keeps keyboard focus on the board
+            ws.StartNewGame2048(Game2048Size.Grid4, seed: 99);
+            ws.Game2048PlayView.SelectBoardTheme(ArcadeVisualThemes.SapphireId);
+            Pump();
+            Check(ws.Game2048PlayView.Board.Focused, "2048 board lost keyboard focus after theme switch");
+            ws.Game2048PlayView.SelectBoardTheme(ArcadeVisualThemes.ObsidianId);
+            Pump();
 
             ws.StartNewGame2048(Game2048Size.Grid4, seed: 99);
             int[] demo2048 = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4, 2, 8, 16, 0];

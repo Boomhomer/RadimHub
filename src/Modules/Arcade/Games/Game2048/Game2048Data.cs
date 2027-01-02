@@ -57,4 +57,5 @@ public sealed record SavedGame2048
     public int Moves { get; init; }
     public bool Reached2048 { get; init; }
     public bool ContinuingEndless { get; init; }
+    public bool WinRecorded { get; init; }
 }

@@ -168,8 +168,8 @@ public sealed class ArcadeWorkspace : UserControl
         _sudokuSetup.BackRequested += ShowHome;
         _sudokuSetup.ResumeRequested += ResumeSavedSudoku;
         _sudokuSetup.DiscardSavedRequested += DiscardSavedSudoku;
-        _sudokuSetup.StartClassicRequested += diff => { if (ConfirmOverwriteIfActive(_doc.ActiveSudoku is not null, "Sudoku")) StartNewGame(diff); };
-        _sudokuSetup.StartDailyRequested += () => { if (ConfirmOverwriteIfActive(_doc.ActiveSudoku is not null, "Sudoku")) StartDailyChallenge(); };
+        _sudokuSetup.StartClassicRequested += diff => { if (ConfirmOverwriteIfActive(HasSudokuProgress(_doc.ActiveSudoku), "Sudoku")) StartNewGame(diff); };
+        _sudokuSetup.StartDailyRequested += () => { if (ConfirmOverwriteIfActive(HasSudokuProgress(_doc.ActiveSudoku), "Sudoku")) StartDailyChallenge(); };
         _sudokuSetup.PreferencesChanged += ApplyPreferences;
 
         _sudokuPlay.BackToSetupRequested += ShowSudokuSetup;
@@ -212,7 +212,7 @@ public sealed class ArcadeWorkspace : UserControl
         _game2048Setup.BackRequested += ShowHome;
         _game2048Setup.ResumeRequested += ResumeSavedGame2048;
         _game2048Setup.DiscardSavedRequested += DiscardSavedGame2048;
-        _game2048Setup.StartRequested += sz => { if (ConfirmOverwriteIfActive(_doc.ActiveGame2048 is not null, "2048")) StartNewGame2048(sz); };
+        _game2048Setup.StartRequested += sz => { if (ConfirmOverwriteIfActive(_doc.ActiveGame2048 is { Moves: > 0 }, "2048")) StartNewGame2048(sz); };
 
         _game2048Play.BackToSetupRequested += ShowGame2048Setup;
         _game2048Play.MoveRequested += On2048Move;
@@ -231,7 +231,7 @@ public sealed class ArcadeWorkspace : UserControl
         _memorySetup.BackRequested += ShowHome;
         _memorySetup.ResumeRequested += ResumeSavedMemory;
         _memorySetup.DiscardSavedRequested += DiscardSavedMemory;
-        _memorySetup.StartRequested += (sz, deck) => { if (ConfirmOverwriteIfActive(_doc.ActiveMemory is not null, "Pexeso")) StartNewMemory(sz, deck); };
+        _memorySetup.StartRequested += (sz, deck) => { if (ConfirmOverwriteIfActive(_doc.ActiveMemory is { Moves: > 0 }, "Pexeso")) StartNewMemory(sz, deck); };
 
         _memoryPlay.BackToSetupRequested += ShowMemorySetup;
         _memoryPlay.CardClicked += OnMemoryCardClicked;
@@ -275,6 +275,14 @@ public sealed class ArcadeWorkspace : UserControl
     {
         if (ConfirmOverride is { } fn) return fn(message);
         return MessageBox.Show(FindForm(), message, "Arcade", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+    }
+
+    private static bool HasSudokuProgress(SavedSudokuGame? saved)
+    {
+        if (saved is null) return false;
+        for (int i = 0; i < saved.Values.Length; i++)
+            if (saved.Values[i] != saved.Givens[i] || saved.Notes[i] != 0) return true;
+        return false;
     }
 
     private bool ConfirmOverwriteIfActive(bool hasSaved, string gameName) =>
@@ -585,7 +593,7 @@ public sealed class ArcadeWorkspace : UserControl
         if (_game2048 is null && _doc.ActiveGame2048 is { } saved)
         {
             _game2048 = new Game2048Session(saved);
-            _game2048WinRecorded = _game2048.Reached2048;
+            _game2048WinRecorded = _game2048.WinRecorded;
             _game2048EndRecorded = _game2048.IsGameOver;
         }
         if (_game2048 is null) { ShowGame2048Setup(); return; }
@@ -611,8 +619,12 @@ public sealed class ArcadeWorkspace : UserControl
         Move2048Result res = _game2048.Move(dir);
         if (!res.Moved) return;
 
-        bool countWin = res.JustReached2048 && !_game2048WinRecorded;
-        if (countWin) _game2048WinRecorded = true;
+        bool countWin = res.JustReached2048 && !_game2048WinRecorded && !_game2048.WinRecorded;
+        if (countWin)
+        {
+            _game2048WinRecorded = true;
+            _game2048.WinRecorded = true;
+        }
         bool countGame = _game2048.IsGameOver && !_game2048EndRecorded;
         if (countGame) _game2048EndRecorded = true;
         _doc = _doc with

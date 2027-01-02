@@ -16,6 +16,7 @@ public sealed class Game2048Session
     public int Moves { get; private set; }
     public bool Reached2048 { get; private set; }
     public bool ContinuingEndless { get; private set; }
+    public bool WinRecorded { get; set; }
     public bool IsGameOver { get; private set; }
     public bool CanUndo => _undoCells is not null;
     public int MaxTile => Cells.Length > 0 ? Cells.Max() : 0;
@@ -45,6 +46,7 @@ public sealed class Game2048Session
         Moves = Math.Max(0, saved.Moves);
         Reached2048 = saved.Reached2048;
         ContinuingEndless = saved.ContinuingEndless;
+        WinRecorded = saved.WinRecorded || saved.Reached2048;
         IsGameOver = !HasAnyValidMove();
     }
 
@@ -55,7 +57,8 @@ public sealed class Game2048Session
         Score = Score,
         Moves = Moves,
         Reached2048 = Reached2048,
-        ContinuingEndless = ContinuingEndless
+        ContinuingEndless = ContinuingEndless,
+        WinRecorded = WinRecorded
     };
 
     public void ContinueAfter2048() => ContinuingEndless = true;
