@@ -42,11 +42,14 @@ internal static class BoundaryTests
             using var output = new MemoryStream(); var result = await Processor.ConvertAsync(input, output, new());
             Require(!result.Succeeded && output.Length == 0, result.ToString());
         });
-        await suite.Run("B3 concatenated JPEG refused", async () =>
+        await suite.Run("B3 concatenated JPEG gives only the first picture", async () =>
         {
             byte[] source = System.IO.File.ReadAllBytes(FilePath("input.Jpeg"));
-            using var input = new MemoryStream(); input.Write(source); input.Write(source); input.Position=0;
-            Error(await Processor.InspectAsync(input), ImageErrorCode.InvalidImage);
+            byte[] other; using (var small = new MagickImage(MagickColors.Red, 7, 5)) other = small.ToByteArray(MagickFormat.Jpeg);
+            using var alone = new MemoryStream(source); using var expected = new MemoryStream(); Require((await Processor.ConvertAsync(alone, expected, new())).Succeeded);
+            using var input = new MemoryStream(); input.Write(source); input.Write(other); input.Position = 0;
+            using var output = new MemoryStream(); var result = await Processor.ConvertAsync(input, output, new());
+            Require(result.Succeeded && output.ToArray().AsSpan().SequenceEqual(expected.ToArray()), result.ToString());
         });
         await suite.Run("B3 progressive JPEG remains supported", async () =>
         {

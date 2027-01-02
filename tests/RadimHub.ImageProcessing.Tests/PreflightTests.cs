@@ -98,7 +98,7 @@ internal static class PreflightTests
         await suite.Run("B1 JPEG with data after its end is read, a cut one is not", async () =>
         {
             byte[] jpeg = System.IO.File.ReadAllBytes(FilePath("input.Jpeg"));
-            foreach (byte[] extra in new[] { new byte[] { 0 }, new byte[4096], "PK\u0003\u0004"u8.ToArray(), jpeg })
+            foreach (byte[] extra in new[] { new byte[] { 0 }, new byte[4096], "PK\u0003\u0004"u8.ToArray() })
             {
                 using var longer = new MemoryStream([.. jpeg, .. extra]);
                 var info = await Processor.InspectAsync(longer);
