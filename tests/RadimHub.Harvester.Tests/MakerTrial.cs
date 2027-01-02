@@ -63,7 +63,7 @@ internal static partial class Program
     private static async Task<MakerRow> TryMaker(DocumentDownloader documents, (string Group, string Name, string Address, bool List) sample, string file)
     {
         string? html = null;
-        var reader = new GalleryReader(documents) { Loaded = (_, text) => html = text };
+        var reader = new GalleryReader(documents) { Loaded = (_, text) => { if (!text.StartsWith('{')) html = text; } };
         var page = new Uri(sample.Address);
         if (sample.List)
         {

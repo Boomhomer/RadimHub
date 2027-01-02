@@ -12,11 +12,15 @@ public sealed record SiteRule(string Name, Func<Uri, bool> IsProduct, Func<Uri, 
     internal Func<Uri, string?>? DataAddress { get; init; }
     internal Func<Uri, JsonElement, IReadOnlyList<string>>? ReadData { get; init; }
     internal bool DataFirst { get; init; }
+    /// <summary>The page itself never has the gallery, so it is not asked for.</summary>
+    internal bool DataOnly { get; init; }
     internal IReadOnlyDictionary<string, string>? PageHeaders { get; init; }
     /// <summary>Headers the picture server of this web requires.</summary>
     internal IReadOnlyDictionary<string, string>? ImageHeaders { get; init; }
     /// <summary>Address of the smaller version, used when the original is over the limit or has more than 8 bits per sample.</summary>
     internal Func<string, string?>? Smaller { get; init; }
+    /// <summary>The gallery contains one shot more times as different files.</summary>
+    internal bool Repeats { get; init; }
 }
 
 public static class Sites
@@ -48,7 +52,31 @@ public static class Sites
         Detected("Miele", page => page.On("miele.cz", "miele.sk") && page.Path(@"/product/\d+/[^/]+/?")) with { PageHeaders = GalleryReader.OwnName, ImageHeaders = GalleryReader.OwnName },
         Detected("Philco", page => page.On("philco.cz") && page.Path(@"/[^/]+/(?=[^/]*\d)[^/]+/?")),
         Detected("Smeg", page => page.On("smeg.com") && page.Path("/(?:cz|sk)/produkt/[^/]+/?")),
+        new("Elica", Elica.IsProduct, Elica.Read),
+        // Small appliances.
+        Data("Philips", Philips.IsProduct, Philips.DataAddress, Philips.ReadData),
+        new("Tefal", GroupeSeb.IsTefal, GroupeSeb.ReadTefal) { PageHeaders = GalleryReader.OwnName, ImageHeaders = GalleryReader.OwnName },
+        new("Rowenta", GroupeSeb.IsProduct("rowenta.cz", "rowenta.sk"), GroupeSeb.Read),
+        new("Krups", GroupeSeb.IsProduct("krups.cz", "krups.sk"), GroupeSeb.Read),
+        new("De'Longhi", DeLonghiGroup.IsProduct("delonghi.com"), DeLonghiGroup.Read),
+        new("Braun", DeLonghiGroup.IsProduct("braunhousehold.com"), DeLonghiGroup.Read),
+        new("Kenwood", DeLonghiGroup.IsProduct("kenwoodworld.com"), DeLonghiGroup.Read),
+        new("Nutribullet", DeLonghiGroup.IsProduct("nutribullet.com"), DeLonghiGroup.Read),
+        new("Sencor", Sencor.IsProduct, Sencor.Read),
+        new("Russell Hobbs", RussellHobbs.IsProduct, RussellHobbs.Read),
+        Detected("Sage", page => page.On("sageappliances.com") && page.Path("/[a-z]{2}-[a-z]{2}/product/[^/]+/?")),
+        Detected("Tesla", page => page.On("eshop.tesla-electronics.eu") && page.Path(@"/tesla-[^/]*\d[^/]*/?")),
+        Detected("SodaStream", page => page.On("sodastream.cz") && page.Path("/vyrobniky-perlive-vody/[^/]+/?")),
+        new("Kärcher", Karcher.IsProduct, Karcher.Read),
+        new("Dyson", Dyson.IsProduct, Dyson.Read),
+        new("Shark a Ninja", SharkNinja.IsProduct, SharkNinja.Read) { Smaller = SharkNinja.Smaller, Repeats = true },
+        new("iRobot", IRobot.IsProduct, IRobot.Read),
+        Data("Xiaomi", Xiaomi.IsProduct, Xiaomi.DataAddress, Xiaomi.ReadData),
     ];
+
+    /// <summary>A web whose page has no gallery, only its data do.</summary>
+    private static SiteRule Data(string name, Func<Uri, bool> isProduct, Func<Uri, string?> address, Func<Uri, JsonElement, IReadOnlyList<string>> read) =>
+        new(name, isProduct, (_, _) => []) { DataAddress = address, ReadData = read, DataOnly = true };
 
     private static SiteRule Detected(string name, Func<Uri, bool> isProduct) => new(name, isProduct, (page, html) => GalleryDetection.FromPage(page, html).Images);
 

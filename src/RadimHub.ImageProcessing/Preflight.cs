@@ -46,7 +46,8 @@ internal static class Preflight
                 ImageErrorCode.InvalidImage, "Neočekávaná JPEG značka.");
             if (marker == 217)
             {
-                Validation.Require(info is not null && r.Stream.Position == r.Length, ImageErrorCode.InvalidImage, "JPEG obsahuje data za ukončením.");
+                // Cameras and web editors append their own data. Decoders ignore them too, so only a complete picture before the end is required.
+                Validation.Require(info is not null, ImageErrorCode.InvalidImage, "JPEG neobsahuje úplná obrazová data.");
                 return info;
             }
             int length = r.U16() - 2;

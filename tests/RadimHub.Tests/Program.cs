@@ -30,6 +30,7 @@ internal static class Program
             _only = args[only + 1].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             args = [.. args[..only], .. args[(only + 2)..]];
         }
+        if (args is ["--harvester-trial", _, ..]) return HarvesterTrial.Run(args[1], args.Length > 2 ? args[2] : null);
         if (args.Length == 3 && args[0] == "--xml-catalog-apply-kill")
         {
             XmlRestorePlanTests.CatalogApplyChild(args[1], args[2]);

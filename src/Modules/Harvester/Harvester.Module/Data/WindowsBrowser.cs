@@ -228,7 +228,8 @@ public sealed class WindowsBrowser : IPageBrowser, IAsyncDisposable
                 (html, address) = (next, at);
                 int found = await Task.Run(() => count(at, next), cancellation);
                 if (found > 0 && found == before) break;
-                if (found != before || Math.Abs(html.Length - length) > 200) still.Restart();
+                // The quiet time starts with the first look at the page. A slow start of the browser or of the web is not a part of it.
+                if (length < 0 || found != before || Math.Abs(html.Length - length) > 200) still.Restart();
                 (before, length) = (found, html.Length);
                 // Nothing moves any more: the page has no gallery, or the web refused the browser too. A check of the browser can stand still longer.
                 if (found == 0 && still.Elapsed >= (_answer == "HTTP 200" ? limits.Quiet : 2 * limits.Quiet)) break;

@@ -1,5 +1,9 @@
 # RadimHub.ImageProcessing
 
+## 0.5.1 – 2027-01-02
+
+- JPEG s daty navíc za koncem obrázku se načte, dosud se odmítal. Taková data přidávají některé editory a weby a prohlížeče je přeskakují. Neúplný JPEG se odmítne dál. Platí pro všechny moduly.
+
 ## 0.5.0 – 2026-12-31
 
 - 16bitové PNG se při čtení převede na 8 bitů na kanál, dosud se odmítalo. Výstup zůstává 8bitový. 16bitové PNG s průhlednou barvou (`tRNS`) se dál odmítne. Změnu využívá Harvester i Prism.
