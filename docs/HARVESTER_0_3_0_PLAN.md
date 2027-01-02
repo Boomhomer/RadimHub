@@ -1,6 +1,6 @@
 # Harvester 0.3.0 – malé domácí spotřebiče
 
-**Stav:** rozsah a testy Radim schválil 2. 1. 2027. Blok 1 je naprogramovaný, čeká na zkoušku na Windows (blok 2). Sloučení a vydání vyžadují samostatný souhlas.
+**Stav:** rozsah a testy Radim schválil 2. 1. 2027. Blok 1 je naprogramovaný, blok 2 proběhl a opravy (blok 3) jsou z větší části hotové, viz oddíl 7. Sloučení a vydání vyžadují samostatný souhlas.
 **Navazuje** na vydanou [verzi 0.2.1](HARVESTER_0_2_1_PLAN.md) a na rozdělení verzí v [plánu 0.2.0](HARVESTER_0_2_0_PLAN.md).
 
 ## 1. Cíl
@@ -70,3 +70,22 @@ Pro Philips a skupinu D potřebuje blok 2 i zkoušku s prohlížečem. Připrav�
 - **Otevřené otázky pro zkoušku:** jestli Tefal bez dotazu vrátí větší originál, jestli Dyson vrátí šířku 2000, a jestli mají Rowenta a Krups větší verze než dnešní malé obrázky.
 
 **Zkouška na Windows:** `RadimHub.Tests.exe --harvester-trial <prázdná složka> [seznam]`. Stáhne produkty ze seznamu `harvester-zkouska.txt` celým postupem modulu včetně prohlížeče a zabalí zprávu, náhledy a uložené stránky do `vysledek.zip`. Do repozitáře výsledek nepatří.
+
+## 7. Zkouška na Windows a opravy
+
+**2. 1. 2027, blok 2:** 32 ze 44 řádků hotových, testy 61 z 61, okno 10 z 10, prohlížeč 6 ze 7.
+
+| Nález | Oprava |
+| --- | --- |
+| **Tefal ukládal fotky podobných výrobků.** Kontrola v oddílu 6 ho označila za správný chybně, posuzovala jen adresy obrázků. | Galerie se čte ze skriptu stránky (vzhled Hyvä systému Magento). Když tam není, nestáhne se nic. Stejně nově postupuje i automatické hledání. |
+| Philips: video v galerii | videa se vynechají |
+| iRobot: u vysavačů nic | hlavní obrázek a fotky vlastností, bez přehledu a telefonu s aplikací |
+| Shark a Ninja: pět fotek dvakrát | stejné záběry se spojí do jednoho |
+| SodaStream: hlavní obrázek má data za koncem JPEG | vyžaduje úpravu společné části `RadimHub.ImageProcessing`, čeká na souhlas |
+| Krups, Rowenta: malé obrázky | web větší nenabízí, „velká“ stránka odkazuje na tytéž soubory |
+| Tefal 15, Krups 20: adresa neexistuje | jiné ukázky |
+| Test prohlížeče s opakovaným načtením | příčina neznámá, kód ani test se od 0.2.1 nezměnily; prověří se na Windows |
+
+**Bez podpory zůstává:** KitchenAid (web neodpovídá) a Roborock (běžný dotaz odmítá HTTP 429, po kterém Harvester prohlížeč záměrně nepoužívá).
+
+Testy bez internetu po opravách 61 z 61. Spojení stejných záběrů se ověří až na Windows, obrazový engine v cloudu neběží.

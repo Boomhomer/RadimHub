@@ -213,8 +213,12 @@ internal static partial class Program
             Need(Directory.GetFiles(folder).Order().SequenceEqual(files[..4]), "Names");
             Need(new[] { a, b, c, d }.Zip(files).All(pair => File.ReadAllBytes(pair.Second).SequenceEqual(pair.First)), "Order and the larger versions");
             Need(SamePictures.Remove(files[..4]) == 0, "Variants of one size stay");
+            // A web that repeats its shots: the same one saved again goes away, a different one of the same size stays.
+            File.Delete(files[1]);
+            using (var image = new MagickImage(files[0]) { Quality = 60 }) image.Write(files[1], MagickFormat.Jpeg);
+            Need(SamePictures.Remove(files[..4], anySize: true) == 1 && Directory.GetFiles(folder).Length == 3, "Repeated shot");
             File.WriteAllText(files[0], "damaged");
-            Need(SamePictures.Remove(files[..4]) == 0, "Unreadable file stays");
+            Need(SamePictures.Remove(files[..3]) == 0, "Unreadable file stays");
         }
         finally { Directory.Delete(folder, true); }
         return Task.CompletedTask;

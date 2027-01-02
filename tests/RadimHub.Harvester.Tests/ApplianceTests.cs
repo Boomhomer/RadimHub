@@ -46,7 +46,7 @@ internal static partial class Program
     {
         const string address = "https://www.home-appliances.philips/cz/cs/p/HD1_90", images = """
             "images":[{"format":"thumbnail","imageType":"PRIMARY","url":"/medias/t.jpg"},{"format":"zoom","imageType":"PRIMARY","url":"/medias/a.jpg?context=x"},
-            {"format":"zoom","imageType":"GALLERY","url":"/medias/b.jpg"},{"format":"zoom","imageType":"ICON","url":"/medias/i.jpg"}]}
+            {"format":"zoom","imageType":"GALLERY","mime":"video/mp4","url":"/medias/v.mp4"},{"format":"zoom","imageType":"GALLERY","mime":"image/webp","url":"/medias/b.jpg"},{"format":"zoom","imageType":"ICON","url":"/medias/i.jpg"}]}
             """;
         using var web = new Web(_ => Json("{\"code\":\"HD1_90\"," + images));
         var result = await Reader(web).ReadAsync(new(address));
@@ -91,7 +91,9 @@ internal static partial class Program
     {
         const string root = "https://www.irobot.cz/app/uploads/2026/";
         Same(Page("https://www.irobot.cz/produkt/roomba/", $"<nav><div class='photo-gallery'><img data-src='{root}menu-150x150-c-default.webp'></div></nav><div class='product-spec-layout__c1'><img data-src='{root}a-4000x4000-1-700x700-c-default.png'></div>" +
-            $"<div class='product-gallery'><a href='{root}b.webp'><img src='{root}b-300x300-c-default.webp'></a></div><div class='related'><div class='gallery'><img src='{root}jiny.webp'></div></div>"), root + "a-4000x4000-1.png", root + "b.webp");
+            $"<div class='product-card'><img data-src='{root}jiny-190x190-c-default.webp'></div>"), root + "a-4000x4000-1.png");
+        Same(Page("https://www.irobot.cz/produkt/roomba/", $"<img class='cover promo__c2-bg' data-src='{root}banner.webp'><img class='promo__key-media' data-src='{root}r-700x700-c-default.png'><div class='media-text'><img data-src='{root}lidar-1580x1300-1-790x650.webp'></div>" +
+            $"<div class='media-text'><img data-src='{root}r205-gallery-1540x1146-3.webp'></div><div class='media-text'><img data-src='{root}combo-summary-790x650.webp'></div>"), root + "r.png", root + "lidar-1580x1300-1.webp", root + "r205-gallery-1540x1146-3.webp");
         return Task.CompletedTask;
     }
 
@@ -114,8 +116,14 @@ internal static partial class Program
             <div id="CarouselDetailProductBig"><img data-src="/medias/?context=a1"><img src="https://dam.groupeseb.com/m/2.png"></div><div id="CarouselDetailProduct"><img src="/medias/?context=maly"></div><img src="/medias/?context=jiny">
             """), "https://www.krups.cz/medias/?context=a1", "https://dam.groupeseb.com/m/2.png");
         Same(Page("https://www.tefal.cz/p/friteza/151", """
-            <div class="product-gallery"><img src="/media/catalog/product/a.jpg?optimize=medium&height=750&width=600"><img src="/media/catalog/product/b.png?optimize=medium&height=750&width=600&format=jpeg"></div>
-            """), "https://www.tefal.cz/media/catalog/product/a.jpg", "https://www.tefal.cz/media/catalog/product/b.png");
+            <meta property="og:image" content="/media/catalog/product/l/a/a.jpg?width=600"><div class="product-gallery"><script>function initGallery() { return { "isSlider": false,
+            "initialImages": [{"full":"https:\/\/www.tefal.cz\/media\/catalog\/product\/b\/b\/b.png?height=&width=","type":"image","isMain":false},{"full":"","img":"","type":"video"},
+            {"full":"https:\/\/www.tefal.cz\/media\/catalog\/product\/l\/a\/a.jpg?height=&width=","type":"image","isMain":true}], itemCount: 0 } }</script></div>
+            <div class="slider"><img src="/media/catalog/product/l/a/jina1.jpg?width=600"><img src="/media/catalog/product/c/c/jina2.jpg?width=600"></div>
+            """), "https://www.tefal.cz/media/catalog/product/l/a/a.jpg", "https://www.tefal.cz/media/catalog/product/b/b/b.png");
+        // Without the gallery nothing is taken, rather than pictures of similar products. The general search follows the same rule for the folders of Magento.
+        const string others = "<meta property='og:image' content='/media/catalog/product/l/a/a.jpg'><div class='slider'><img src='/media/catalog/product/l/a/jina1.jpg'><img src='/media/catalog/product/c/c/jina2.jpg'></div>";
+        Need(Page("https://www.tefal.cz/p/friteza/151", others).Count == 0 && GalleryDetection.FromPage(new("https://obchod.example.com/p"), others).Images.Count == 0, "Similar products");
         return Task.CompletedTask;
     }
 

@@ -19,6 +19,8 @@ public sealed record SiteRule(string Name, Func<Uri, bool> IsProduct, Func<Uri, 
     internal IReadOnlyDictionary<string, string>? ImageHeaders { get; init; }
     /// <summary>Address of the smaller version, used when the original is over the limit or has more than 8 bits per sample.</summary>
     internal Func<string, string?>? Smaller { get; init; }
+    /// <summary>The gallery contains one shot more times as different files.</summary>
+    internal bool Repeats { get; init; }
 }
 
 public static class Sites
@@ -67,7 +69,7 @@ public static class Sites
         Detected("SodaStream", page => page.On("sodastream.cz") && page.Path("/vyrobniky-perlive-vody/[^/]+/?")),
         new("Kärcher", Karcher.IsProduct, Karcher.Read),
         new("Dyson", Dyson.IsProduct, Dyson.Read),
-        new("Shark a Ninja", SharkNinja.IsProduct, SharkNinja.Read) { Smaller = SharkNinja.Smaller },
+        new("Shark a Ninja", SharkNinja.IsProduct, SharkNinja.Read) { Smaller = SharkNinja.Smaller, Repeats = true },
         new("iRobot", IRobot.IsProduct, IRobot.Read),
         Data("Xiaomi", Xiaomi.IsProduct, Xiaomi.DataAddress, Xiaomi.ReadData),
     ];

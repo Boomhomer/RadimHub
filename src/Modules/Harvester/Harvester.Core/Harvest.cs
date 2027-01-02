@@ -107,9 +107,9 @@ public sealed partial class Harvest
                 }
                 main |= saved.Any(result => result.RequestId == "0" && Saved(result));
                 int copies = 0;
-                if (gallery.Detected && !token.IsCancellationRequested && saved.All(result => result.State != DownloadState.ExistingIdentical))
+                if ((gallery.Detected || site?.Repeats == true) && !token.IsCancellationRequested && saved.All(result => result.State != DownloadState.ExistingIdentical))
                 {
-                    copies = SamePictures.Remove(saved.Where(Saved).Select(result => result.OutputPath).OfType<string>().ToArray(), token);
+                    copies = SamePictures.Remove(saved.Where(Saved).Select(result => result.OutputPath).OfType<string>().ToArray(), site?.Repeats == true, token);
                     next -= copies;
                 }
                 links.Add(new(link, saved.Count(Saved) - copies, pictures.Length - copies, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null) { Source = gallery.Source, Browser = gallery.Browser });

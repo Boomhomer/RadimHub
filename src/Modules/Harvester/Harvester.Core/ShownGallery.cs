@@ -50,8 +50,8 @@ internal static class ShownGallery
             group.Pictures[identity] = (address, size);
         }
         var known = main.Select(Identity).ToHashSet();
-        // The folder of the main picture is a hint only when it is deep enough to belong to one product.
-        var folders = main.Select(address => address.AbsolutePath[..(address.AbsolutePath.LastIndexOf('/') + 1)]).Where(folder => folder.Count(c => c == '/') > 4).ToArray();
+        // The folder of the main picture is a hint only when it is deep enough to belong to one product. Magento names folders by the first letters of the file.
+        var folders = main.Select(address => address.AbsolutePath[..(address.AbsolutePath.LastIndexOf('/') + 1)]).Where(folder => folder.Count(c => c == '/') > 4 && !Regex.IsMatch(folder, "/catalog/product/(?:cache/[^/]+/)?[^/]/[^/]/$", Loose)).ToArray();
         var chosen = groups.Values.Select(group => (Group: group, Trust: group.Order.Any(known.Contains) ? 3 :
                 group.Pictures.Values.Any(picture => folders.Any(folder => picture.Address.AbsolutePath.StartsWith(folder, StringComparison.Ordinal))) ? 2 : group.Marked))
             .Where(item => item.Trust > 0).OrderByDescending(item => item.Group.Order.Count > 1).ThenByDescending(item => item.Trust)

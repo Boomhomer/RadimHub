@@ -45,7 +45,7 @@ public static class GalleryDetection
         var document = Html.Parse(html);
         foreach (var (name, read) in new (string, Func<Uri, IHtmlDocument, List<string>>)[]
             { ("Shoptet", Shoptet), ("WooCommerce", WooCommerce), ("Upgates", Upgates), (html.Contains("webareal", StringComparison.OrdinalIgnoreCase) ? "Webareal" : "Eshop-rychle", Webareal),
-              ("Magento", Magento), ("PrestaShop", PrestaShop), ("OpenCart", OpenCart), ("Webnode", Webnode) })
+              ("Magento", Magento), ("Magento", Hyva), ("PrestaShop", PrestaShop), ("OpenCart", OpenCart), ("Webnode", Webnode) })
             if (read(page, document) is { Count: > 0 } images) return new(name, images);
 
         IReadOnlyList<string> described = Html.ProductImages(page, document, uri => Addresses.Clean(uri));
@@ -89,6 +89,28 @@ public static class GalleryDetection
             .SelectMany(part => (part.Value.Get("mage/gallery/gallery")?.Get("data")).Items())
             .Where(item => item.Get("type")?.Text() is null or "image")
             .Select(item => item.Get("full")?.Text() is { Length: > 0 } full ? full : item.Get("img")?.Text()));
+
+    /// <summary>The Hyvä theme of Magento keeps the gallery in a script and draws it later, so the page itself shows only pictures of other products.</summary>
+    internal static List<string> Hyva(Uri page, IHtmlDocument document)
+    {
+        foreach (var script in document.QuerySelectorAll("script"))
+        {
+            string text = script.TextContent;
+            if (!text.Contains("initGallery", StringComparison.Ordinal) || Regex.Match(text, "\"initialImages\"\\s*:\\s*(?=\\[)") is not { Success: true } start) continue;
+            try
+            {
+                // Only the list is read, the rest of the script is not data.
+                var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(text[(start.Index + start.Length)..]), isFinalBlock: false, default);
+                if (!JsonDocument.TryParseValue(ref reader, out var data)) continue;
+                using (data)
+                    return Collect(page, ((JsonElement?)data.RootElement).Items().Where(item => item.Get("type")?.Text() is null or "image")
+                        .OrderBy(item => item.Get("isMain")?.ValueKind == JsonValueKind.True ? 0 : 1)
+                        .Select(item => item.Get("full")?.Text() is { Length: > 0 } full ? full : item.Get("img")?.Text()));
+            }
+            catch (JsonException) { }
+        }
+        return [];
+    }
 
     private static List<string> PrestaShop(Uri page, IHtmlDocument document)
     {

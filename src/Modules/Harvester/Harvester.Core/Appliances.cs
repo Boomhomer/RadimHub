@@ -32,7 +32,8 @@ internal static class Philips
     }
 
     internal static IReadOnlyList<string> ReadData(Uri page, JsonElement data) => data.Get("code")?.Text() != page.LastPart() ? [] :
-        Makers.Collect(page, data.Get("images").Items().Where(item => item.Get("format")?.Text() == "zoom" && item.Get("imageType")?.Text() is "PRIMARY" or "GALLERY")
+        Makers.Collect(page, data.Get("images").Items().Where(item => item.Get("format")?.Text() == "zoom" && item.Get("imageType")?.Text() is "PRIMARY" or "GALLERY" &&
+                item.Get("mime")?.Text()?.StartsWith("video/", StringComparison.Ordinal) != true)
             .Select(item => item.Get("url")?.Text()), uri => Addresses.Clean(uri));
 }
 
@@ -80,10 +81,11 @@ internal static class IRobot
 {
     internal static bool IsProduct(Uri page) => page.On("irobot.cz", "irobot.sk") && page.Path("/produkt/[^/]+(?:/specifikace)?/?");
 
+    /// <summary>Accessories have one picture. A robot has an advertising page: its picture and the photos of its features, without the overview and the phone with the application.</summary>
     internal static IReadOnlyList<string> Read(Uri page, string html) => Makers.Collect(page, Html.Parse(html)
-        .QuerySelectorAll(".product-spec-layout__c1 img, [class*='gallery' i] img, [class*='gallery' i] a[href]").Where(Makers.Own)
-        .Select(node => node.LocalName == "a" ? node.GetAttribute("href") : Makers.Source(node)), uri => uri.On("irobot.cz", "irobot.sk") &&
-            uri.Path("/app/uploads/.+" + Addresses.Images, RegexOptions.IgnoreCase) ? Addresses.Clean(uri, Regex.Replace(uri.AbsolutePath, @"-\d+x\d+-c-default(?=\.\w+$)", "")) : null);
+        .QuerySelectorAll(".product-spec-layout__c1 img, img.promo__key-media, .media-text img").Where(Makers.Own).Select(Makers.Source), uri => uri.On("irobot.cz", "irobot.sk") &&
+            uri.Path("/app/uploads/.+" + Addresses.Images, RegexOptions.IgnoreCase) && !Regex.IsMatch(uri.AbsolutePath, "summary|alexa|onboarding", RegexOptions.IgnoreCase)
+                ? Addresses.Clean(uri, Regex.Replace(uri.AbsolutePath, @"-(?:\d+x\d+-c-default|790x650)(?=\.\w+$)", "")) : null);
 }
 
 /// <summary>Shops of De'Longhi, Braun, Kenwood and Nutribullet are one system.</summary>
@@ -120,9 +122,8 @@ internal static class GroupeSeb
     internal static bool IsTefal(Uri page) => page.On("tefal.cz", "tefal.sk") && page.Path(@"/p/[^/]+/\d+/?|/[^/.]+-\w*\d\w*[^/.]*/?");
     internal static Func<Uri, bool> IsProduct(params string[] hosts) => page => page.On(hosts) && page.Path(@"/(?:[^/]+/)+p/\d+/?");
 
-    /// <summary>The query asks the shop for a small picture on a white canvas, without it the server gives the original.</summary>
-    internal static IReadOnlyList<string> ReadTefal(Uri page, string html) => Makers.Collect(page, GalleryDetection.FromPage(page, html).Images,
-        uri => Addresses.Clean(uri, query: !uri.AbsolutePath.StartsWith("/media/catalog/", StringComparison.Ordinal)));
+    /// <summary>The query only resizes the picture, without it the server gives the original. Other pictures of the page belong to similar products.</summary>
+    internal static IReadOnlyList<string> ReadTefal(Uri page, string html) => Makers.Collect(page, GalleryDetection.Hyva(page, Html.Parse(html)), uri => Addresses.Clean(uri, query: false));
 
     internal static IReadOnlyList<string> Read(Uri page, string html) => Makers.Collect(page, Html.Parse(html).QuerySelectorAll("#CarouselDetailProductBig img").Select(Makers.Source),
         uri => uri.IdnHost == page.IdnHost && uri.AbsolutePath.StartsWith("/medias/", StringComparison.Ordinal) || uri.IdnHost == "dam.groupeseb.com" ? Addresses.Clean(uri) : null);
