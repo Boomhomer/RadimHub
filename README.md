@@ -20,7 +20,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Heritage | `Archivist` | 1.8.0 | Katalog historických pohlednic a dokumentů |
 | Scribe | `PdfConverter` | 0.2.0 | PDF na obrázky, skládání do PDF a vytažení obrázků z PDF |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
-| Harvester | `Harvester` | 0.2.1 | Stahování produktových obrázků, energetických štítků a infolistů podle tabulky |
+| Harvester | `Harvester` | 0.3.0 | Stahování produktových obrázků, energetických štítků a infolistů podle tabulky |
 
 Karta AddressBook na Domů je zatím neaktivní, označená
 „Připravujeme“. Další plány uvádí [roadmapa](docs/ROADMAP.md), veškerou dokumentaci
@@ -111,7 +111,7 @@ nikoli pouze EXE.
 
 ## Společný obrazový engine
 
-`src/RadimHub.ImageProcessing` obsahuje samostatnou knihovnu 0.5.0 pro
+`src/RadimHub.ImageProcessing` obsahuje samostatnou knihovnu 0.5.1 pro
 8bitové JPG/PNG/WebP/AVIF/TIFF/BMP a statický GIF (16bitové PNG převede na 8 bitů) a dávkový engine s bounded frontou.
 Prism ho eviduje přes TaskService, zabezpečenou inicializaci ImageMagicku sdílí
 také Heritage a Synapse. Výchozí stropy konverze jsou 1 GiB vstupu, 2 GiB výstupu, 250 Mpx

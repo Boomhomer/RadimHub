@@ -1,6 +1,6 @@
 # Harvester 0.3.0 – malé domácí spotřebiče
 
-**Stav:** rozsah a testy Radim schválil 2. 1. 2027. Blok 1 je naprogramovaný, blok 2 proběhl a opravy (blok 3) jsou z větší části hotové, viz oddíl 7. Sloučení a vydání vyžadují samostatný souhlas.
+**Stav:** rozsah a testy Radim schválil 2. 1. 2027. **Vydáno 2. 1. 2027**, viz oddíl 9.
 **Navazuje** na vydanou [verzi 0.2.1](HARVESTER_0_2_1_PLAN.md) a na rozdělení verzí v [plánu 0.2.0](HARVESTER_0_2_0_PLAN.md).
 
 ## 1. Cíl
@@ -105,3 +105,26 @@ Testy bez internetu po opravách 61 z 61, pod Wine i spojení stejných záběr�
 | iRobot 205 a 105: telefon na hlavní fotce | Zůstává, je součástí jediné hlavní fotky, kterou web u produktu má. |
 
 Po opravách v cloudu: Harvester.Tests 61 z 61, ImageProcessing pod Wine 176 ze 181. Zbylých pět jsou zápisy souborů, které Wine neumí a na Windows prošly.
+
+## 9. Vydání 0.3.0 (2. 1. 2027)
+
+Sloučení (PR 24, `55e7ff41`) i vydání schválil Radim 2. 1. 2027. Vydává se **Harvester 0.3.0** a **ImageProcessing 0.5.1**, Shell zůstává 1.6.0.
+
+**Testy na Windows nad `55e7ff41`** (Release celého řešení, 0 upozornění, 0 chyb):
+
+| Sada | Výsledek |
+| --- | --- |
+| `RadimHub.Harvester.Tests` | 61 z 61 |
+| `RadimHub.ImageProcessing.Tests` | 181 z 181 |
+| `RadimHub.ImageDownloading.Tests --checks-only` | 8 z 8 |
+| `RadimHub.ImageBatch.Tests` | 42 z 42 |
+| `RadimHub.Tests --harvester` | 10 z 10 |
+| `RadimHub.Tests --harvester-browser` | 7 ze 7 |
+| `RadimHub.Tests --settings-modernization` | 9 z 9 |
+
+**Živé weby:** napoprvé neodpověděl ani jeden web včas (oba najednou, po 11 s). Po několika minutách povolené opakování prošlo a náhledy byly prohlédnuté:
+
+- **Krups EA913HE0:** hotovo, 10 obrázků, první je fotka kávovaru.
+- **iRobot Roomba 205:** hotovo, 4 obrázky bez piktogramů. Telefon na hlavní fotce zůstává.
+
+**Neověřeno:** plná regrese podle AGENTS.md neproběhla. Moduly, které sdílejí ImageProcessing (Prism, Heritage, Synapse, Memoir, Cookbook a Scribe), nemají s JPEG s daty navíc vlastní zkoušku, kryjí je testy knihovny. Ostatní nové značky se po posledních opravách živě neopakovaly, platí výsledky obou zkoušek v oddílech 7 a 8. Bez podpory zůstává KitchenAid a Roborock.
