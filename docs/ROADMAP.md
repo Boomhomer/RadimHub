@@ -569,6 +569,12 @@ Etapy 0.3.0 až 0.8.0 jsou vydané, následuje 0.9.0. Kompatibilita .xmind zůst
 
 **Nápad do budoucna, neschváleno (z kontroly 0.7.0, 26. 12. 2026):** zápis zotavovací kopie mimo hlavní vlákno. Dnes může aplikaci na okamžik zdržet, na Windows naměřeno 0,2 až 0,7 s ([posouzení](MASTERMIND_0_7_0_PLAN.md#stav-předání)).
 
+**Mastermind – drobné nálezy, neschváleno (z kontroly 0.10.1, 2. 1. 2027):**
+
+- Tab v Osnově nepřidá podtéma, jen přesune fokus na tlačítko „+ Podtéma (Tab)“.
+- Když je zapnuté „Skrýt ostatní“ a přejmenování v Osnově se potvrdí klikem na jiné téma, někdy se místo něj vybere kořen mapy.
+- Při zapnutém „Skrýt ostatní“ není vidět nové téma, které filtru neodpovídá (z kódu).
+
 **Nálezy z kontroly 0.8.0 (30. 12. 2026)**, neopravené, bez termínu:
 
 - Zápis knihovny map občas skončí odepřeným přístupem (`ManagedMaps.WriteLibraryPackAtomic`, `File.Move`), nejspíš když soubor krátce drží jiný program. V testech dvakrát, po zopakování prošly. Stejný kód má 0.7.2.
