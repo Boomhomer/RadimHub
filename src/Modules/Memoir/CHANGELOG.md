@@ -5,7 +5,7 @@
 Opravy chyb, po kterých Memoir přestal ukládat další změny. Formát poznámek (`memoir.json` schéma 4) ani záloh Backup V2 se nemění.
 
 - **Téma s podstránkou v archivu nebo koši:** po odstranění tématu tyto podstránky zůstanou v archivu nebo koši a jdou obnovit jako samostatná témata. Při přesunu do jiného bloku jdou s tématem. Pod jiné téma takové téma vložit nejde a nabídka řekne proč.
-- **Dlouhý Markdown:** import souboru se stovkami odstavců pokračuje na Nástěnce dalším sloupcem místo pozice, kterou nešlo uložit. Obsah, který by nešel uložit, se odmítne ještě před vložením.
+- **Dlouhý Markdown:** import souboru se stovkami odstavců pokračuje na Nástěnce dalším sloupcem místo pozice, kterou nešlo uložit, a delší seznamy a odstavce se na ní nepřekrývají. Obsah, který by nešel uložit, se odmítne ještě před vložením.
 - **Dlouhé názvy:** kopie a obnovená stránka s názvem u hranice 200 znaků dostane zkrácený název i s dovětkem.
 
 ## 0.5.1 – 2027-01-01

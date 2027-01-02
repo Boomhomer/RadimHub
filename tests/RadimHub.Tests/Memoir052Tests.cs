@@ -11,6 +11,7 @@ internal static class Memoir052Tests
         run("Memoir 0.5.2: téma se schovanou podstránkou nejde vložit pod jiné téma", HiddenSubpageBlocksDemotion);
         run("Memoir 0.5.2: obnovení tématu do původního bloku nenechá podstránku bez tématu", RestoreKeepsGroupTogether);
         run("Memoir 0.5.2: dlouhý Markdown jde uložit, pokračuje dalším sloupcem a drží pořadí", LongMarkdownIsValid);
+        run("Memoir 0.5.2: dlouhý import leží na Nástěnce celý vedle sebe i při 150 %", LongMarkdownFitsBoard);
         run("Memoir 0.5.2: kopie a obnovení stránky s dlouhým názvem jdou uložit", LongTitlesStayValid);
     }
 
@@ -127,11 +128,48 @@ internal static class Memoir052Tests
             var notebook = new MemoirNotebook { Name = "A" };
             notebook.Pages.Add(new MemoirPage { Title = result.Title, Mode = PageMode.Board, Modified = DateTimeOffset.Now, Notes = result.Notes });
             MemoirDocument.Validate(new MemoirDocument { Notebooks = [notebook] });
-            Require(result.Notes.Select(n => (n.X, n.Y)).Distinct().Count() == result.Notes.Count, count + ": notes share a place");
+            NothingOverlaps(result.Notes.Select(n => new Rectangle(n.X, n.Y, n.Width, n.Height)), count + " paragraphs");
+            // A screen at 200 %, for the usual length also with the zoom of 150 %.
+            Require(result.Notes.Max(n => Math.Max(n.Y + n.Height, n.X + n.Width)) * (count > 1000 ? 2 : 3) < short.MaxValue, count + ": Windows cannot place the last notes");
             Require(result.Notes.Where(n => n.Text.Length > 0).Select(n => n.Text).SequenceEqual(Enumerable.Range(1, count).Select(i => $"Odstavec {i}")), count + ": order or content differs");
             Require((result.Notes.Max(n => n.X) > 24) == (count > 10), count + ": columns");
         }
     }
+
+    private static void NothingOverlaps(IEnumerable<Rectangle> places, string what)
+    {
+        Rectangle[] all = [.. places];
+        for (int i = 0; i < all.Length; i++)
+            for (int j = i + 1; j < all.Length; j++)
+                Require(!all[i].IntersectsWith(all[j]), $"{what}: {i} {all[i]} lies over {j} {all[j]}");
+    }
+
+    /// <summary>The real controls: the saved places alone do not show that Windows moved a far control elsewhere.</summary>
+    private static void LongMarkdownFitsBoard() => WithFolder(root =>
+    {
+        // Links and a checklist with more items than fit the usual step.
+        List<MemoirNote> notes = MemoirMarkdown.ParseMarkdown(string.Join("\n\n", Enumerable.Range(1, 650).Select(i => i == 5
+            ? string.Join('\n', Enumerable.Range(1, 12).Select(item => "- [ ] položka " + item)) : $"[Odkaz {i}](https://example.com/{i})"))).Notes;
+        var notebook = new MemoirNotebook { Name = "A" };
+        notebook.Pages.Add(new MemoirPage { Title = "Dlouhá", Mode = PageMode.Board, Modified = DateTimeOffset.Now, Notes = notes });
+        var store = new MemoirStore(root);
+        store.Load();
+        Require(store.Save(new MemoirDocument { Notebooks = [notebook] }, out string? error), "seed: " + error);
+        using var form = new Form { Size = new Size(1000, 700) };
+        using var ws = new MemoirWorkspace(root) { Dock = DockStyle.Fill };
+        form.Controls.Add(ws);
+        form.Show();
+        Application.DoEvents();
+        ws.OpenPage(ws.Document.Notebooks[0].Pages[0]);
+        foreach (int percent in new[] { 100, 150 })
+        {
+            ws.SetZoom(percent);
+            Application.DoEvents();
+            Require(ws.Blocks.Count == notes.Count, "blocks: " + ws.Blocks.Count);
+            Require(ws.Blocks.All(block => block.Bottom < short.MaxValue && block.Right < short.MaxValue), percent + " %: a note is beyond the reach of Windows");
+            NothingOverlaps(ws.Blocks.Select(block => block.Bounds), percent + " %");
+        }
+    });
 
     private static void LongTitlesStayValid()
     {
