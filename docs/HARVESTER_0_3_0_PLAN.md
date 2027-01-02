@@ -127,4 +127,6 @@ Sloučení (PR 24, `55e7ff41`) i vydání schválil Radim 2. 1. 2027. Vydává s
 - **Krups EA913HE0:** hotovo, 10 obrázků, první je fotka kávovaru.
 - **iRobot Roomba 205:** hotovo, 4 obrázky bez piktogramů. Telefon na hlavní fotce zůstává.
 
+**Sestavení k vydání:** `artifacts/current` nahrazeno 2. 1. 2027 sestavením z `main` (`a863f7f`), všech 322 souborů je podle SHA-256 shodných s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty a hlásí `Aktivní modul Harvester, verze 0.3.0`. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
+
 **Neověřeno:** plná regrese podle AGENTS.md neproběhla. Moduly, které sdílejí ImageProcessing (Prism, Heritage, Synapse, Memoir, Cookbook a Scribe), nemají s JPEG s daty navíc vlastní zkoušku, kryjí je testy knihovny. Ostatní nové značky se po posledních opravách živě neopakovaly, platí výsledky obou zkoušek v oddílech 7 a 8. Bez podpory zůstává KitchenAid a Roborock.
