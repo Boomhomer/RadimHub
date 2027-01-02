@@ -1,6 +1,6 @@
 # Harvester 0.4.0 – výběr fotek před uložením
 
-**Stav:** rozsah a testy Radim schválil 2. 1. 2027, nic není naprogramované. Začne až po vydání [0.3.0](HARVESTER_0_3_0_PLAN.md). Sloučení a vydání vyžadují samostatný souhlas.
+**Stav:** rozsah a testy Radim schválil 2. 1. 2027, verze je naprogramovaná a zkontrolovaná na Windows, viz oddíl 7. Zbývá souhlas se sloučením a vydáním. Navazuje na vydanou [0.3.0](HARVESTER_0_3_0_PLAN.md). Sloučení a vydání vyžadují samostatný souhlas.
 
 ## 1. Jde to?
 
@@ -62,4 +62,26 @@ Výběr fotek jde před černou techniku, která se posouvá na 0.5.0 a potřebu
 
 ## 7. Stav předání
 
-Hotový je jen plán a náčrty okna, které nejsou v repozitáři. Další krok po vydání 0.3.0: vrátit z ukládání seznam souborů každého produktu a připravit pracovní složku, potom okno.
+**2. 1. 2027, naprogramováno v cloudu.** Jádro výběru je v `Harvester.Core/Picking.cs`, galerie a velký náhled v `Harvester.Module/UI/PickControls.cs`. Společné části se nezměnily.
+
+- **Pracovní složka** je `Modules/Harvester/Vyber` v datech aplikace. Záloha ji neobsahuje.
+- **Rozměry** pod fotkou jsou rozměry ukládaného souboru, tedy po oříznutí a zmenšení na nejvýš 1000 px.
+- **Tlačítka:** ve velkém náhledu je „Nebrat“ nebo „Vybrat“ podle stavu fotky.
+- **Změněný produkt:** když se produktu přidá odkaz nebo se změní číslo EPREL, jeho výběr zanikne a fotky se načtou znovu.
+- **Opakované načtení** pozná stejné fotky podle obsahu a výběr u nich zachová.
+
+| Kontrola | Výsledek |
+| --- | --- |
+| Harvester.Tests bez internetu | 69 z 69, z toho 8 nových (test stejných záběrů se mimo Windows přeskakuje) |
+| `--harvester` pod Wine | 12 z 12, z toho 2 nové; přístupová práva zálohy jsou tam pro test vypnutá |
+| Vzhled | tmavý a světlý motiv, běžné a nejmenší okno, 150 % |
+
+**2. 1. 2027, kontrola na Windows prošla.** Harvester.Tests 69 z 69, `--harvester` 12 z 12, po opravách znovu. Skutečné weby: 13 produktů od 12 značek, 12 načtených za 48 s, neexistující adresa skončila chybou 404.
+
+- **Uložení:** 106 souborů přesně podle výběru, bez výběru všech 114. Pracovní složka se po uložení vyčistí.
+- **Opravy (58967cf):** po znovuotevření se otevře první produkt. Text po uložení správně říká, že se nedokončené produkty vracejí do výběru.
+- **Měření:** galerie se ukáže za 0,04 až 0,37 s, paměť vzrostla o 11 MB, pracovní složka zabere asi 1 MB na produkt.
+- **Černý kontrastní motiv** je čitelný.
+
+**Neověřeno:** opakované načtení, které napodruhé uspěje, na živém webu, tabulka se stovkami produktů a světlé kontrastní motivy.
+**Na později:** nabídka pravého tlačítka a nabídka Nastavení jsou v tmavém motivu bílé.

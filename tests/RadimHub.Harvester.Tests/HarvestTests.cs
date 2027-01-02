@@ -109,6 +109,7 @@ internal static partial class Program
     {
         internal List<(string Folder, ImageDownloadRequest Request)> Requests { get; } = [];
         internal Func<ImageDownloadRequest, Task>? Before { get; init; }
+        internal bool Paths { get; init; }
 
         internal async Task<IReadOnlyList<ImageDownloadResult>> SaveAsync(IReadOnlyList<ImageDownloadRequest> requests, string folder, ImageConversionOptions conversion, CancellationToken token)
         {
@@ -118,7 +119,7 @@ internal static partial class Program
                 if (Before != null) await Before(request);
                 var (state, text) = token.IsCancellationRequested ? (DownloadState.Canceled, "BatchCanceled") : answer?.Invoke(request) ?? (DownloadState.Completed, null);
                 lock (Requests) Requests.Add((folder, request));
-                results.Add(new(request.Id, request.Identifiers, null, request.Role, request.GalleryOrdinal ?? 0, request.Url, state, null, null, null, null, null, 1, default, new(), null, text));
+                results.Add(new(request.Id, request.Identifiers, null, request.Role, request.GalleryOrdinal ?? 0, request.Url, state, null, null, null, null, Paths ? Path.Combine(folder, $"{request.Identifiers.Sku}_{request.Id}.jpg") : null, 1, default, new(), null, text));
             }
             return results;
         }

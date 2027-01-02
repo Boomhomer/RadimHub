@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using RadimHub.FileNaming;
 using RadimHub.ImageDownloading;
@@ -22,6 +23,16 @@ public sealed record ProductResult(string Code, ProductState State, string Text,
 {
     public string? Label { get; init; }
     public string? Sheet { get; init; }
+    /// <summary>The pictures went through the choice before saving, so a repeat leads to the choice again.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Picked { get; init; }
+    /// <summary>Saved pictures in gallery order and the documents, only for the choice right after the download.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Files { get; init; } = [];
+    [JsonIgnore]
+    public string? LabelFile { get; init; }
+    [JsonIgnore]
+    public string? SheetFile { get; init; }
     public bool Repeat => State is ProductState.Partial or ProductState.Failed or ProductState.Canceled;
 }
 
@@ -34,6 +45,7 @@ public sealed partial class Harvest
     internal delegate Task<IReadOnlyList<ImageDownloadResult>> SavePictures(IReadOnlyList<ImageDownloadRequest> requests, string folder, ImageConversionOptions conversion, CancellationToken token);
 
     private const int AtOnce = 3;
+    internal const string LabelFolder = "el_stitky", SheetFolder = "infolisty";
     private static readonly ImageNamingOptions Naming = new("{SKU}");
     private readonly DocumentDownloader _documents;
     private readonly GalleryReader _galleries;
@@ -50,7 +62,10 @@ public sealed partial class Harvest
         now.ToString("yyyy_MM_dd", CultureInfo.InvariantCulture), now.ToString("HH-mm-ss", CultureInfo.InvariantCulture));
 
     /// <summary>File name of a product without the number and the extension.</summary>
-    public static string Stem(string code) => new ImageNamePlanner(Naming).Plan(new(Sku: Regex.Replace(code.Trim(), @"[\\/:*?""<>| ]", "_")), null, ImageRole.Main, 1, true).Stem;
+    public static string Stem(string code) => Stem(code, 0);
+    /// <summary>The same with the number of the picture; zero is the main one.</summary>
+    internal static string Stem(string code, int number) => new ImageNamePlanner(Naming).Plan(new(Sku: Regex.Replace(code.Trim(), @"[\\/:*?""<>| ]", "_")), null,
+        number == 0 ? ImageRole.Main : ImageRole.Gallery, Math.Max(1, number), true).Stem;
 
     public async Task<HarvestResult> RunAsync(IReadOnlyList<HarvestProduct> products, string folder, IProgress<HarvestProgress>? progress = null, CancellationToken cancellation = default)
     {
@@ -70,7 +85,8 @@ public sealed partial class Harvest
     private async Task<ProductResult> ProductAsync(HarvestProduct product, int index, string folder, IProgress<HarvestProgress>? progress, CancellationToken token)
     {
         var links = new List<LinkResult>();
-        string? label = null, sheet = null;
+        var files = new List<string>();
+        string? label = null, sheet = null, labelFile = null, sheetFile = null;
         bool main = false, canceled = token.IsCancellationRequested;
         var valid = product.Links.Where(link => ProductList.Kind(link) != LinkKind.Invalid).ToArray();
         try
@@ -112,15 +128,19 @@ public sealed partial class Harvest
                     copies = SamePictures.Remove(saved.Where(Saved).Select(result => result.OutputPath).OfType<string>().ToArray(), site?.Repeats == true, token);
                     next -= copies;
                 }
+                files.AddRange(saved.Where(Saved).Select(result => result.OutputPath).OfType<string>().SkipLast(copies)); // the copies give their names up from the end
                 links.Add(new(link, saved.Count(Saved) - copies, pictures.Length - copies, gallery.Detected, saved.FirstOrDefault(result => !Saved(result)) is { } bad ? Reason(bad.Diagnostic) : null) { Source = gallery.Source, Browser = gallery.Browser });
                 token.ThrowIfCancellationRequested();
             }
             if (product.Eprel is { } number)
             {
                 progress?.Report(new(index, ProductState.Downloading, "dokumenty EPREL"));
-                var picture = (await _save([Request(product.Code, Eprel.LabelAddress(number), 0, null)], Path.Combine(folder, "el_stitky"), ImageConversionPresets.EnergyLabel, token).ConfigureAwait(false))[0];
+                var picture = (await _save([Request(product.Code, Eprel.LabelAddress(number), 0, null)], Path.Combine(folder, LabelFolder), ImageConversionPresets.EnergyLabel, token).ConfigureAwait(false))[0];
                 label = Saved(picture) ? "" : Reason(picture.Diagnostic);
-                sheet = await SheetAsync(number, Path.Combine(folder, "infolisty", Stem(product.Code) + ".pdf"), token).ConfigureAwait(false);
+                labelFile = Saved(picture) ? picture.OutputPath : null;
+                string path = Path.Combine(folder, SheetFolder, Stem(product.Code) + ".pdf");
+                sheet = await SheetAsync(number, path, token).ConfigureAwait(false);
+                sheetFile = sheet.Length == 0 ? path : null;
                 token.ThrowIfCancellationRequested();
             }
 
@@ -130,12 +150,12 @@ public sealed partial class Harvest
         catch (OperationCanceledException) when (token.IsCancellationRequested) { canceled = true; }
         catch (ArgumentException error) { links.Add(new("", 0, 0, false, "Název souboru nejde vytvořit: " + error.Message)); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { links.Add(new("", 0, 0, false, "Soubor nejde uložit: " + error.Message)); }
-        return Evaluate(product, links, label, sheet, valid.Length > 0 && !main, canceled);
+        return Evaluate(product, links, label, sheet, valid.Length > 0 && !main, canceled, links.Sum(link => link.Saved)) with { Files = files, LabelFile = labelFile, SheetFile = sheetFile };
     }
 
-    private static ProductResult Evaluate(HarvestProduct product, List<LinkResult> links, string? label, string? sheet, bool mainMissing, bool canceled)
+    /// <summary>Without the check the note about the automatic detection is left out, because the user has seen the pictures.</summary>
+    internal static ProductResult Evaluate(HarvestProduct product, IReadOnlyList<LinkResult> links, string? label, string? sheet, bool mainMissing, bool canceled, int saved, bool check = true)
     {
-        int saved = links.Sum(link => link.Saved);
         var good = new List<string>();
         var bad = new List<string>();
         if (saved > 0) good.Add(saved + (saved == 1 ? " obrázek" : saved < 5 ? " obrázky" : " obrázků"));
@@ -146,8 +166,8 @@ public sealed partial class Harvest
         if (mainMissing && !canceled) bad.Insert(0, "Chybí hlavní obrázek");
         var state = canceled ? ProductState.Canceled : bad.Count == 0 ? ProductState.Done : good.Count == 0 ? ProductState.Failed : ProductState.Partial;
         if (canceled) bad = ["Zrušeno"];
-        var sources = links.Where(link => link.Saved > 0).Select(link => link.Source).OfType<string>().Distinct().ToArray();
-        string text = string.Join(", ", good) + (sources.Length > 0 ? " · " + string.Join(", ", sources) : "") + (links.Any(link => link.Browser && link.Saved > 0) ? " · přes prohlížeč" : "") + (good.Count > 0 && bad.Count > 0 ? " · " : "") + string.Join(" · ", bad) + (links.Any(link => link.Detected && link.Saved > 0) ? " · nalezeno automaticky, zkontroluj" : "");
+        var sources = links.Where(link => saved > 0 && link.Saved > 0).Select(link => link.Source).OfType<string>().Distinct().ToArray();
+        string text = string.Join(", ", good) + (sources.Length > 0 ? " · " + string.Join(", ", sources) : "") + (links.Any(link => link.Browser && link.Saved > 0) ? " · přes prohlížeč" : "") + (good.Count > 0 && bad.Count > 0 ? " · " : "") + string.Join(" · ", bad) + (check && saved > 0 && links.Any(link => link.Detected && link.Saved > 0) ? " · nalezeno automaticky, zkontroluj" : "");
         return new(product.Code, state, text, links, mainMissing) { Label = label, Sheet = sheet };
     }
 

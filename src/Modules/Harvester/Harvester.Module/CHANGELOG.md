@@ -1,5 +1,13 @@
 # Harvester
 
+## 0.4.0 – 2027-01-02
+
+- Výběr fotek před uložením: po načtení se vedle seznamu ukáže galerie produktu a uloží se jen vybrané fotky. Na začátku je vybrané všechno.
+- Hlavní fotku jde změnit, názvy souborů se přečíslují bez mezer. Dvojklik otevře velký náhled, galerie se dá ovládat i klávesnicí.
+- Hotové produkty jde prohlížet, zatímco se ostatní načítají. Rozdělaný výběr přečká zavření aplikace.
+- „Zkusit znovu“ načte nepovedené produkty do stejného výběru.
+- „Stáhnout bez výběru“ ukládá všechno rovnou jako dosud.
+
 ## 0.3.0 – 2027-01-02
 
 - Nové značky malých spotřebičů: Braun, De'Longhi, Dyson, iRobot, Kärcher, Kenwood, Krups, Nutribullet, Philips, Rowenta, Russell Hobbs, Sage, Sencor, Shark a Ninja, SodaStream, Tefal, Tesla a Xiaomi. Jejich výsledek nemá poznámku ke kontrole.

@@ -32,6 +32,8 @@ internal static class HarvesterWindowTests
         Ui("cancel, a refused close and restore, the end of the application", CancelAndClose);
         Ui("a failed start keeps the previous results", FailedStart);
         Ui("backup and restore without results", BackupRoundTrip);
+        Ui("the choice of pictures: gallery, main picture, large preview, saving", Choice);
+        Ui("the choice survives a restart, a cancel and a repeat", ChoiceStored);
         Ui("the check of the supported webs", () => SiteCheck(screenshots));
         Ui("layout at common and minimum size", () => Layout(screenshots, 1));
         Ui("layout at 150 % scale", () => Layout(screenshots, 1.5f));
@@ -92,6 +94,39 @@ internal static class HarvesterWindowTests
         public readonly ManualResetEventSlim Gate = new(true);
         public int Free = int.MaxValue; // products finished before the gate
 
+        public bool Pictures; // real files for the choice
+        private static readonly Size[] Shapes = [new(1000, 1000), new(620, 1000), new(1000, 700), new(1000, 380), new(300, 300), new(900, 1000), new(1000, 1000)];
+
+        private static ProductResult Draw(ProductResult result, string folder, bool eprel)
+        {
+            var files = new List<string>();
+            int seed = int.TryParse(result.Code, out int number) ? number : 7;
+            Directory.CreateDirectory(folder);
+            for (int i = 0; i < result.Links.Sum(link => link.Saved); i++)
+            {
+                var size = Shapes[i % Shapes.Length];
+                using var image = new Bitmap(size.Width, size.Height);
+                using (var g = Graphics.FromImage(image))
+                {
+                    g.Clear(Color.White);
+                    using var body = new SolidBrush(Color.FromArgb(90 + seed * 31 % 130, 110 + i * 17 % 120, 150));
+                    g.FillRectangle(body, size.Width / 8, size.Height / 10, size.Width * 3 / 4, size.Height * 4 / 5);
+                    g.FillEllipse(Brushes.White, size.Width / 3, size.Height / 3, size.Width / 3, size.Width / 3);
+                }
+                files.Add(Path.Combine(folder, result.Code + (i == 0 ? "" : "_" + i) + ".jpg"));
+                image.Save(files[^1], ImageFormat.Jpeg);
+            }
+            string? Document(string under, string name)
+            {
+                if (!eprel) return null;
+                string path = Path.Combine(folder, under, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, under);
+                return path;
+            }
+            return result with { Files = files, Label = eprel ? "" : null, Sheet = eprel ? "" : null, LabelFile = Document("el_stitky", result.Code + ".jpg"), SheetFile = Document("infolisty", result.Code + ".pdf") };
+        }
+
         public IReadOnlyDictionary<string, string>? Samples;
         public bool Canceled;
 
@@ -126,7 +161,8 @@ internal static class HarvesterWindowTests
                 while (i >= Free && !Gate.IsSet && !token.IsCancellationRequested) await Task.Delay(5, CancellationToken.None).ConfigureAwait(false);
                 string code = products[i].Code;
                 var result = token.IsCancellationRequested ? new(code, ProductState.Canceled, "Zrušeno", [], false) : Answer?.Invoke(code) ??
-                    new ProductResult(code, ProductState.Done, "7 obrázků" + (products[i].Eprel != null ? ", štítek, infolist" : "") + (code == "0012101" ? " · nalezeno automaticky, zkontroluj" : ""), [new(products[i].Links[0], 7, 7, false, null)], false) { Label = "", Sheet = "" };
+                    new ProductResult(code, ProductState.Done, "7 obrázků" + (products[i].Eprel != null ? ", štítek, infolist" : "") + (code == "0012101" ? " · nalezeno automaticky, zkontroluj" : ""), [new(products[i].Links[0], 7, 7, code == "0012101", null)], false) { Label = "", Sheet = "" };
+                if (Pictures) result = Draw(result, folder, products[i].Eprel != null && !token.IsCancellationRequested);
                 results.Add(result);
                 progress.Report(new(i, result.State, result.Text, result));
             }
@@ -143,7 +179,7 @@ internal static class HarvesterWindowTests
         using var session = new Session(temp.Root);
         var home = All(session.Form).OfType<HubHome>().Single();
         var card = home.Cards.Single(c => c.Module.Id == HarvesterModule.Id);
-        Check(card.Module is { Name: "Harvester", Version: "0.3.0" } && home.PlannedCards.All(c => c.Module.Id != HarvesterModule.Id), "module info");
+        Check(card.Module is { Name: "Harvester", Version: "0.4.0" } && home.PlannedCards.All(c => c.Module.Id != HarvesterModule.Id), "module info");
         Check(card.VisualProfile.Artwork == ModuleArtwork.Crate && card.VisualProfile.Accent == Color.FromArgb(0xE3, 0xCF, 0x1F) && card.VisualProfile.LightAccent == Color.FromArgb(0x75, 0x69, 0x00), "identity");
         var view = Open(session);
         Check(Primary(view) == "Vložit tabulku" && Named<Label>(view, "HarvesterEmpty").Visible && !Named<FluentButton>(view, "HarvesterStep2").Enabled && !Named<FluentButton>(view, "HarvesterClear").Visible, "empty state");
@@ -157,7 +193,7 @@ internal static class HarvesterWindowTests
         using var session = new Session(temp.Root);
         var view = Open(session);
         view.Paste(null, Table);
-        Check(Count(view) == 9 && Primary(view) == "Stáhnout 8 produktů", $"{Count(view)} {Primary(view)}");
+        Check(Count(view) == 9 && Primary(view) == "Načíst fotky (8)", $"{Count(view)} {Primary(view)}");
         Check(Row(view, 0).SequenceEqual(["0012045", "1284551", "bosch-home.com, …", "V pořádku"]) && Row(view, 2)[3] == "Spojeno z více řádků (2)" && Row(view, 3)[1] == "EPREL 12A" &&
             Row(view, 3)[2] == "obrazek.jpg" && Row(view, 4)[1] == "1290013 / 1290044" && Row(view, 6)[2] == "–", string.Join("|", Row(view, 0)) + string.Join("|", Row(view, 4)));
         foreach (var (name, count) in new[] { ("All", 9), ("Choice", 1), ("Warning", 3), ("Ready", 4), ("Skipped", 1) })
@@ -193,7 +229,7 @@ internal static class HarvesterWindowTests
             var view = Open(session);
             view.SetOutput(output);
             view.Paste(null, Table);
-            Click(view, "HarvesterPrimary");
+            Click(view, "HarvesterDirect");
             Pump(() => !view.IsRunning, "download");
         }
         string file = "";
@@ -202,7 +238,7 @@ internal static class HarvesterWindowTests
             var view = Open(session);
             Check(Count(view) == 8 && Row(view, 1)[3] == "Částečně" && Primary(view) == "Zkusit znovu 1 produkt" && view.LastFolder!.StartsWith(output), "after restart: " + Primary(view));
             Click(view, "HarvesterStep2");
-            Check(Count(view) == 9 && Primary(view) == "Stáhnout 8 produktů", "back to the check");
+            Check(Count(view) == 9 && Primary(view) == "Načíst fotky (8)", "back to the check");
             file = HarvesterServices.PathOf(session.Data);
         }
         File.WriteAllText(file, "{ poškozeno");
@@ -224,7 +260,7 @@ internal static class HarvesterWindowTests
         var view = Open(session);
         view.SetOutput(temp.Root);
         view.Paste(null, Table);
-        Click(view, "HarvesterPrimary");
+        Click(view, "HarvesterDirect");
         Pump(() => !view.IsRunning, "download");
         Check(runner.Runs[0].Codes.Length == 8 && !runner.Runs[0].Codes.Contains("0012090") && Directory.Exists(view.LastFolder) && view.LastFolder == runner.Runs[0].Folder, "the skipped product was downloaded");
         Check(Count(view) == 8 && Row(view, 0).SequenceEqual(["0012045", "1284551", "2", "Hotovo", "7 obrázků, štítek, infolist"]) && Primary(view) == "Zkusit znovu 2 produkty", string.Join("|", Row(view, 0)) + Primary(view));
@@ -250,7 +286,7 @@ internal static class HarvesterWindowTests
             var view = Open(session);
             view.SetOutput(temp.Root);
             view.Paste(null, Table);
-            Click(view, "HarvesterPrimary");
+            Click(view, "HarvesterDirect");
             Pump(() => Named<FilterItem>(view, "HarvesterFilterDone").Count == 2, "two products");
             Check(view.IsRunning && view.DetailText == "Staženo 2 z 8 produktů" && Named<HarvestBar>(view, "HarvesterProgress") is { Visible: true, Value: .25 } && !Named<FluentButton>(view, "HarvesterPrimary").Visible, view.DetailText);
             view.Paste(null, "X\t\thttps://example.org/a.jpg\n");
@@ -266,6 +302,119 @@ internal static class HarvesterWindowTests
         finally { session.Dispose(); } // the end of the application cancels the download
     }
 
+    private static void Key(Control control, Keys key)
+    {
+        var message = Message.Create(control.Handle, 0x0100, (nint)(key & Keys.KeyCode), 0);
+        if (control.PreProcessMessage(ref message)) return;
+        typeof(Control).GetMethod("OnKeyDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(control, [new KeyEventArgs(key)]);
+        Application.DoEvents();
+    }
+
+    private static ProductResult Missing(string code) => new(code, ProductState.Failed, "stránka nenalezena (HTTP 404)", [new("https://example.org/obrazek.jpg", 0, 0, false, "stránka nenalezena (HTTP 404)")], true);
+
+    private static void Choice()
+    {
+        using var temp = new TestDirectory();
+        using var session = new Session(temp.Root);
+        session.Runner.Pictures = true;
+        session.Runner.Answer = code => code == "0012060" ? Missing(code) : null!;
+        var view = Open(session);
+        view.SetOutput(Path.Combine(temp.Root, "výstup"));
+        view.Paste(null, Table);
+        Click(view, "HarvesterPrimary");
+        Pump(() => !view.IsRunning, "load");
+        var grid = Named<PictureGrid>(view, "HarvesterPictures");
+        var panel = Named<PickPanel>(view, "HarvesterPick");
+        var large = Named<PictureView>(view, "HarvesterView");
+        Check(!Directory.Exists(Path.Combine(temp.Root, "výstup")), "something was saved before the choice");
+        Check(Count(view) == 8 && Primary(view) == "Uložit 7 produktů" && Named<FluentButton>(view, "HarvesterQuiet").Text == "Zkusit znovu 1 produkt" && panel.Info.StartsWith("7 z 7 obrázků"), Primary(view) + panel.Info);
+        Pump(() => grid.Loaded, "thumbnails");
+        Check(Enumerable.Range(0, 7).All(i => grid.Thumbnail(i) != null) && panel.Documents == "EPREL 1284551: štítek a infolist se uloží", panel.Documents);
+
+        grid.Focus();
+        Key(grid, Keys.Space);
+        Check(Row(view, 0)[1] == "6 z 7", Row(view, 0)[1]);
+        Key(grid, Keys.Right);
+        Key(grid, Keys.Right);
+        Key(grid, Keys.Enter);
+        Check(large is { Visible: true, Index: 2 }, "the large preview did not open");
+        Click(view, "HarvesterViewMain");
+        Key(large, Keys.Right);
+        Click(view, "HarvesterViewChoose");
+        Check(large.Index == 3 && Row(view, 0)[1] == "5 z 7" && Named<FluentButton>(view, "HarvesterViewChoose").Text == "Vybrat", "the choice in the large preview " + Row(view, 0)[1]);
+        Key(large, Keys.Escape);
+        Check(!large.Visible && grid.Current == 3 && grid.AccessibleDescription!.Contains("nebrat"), "closed preview: " + grid.AccessibleDescription);
+        Check(Named<FilterItem>(view, "HarvesterFilterOpen").Count == 7 && Named<FilterItem>(view, "HarvesterFilterBroken").Count == 1, "filters");
+
+        Click(view, "HarvesterPickNext");
+        Check(Row(view, 0)[2] == "Prohlédnuto" && panel.AccessibleName!.StartsWith("0012046") && Named<FilterItem>(view, "HarvesterFilterSeen").Count == 1, "next product: " + panel.AccessibleName);
+        Click(view, "HarvesterPickNone");
+        Check(Row(view, 1)[1] == "0 z 7" && Primary(view) == "Uložit 7 produktů", "documents alone are saved too: " + Primary(view));
+        Click(view, "HarvesterFilterBroken");
+        Check(Count(view) == 1 && Row(view, 0)[2].StartsWith("stránka nenalezena") && !grid.Visible, "failed product");
+        Click(view, "HarvesterFilterAll");
+
+        Click(view, "HarvesterPrimary");
+        Pump(() => !view.IsRunning, "save");
+        string[] names = [.. Directory.GetFiles(view.LastFolder!).Select(path => Path.GetFileName(path)).Where(name => name.StartsWith("0012045") || name.StartsWith("0012046")).Order(StringComparer.Ordinal)];
+        Check(names.SequenceEqual(["0012045.jpg", "0012045_1.jpg", "0012045_2.jpg", "0012045_3.jpg", "0012045_4.jpg"]), string.Join(' ', names));
+        using (var main = Image.FromFile(Path.Combine(view.LastFolder!, "0012045.jpg"))) Check(main.Size == new Size(1000, 700), "another main picture: " + main.Size);
+        Check(Directory.GetFiles(Path.Combine(view.LastFolder!, "el_stitky")).Length == 4 && File.Exists(Path.Combine(view.LastFolder!, "infolisty", "0012046.pdf")), "documents");
+        Check(Count(view) == 8 && Row(view, 0)[4] == "5 obrázků, štítek, infolist" && Row(view, 1)[4] == "štítek, infolist" && Row(view, 3)[3] == "Chyba" && Row(view, 7)[4].EndsWith("zkontroluj"), string.Join('|', Row(view, 7)));
+        Check(Directory.GetDirectories(Path.Combine(session.Data, "Vyber")).Length == 0 && !Named<FluentButton>(view, "HarvesterStep3").Enabled, "the working folder stayed");
+        Check(view.DetailText.EndsWith("načtou znovu do výběru."), view.DetailText);
+        session.Runner.Answer = null;
+        Click(view, "HarvesterPrimary"); // the unfinished products go to the choice again
+        Pump(() => !view.IsRunning, "repeat");
+        Check(Count(view) == 2 && Primary(view) == "Uložit 2 produkty" && session.Runner.Runs[1].Codes.SequenceEqual(["0012060", "0012071"]), Primary(view));
+    }
+
+    private static void ChoiceStored()
+    {
+        using var temp = new TestDirectory();
+        string output = Path.Combine(temp.Root, "výstup");
+        using (var session = new Session(temp.Root))
+        {
+            (session.Runner.Pictures, session.Runner.Free) = (true, 2);
+            session.Runner.Gate.Reset();
+            var view = Open(session);
+            view.SetOutput(output);
+            view.Paste(null, Table);
+            Click(view, "HarvesterPrimary");
+            Pump(() => Named<FilterItem>(view, "HarvesterFilterOpen").Count == 2, "two products");
+            Check(view.IsRunning && view.DetailText == "Načteno 2 z 8 produktů" && Row(view, 2)[2] == "Načítá se" && Row(view, 7)[2] == "Čeká", view.DetailText);
+            Click(view, "HarvesterPickNone"); // choosing works while the rest is loading
+            var grid = Named<PictureGrid>(view, "HarvesterPictures");
+            grid.Focus();
+            Key(grid, Keys.End);
+            Key(grid, Keys.Space);
+            Click(view, "HarvesterCancel");
+            Pump(() => !view.IsRunning, "cancel");
+            Check(Row(view, 0)[1] == "1 z 7" && Row(view, 7)[2] == "Zrušeno" && Primary(view) == "Uložit 2 produkty", string.Join('|', Row(view, 7)) + Primary(view));
+        }
+        using (var session = new Session(temp.Root))
+        {
+            session.Runner.Pictures = true;
+            var view = Open(session);
+            Check(Count(view) == 8 && Row(view, 0)[1] == "1 z 7" && Primary(view) == "Uložit 2 produkty", "after restart: " + Primary(view));
+            Check(Named<PictureGrid>(view, "HarvesterPictures").Visible && Named<ListView>(view, "HarvesterProducts").SelectedIndices is [0], "no product is open after restart");
+            Click(view, "HarvesterQuiet");
+            Pump(() => !view.IsRunning, "repeat");
+            Check(session.Runner.Runs[0].Codes.Length == 6 && Row(view, 0)[1] == "1 z 7" && Row(view, 7)[1] == "7 z 7" && Primary(view) == "Uložit 8 produktů", Primary(view));
+            Click(view, "HarvesterStep2");
+            Check(Primary(view) == "Pokračovat ve výběru" && !Named<FluentButton>(view, "HarvesterDirect").Visible, Primary(view));
+            File.WriteAllText(output, "x"); // the output folder cannot be made
+            Click(view, "HarvesterPrimary");
+            Click(view, "HarvesterPrimary");
+            Pump(() => !view.IsRunning, "failed save");
+            Check(Count(view) == 8 && view.DetailText.StartsWith("Výstupní složku nelze použít.") && Primary(view) == "Uložit 8 produktů", view.DetailText);
+            File.Delete(output);
+            Click(view, "HarvesterPrimary");
+            Pump(() => !view.IsRunning, "save");
+            Check(Directory.GetFiles(view.LastFolder!, "0012045*").Length == 1 && Directory.GetFiles(view.LastFolder!, "0012046*").Length == 7, "saved files");
+        }
+    }
+
     private static void FailedStart()
     {
         using var temp = new TestDirectory();
@@ -273,14 +422,14 @@ internal static class HarvesterWindowTests
         var view = Open(session);
         view.SetOutput(temp.Root);
         view.Paste(null, Table);
-        Click(view, "HarvesterPrimary");
+        Click(view, "HarvesterDirect");
         Pump(() => !view.IsRunning, "download");
         string? folder = view.LastFolder;
         string file = Path.Combine(temp.Root, "soubor");
         File.WriteAllText(file, "x");
         view.SetOutput(file);
         Click(view, "HarvesterStep2");
-        Click(view, "HarvesterPrimary");
+        Click(view, "HarvesterDirect");
         Pump(() => !view.IsRunning, "failed start");
         Check(view.DetailText.StartsWith("Výstupní složku nelze použít.") && Row(view, 0)[3] == "Hotovo" && view.LastFolder == folder && session.Runner.Runs.Count == 1, view.DetailText);
     }
@@ -318,7 +467,7 @@ internal static class HarvesterWindowTests
             var view = Open(session);
             view.SetOutput(temp.Root);
             view.Paste(null, Table);
-            Click(view, "HarvesterPrimary");
+            Click(view, "HarvesterDirect");
             Pump(() => !view.IsRunning, "download");
         }
         using var next = new Session(temp.Root);
@@ -385,10 +534,28 @@ internal static class HarvesterWindowTests
         view.Paste(null, Table);
         Select(view, 4);
         Both("check");
+        session.Runner.Pictures = true;
+        session.Runner.Answer = code => code == "0012060" ? Missing(code) : null!;
+        Click(view, "HarvesterPrimary");
+        Pump(() => !view.IsRunning, "load");
+        var grid = Named<PictureGrid>(view, "HarvesterPictures");
+        Pump(() => grid.Loaded, "thumbnails");
+        grid.Focus();
+        Key(grid, Keys.End);
+        Key(grid, Keys.Space);
+        Key(grid, Keys.Left);
+        Both("pick");
+        Key(grid, Keys.Enter);
+        Both("large");
+        Key(Named<PictureView>(view, "HarvesterView"), Keys.Escape);
+        Click(view, "HarvesterPrimary");
+        Pump(() => !view.IsRunning, "save");
+        Click(view, "HarvesterStep2");
+        session.Runner.Pictures = false;
         session.Runner.Answer = code => code == "0012060" ? Partial(code) : null!;
         session.Runner.Free = 5;
         session.Runner.Gate.Reset();
-        Click(view, "HarvesterPrimary");
+        Click(view, "HarvesterDirect");
         Pump(() => Named<FilterItem>(view, "HarvesterFilterDone").Count == 4, "running");
         Both("running");
         session.Runner.Gate.Set();
@@ -401,7 +568,7 @@ internal static class HarvesterWindowTests
     private static void Inside(HarvesterWorkspace view, string state)
     {
         var table = Named<ProductTable>(view, "HarvesterTable");
-        foreach (var holder in new[] { table.Parent!, Named<DetailStrip>(view, "HarvesterDetail") })
+        foreach (var holder in new[] { table.Parent!, Named<DetailStrip>(view, "HarvesterDetail"), Named<PickPanel>(view, "HarvesterPick"), Named<PictureView>(view, "HarvesterView") }.Where(c => c.Visible))
         {
             Control[] parts = [.. holder.Controls.Cast<Control>().Where(c => c.Visible)];
             foreach (var part in parts)

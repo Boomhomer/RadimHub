@@ -27,7 +27,7 @@ internal static partial class Program
             ("Seznam: kopie se dá znovu vložit", CopyBack), ("Stažení: názvy podle tabulky při různé rychlosti", RunNames), ("Stažení: neúspěšný první odkaz a důvody", RunFirstFails),
             ("Stažení: menší verze a hlavičky obrázků", RunSmaller), ("Stažení: dokumenty EPREL", RunDocuments), ("Stažení: detekce je označená", RunDetected), ("Stažení: stejný záběr ve dvou velikostech zůstane jednou", RunCopies), ("Stažení: vyřazený produkt", RunDiscontinued), ("Kontrola webů: každý web, náhradní ukázky a příčiny", RunSiteCheck), ("Kontrola webů: ukázky z vlastních stažení", RunLearn),
             ("Stažení: zrušení", RunCanceled), ("Zkouška výrobců: seznam a produkty z výpisu", MakerLists)
-        }.Concat(Appliances))
+        }.Concat(Appliances).Concat(Picks))
         {
             try { await test(); Console.WriteLine("PASS " + name); }
             catch (Exception error) { failures++; Console.WriteLine("FAIL " + name + ": " + error); }
