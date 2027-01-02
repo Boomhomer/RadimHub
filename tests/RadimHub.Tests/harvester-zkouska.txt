@@ -1,0 +1,46 @@
+# Zkouška Harvesteru 0.3.0: značka | adresa. Slovo prohlizec před adresou znamená jen otevřít v prohlížeči, bez stahování.
+Elica | https://www.elica.com/CZ-cs/varne-desky/varne-desky-s-odsavacem-par/nikolatesla-one
+Elica | https://www.elica.com/CZ-cs/varne-desky/varne-desky-s-odsavacem-par/nikolatesla-prime-s-2
+Philips | https://www.home-appliances.philips/cz/cs/p/HD9285_90
+Philips | https://www.home-appliances.philips/cz/cs/p/NA231_00
+Kärcher | https://www.karcher.com/cz/dum-a-zahrada/okenni-vysavace/wv-2-universal-extra-black-16337210.html
+Kärcher | https://www.karcher.com/cz/dum-a-zahrada/okenni-vysavace/wv-5-ultra-care-16337140.html
+Russell Hobbs | https://cz.russellhobbs.com/product/topinkovac-colours-plus-2-red-26554-56
+Russell Hobbs | https://cz.russellhobbs.com/product/topinkova-honeycomb-black
+iRobot | https://www.irobot.cz/produkt/irobot-roomba-205-combo-dustcompactor-bila/
+iRobot | https://www.irobot.cz/produkt/roomba-105-combo-cerna-poskozeny-obal/
+iRobot | https://www.irobot.cz/produkt/irobot-roomba-705-sada-nahradnich-dilu/
+Xiaomi | https://www.mi.com/cz/product/xiaomi-robot-vacuum-h50/
+Xiaomi | https://www.mi.com/cz/product/xiaomi-robot-vacuum-x20-plus/
+Tefal | https://www.tefal.cz/p/zehlicka-na-vlasy-rowenta-wet-dry-pro-sf5010f0/1830008408
+Tefal | https://www.tefal.cz/p/horkovzdusna-friteza-tefal-easy-fry-grill-ey505815/1510002075
+Tefal | https://www.tefal.cz/horkovzdusna-friteza-tefal-easy-fry-pop-5l-ey2454e0-eukalyptova
+Rowenta | https://www.rowenta.cz/%C3%9Aklid-dom%C3%A1cnosti/X-Force-Flex-15-60-Auto-Aqua-4v1-230AW-RH99G1/p/2211401227
+Rowenta | https://www.rowenta.cz/%C3%9Aklid-dom%C3%A1cnosti/X-FORCE-FLEX-9-60-Auto-Allergy-AQUA-4v1-100AW/p/2211401217
+Krups | https://www.krups.cz/Je-%C4%8Das-na-k%C3%A1vu/Automatick%C3%A9-k%C3%A1vovary/Automatick%C3%BD-k%C3%A1vovar-KRUPS-Evidence-Hot-%26-Cold-EA898GF0-tmav%C4%9B-%C5%A1ed%C3%BD/p/8010001375
+Krups | https://www.krups.cz/Je-%C4%8Das-na-k%C3%A1vu/Automatick%C3%A9-k%C3%A1vovary/Automatick%C3%BD-k%C3%A1vovar-KRUPS-Sensation-C10-EA910A10/p/8010001201
+De'Longhi | https://www.delonghi.com/cs-cz/p/autentica-automaticky-kavovar-etam29.510.b-autentica/ETAM29.510.B.html?pid=0132220005
+De'Longhi | https://www.delonghi.com/cs-cz/p/magnifica-s-plnoautomaticky-kavovar-magnifica-s-ecam22.110.b/ECAM22.110.B.html?pid=0132213067
+Braun | https://www.braunhousehold.com/cs-cz/p/multiquick-2-tycovy-mixer-multiquick-2-mq20236mwh/MQ20236MWH.html?pid=0X22111491
+Braun | https://www.braunhousehold.com/cs-cz/p/multiquick-9-tycovy-mixer-multiquick-9-mq-9187xli/HB901-MQ9187XLI.html?pid=0X22111545
+Kenwood | https://www.kenwoodworld.com/cs-cz/titanium-chef-patissier-xl-kwl90-124si/p/KWL90.124SI
+Nutribullet | https://www.nutribullet.com/cs-cz/nutribullet-full-size-blender-combo/p/NBF500MB
+Nutribullet | https://www.nutribullet.com/cs-cz/nutribullet-portable/p/NBP003MA
+Sencor | https://www.sencor.cz/konvice/swk-1752co
+Sencor | https://www.sencor.cz/rychlovarna-konvice/swk-0610bk
+Sage | https://www.sageappliances.com/pl-pl/product/bes876
+Sage | https://www.sageappliances.com/en-gb/product/bes875
+Tesla | https://eshop.tesla-electronics.eu/tesla-aircook-q45-pro-multifunkcni-digitalni-horkovzdusna-friteza
+Tesla | https://eshop.tesla-electronics.eu/tesla-aircook-dualheat-qd65-xxl-multifunkcni-dualni-digitalni-horkovzdusna-friteza
+SodaStream | https://www.sodastream.cz/vyrobniky-perlive-vody/art-black/
+SodaStream | https://www.sodastream.cz/vyrobniky-perlive-vody/duo-black/
+Dyson | https://www.dyson.cz/v15-detect-absolute-2026
+Dyson | https://www.dyson.cz/vysavac-dyson-gen5detect-fialova
+Shark a Ninja | https://www.sharkninja.cz/ninja-crispi-4-v-1-horkovzdusna-friteza-se-sklenenymi-nadobami/FN101EUYL.html
+Shark a Ninja | https://www.sharkninja.cz/ninja-max-6-in-1-dualzone-horkovzdusna-friteza-9-5-l-cernostribrna/DZ400EU.html
+KitchenAid | https://www.kitchenaid.cz/kitchenaid-robot-artisan-5ksm185
+KitchenAid | https://www.kitchenaid.cz/kitchenaid-robot-artisan-5ksm156-outlet-2
+Roborock | prohlizec https://uk.roborock.com/products/roborock-saros-20-flagship-robot-vacuum-cleaner
+# Krups a Rowenta mají na stránce malé obrázky, tady je snad větší verze.
+Krups velký | prohlizec https://www.krups.cz/p/8010001375/show-product-medias-popin/C74AF397-42F4-45DB-8BD739DAAB993BF6_xlarge_PACKSHOT?mediaFormat=extra
+Rowenta velký | prohlizec https://www.rowenta.cz/p/2211401227/show-product-medias-popin/09428E4B-28E1-41C4-923ACB4A404C4164_large_PACKSHOT

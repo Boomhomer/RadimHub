@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Harvester.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Tests" />
     <PackageReference Include="AngleSharp" Version="[1.11.4]" />
     <None Update="ThirdPartyNotices/AngleSharp/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../../../RadimHub.ImageDownloading/RadimHub.ImageDownloading.csproj" />

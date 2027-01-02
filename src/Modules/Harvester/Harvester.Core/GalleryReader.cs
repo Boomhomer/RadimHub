@@ -27,17 +27,17 @@ public sealed class GalleryReader(DocumentDownloader downloader, IPageBrowser? b
     };
 
     /// <summary>The program under its own name. Some webs refuse a browser that does not behave like one, but answer an honest program.</summary>
-    public static IReadOnlyDictionary<string, string> OwnName { get; } = new Dictionary<string, string> { ["User-Agent"] = "RadimHub-Harvester/0.2" };
+    public static IReadOnlyDictionary<string, string> OwnName { get; } = new Dictionary<string, string> { ["User-Agent"] = "RadimHub-Harvester/0.3" };
 
     /// <summary>Called with every loaded page, for the trial that keeps the pages it could not read.</summary>
-    internal Action<Uri, string>? Loaded { get; init; }
+    internal Action<Uri, string>? Loaded { get; set; }
 
     public async Task<GalleryResult> ReadAsync(Uri page, CancellationToken cancellation = default)
     {
         if (Sites.Find(page) is not { } site) return new(null, "", [], "Web zatím není podporovaný");
         var errors = new List<string>();
         bool refused = false;
-        foreach (bool data in site.DataFirst ? new[] { true, false } : [false, true])
+        foreach (bool data in site.DataOnly ? [true] : site.DataFirst ? new[] { true, false } : [false, true])
         {
             if (data && (site.DataAddress == null || site.ReadData == null)) continue;
             var (images, error) = data ? await DataAsync(site.DataAddress!(page), root => site.ReadData!(page, root), cancellation).ConfigureAwait(false)
@@ -81,13 +81,17 @@ public sealed class GalleryReader(DocumentDownloader downloader, IPageBrowser? b
             await DataAsync(data, root => (found = GalleryDetection.FromData(address, root)).Images, cancellation).ConfigureAwait(false);
         if (found.Images.Count == 0) found = GalleryDetection.FromPage(address, html);
         if (found.Images.Count == 0 && browser != null) return await BrowseAsync(page, null, cancellation).ConfigureAwait(false);
+        // One picture often means that a script draws the rest.
+        if (found is { Images.Count: 1, Verified: false } && browser != null &&
+            await BrowseAsync(page, null, cancellation, 1).ConfigureAwait(false) is { Images.Count: > 1 } fuller) return fuller;
         return new(null, found.Method, found.Images, found.Images.Count > 0 ? null : NotFoundHere) { Detected = !found.Verified, Source = found.Platform, ImageHeaders = headers };
     }
 
-    /// <summary>The page as the browser draws it. The refusal is the reason of the ordinary request, null when that page only had no gallery.</summary>
-    private async Task<GalleryResult> BrowseAsync(Uri page, string? refusal, CancellationToken cancellation)
+    /// <summary>The page as the browser draws it. The refusal is the reason of the ordinary request, null when that page only had no gallery.
+    /// Known says how many pictures the page had without the browser, so that it waits for more.</summary>
+    private async Task<GalleryResult> BrowseAsync(Uri page, string? refusal, CancellationToken cancellation, int known = 0)
     {
-        var (address, html, error) = await browser!.OpenAsync(Secure(page), (at, text) => GalleryDetection.FromPage(at, text).Images.Count, cancellation).ConfigureAwait(false);
+        var (address, html, error) = await browser!.OpenAsync(Secure(page), (at, text) => GalleryDetection.FromPage(at, text).Images.Count is var count && count > known ? count : 0, cancellation).ConfigureAwait(false);
         if (html == null || address == null) return new(null, "", [], refusal == null ? NotFoundHere : refusal + "; Prohlížeč: " + error);
         Loaded?.Invoke(address, html);
         var found = GalleryDetection.FromPage(address, html);
@@ -99,7 +103,7 @@ public sealed class GalleryReader(DocumentDownloader downloader, IPageBrowser? b
     private static bool Refused(string? error) => error is "HTTP 202" or "HTTP 403" or "HTTP 406";
 
     private const string Picture = "obrázek", InBrowser = "stránka v prohlížeči";
-    internal const string NotFound = "galerie se nenašla", NotFoundHere = "Galerie se na stránce nenašla", Gone = "produkt už na webu není, adresa vede na jinou stránku";
+    internal const string NoData = "neobsahují galerii tohoto produktu", NotFound = "galerie se nenašla", NotFoundHere = "Galerie se na stránce nenašla", Gone = "produkt už na webu není, adresa vede na jinou stránku";
 
     private async Task<(IReadOnlyList<string>, string?)> PageAsync(SiteRule site, Uri page, CancellationToken cancellation)
     {
@@ -136,11 +140,12 @@ public sealed class GalleryReader(DocumentDownloader downloader, IPageBrowser? b
         if (address == null) return ([], "web je nenabízí");
         var result = await downloader.DownloadAsync(new(address) { Accept = "application/json" }, cancellation).ConfigureAwait(false);
         if (!result.Succeeded) return ([], result.Diagnostic);
+        Loaded?.Invoke(result.Address!, result.Text());
         try
         {
             using var data = JsonDocument.Parse(result.Content);
             var images = read(data.RootElement);
-            return (images, images.Count > 0 ? null : "neobsahují galerii tohoto produktu");
+            return (images, images.Count > 0 ? null : NoData);
         }
         catch (JsonException) { return ([], "nejsou čitelná"); }
     }

@@ -1,5 +1,12 @@
 # Harvester
 
+## 0.3.0 – 2027-01-02
+
+- Nové značky malých spotřebičů: Braun, De'Longhi, Dyson, iRobot, Kärcher, Kenwood, Krups, Nutribullet, Philips, Rowenta, Russell Hobbs, Sage, Sencor, Shark a Ninja, SodaStream, Tefal, Tesla a Xiaomi. Jejich výsledek nemá poznámku ke kontrole.
+- Elica stahuje fotky produktu, ne technické výkresy.
+- Když se na neznámém webu najde jediný obrázek, Harvester zkusí stránku ještě ve svém prohlížeči a vezme úplnější galerii. Takový produkt trvá asi o 10 sekund déle.
+- Kontrola podporovaných webů zahrnuje i nové značky.
+
 ## 0.2.1 – 2026-12-31
 
 - Vlastní prohlížeč na pozadí (WebView2, součást Windows). Spustí se, jen když web odmítne běžný dotaz nebo když galerii na stránce kreslí až skript. Nově se tak stáhnou třeba Elica, Dyson nebo Shark a Ninja.

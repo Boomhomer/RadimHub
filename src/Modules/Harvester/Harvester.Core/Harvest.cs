@@ -37,6 +37,8 @@ public sealed partial class Harvest
     private static readonly ImageNamingOptions Naming = new("{SKU}");
     private readonly DocumentDownloader _documents;
     private readonly GalleryReader _galleries;
+    /// <summary>For the trial that keeps the loaded pages.</summary>
+    internal GalleryReader Galleries => _galleries;
     private readonly SavePictures _save;
 
     /// <summary>The browser is used only for webs that refuse the ordinary request or draw the gallery by a script.</summary>

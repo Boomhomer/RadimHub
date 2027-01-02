@@ -42,7 +42,45 @@ public sealed partial class Harvest
         "https://www.my-concept.cz/vestavna-trouba-s-pyrolyzou-etv8360bc-black_d152207.html", "https://www.my-concept.cz/vestavna-trouba-etv6060_d139077.html",
         "https://www.guzzanti.cz/vinoteky/115-vinoteka-guzzanti-gz-22", "https://www.guzzanti.cz/vinoteky/volne-stojici-vinoteky/1006-vinoteka-guzzanti-gz-12b",
         "https://klugepolska.pl/produkty/kluge-kld9500blg/", "https://klugepolska.pl/produkty/kluge-kcw3602b/",
-        "https://www.philco.cz/vrchem-plnena-pracka/pld-127-d-qtl"
+        "https://www.philco.cz/vrchem-plnena-pracka/pld-127-d-qtl",
+        "https://www.elica.com/CZ-cs/varne-desky/varne-desky-s-odsavacem-par/nikolatesla-one",
+        "https://www.elica.com/CZ-cs/varne-desky/varne-desky-s-odsavacem-par/nikolatesla-prime-s-2",
+        "https://www.home-appliances.philips/cz/cs/p/HD9285_90",
+        "https://www.home-appliances.philips/cz/cs/p/NA231_00",
+        "https://www.karcher.com/cz/dum-a-zahrada/okenni-vysavace/wv-2-universal-extra-black-16337210.html",
+        "https://www.karcher.com/cz/dum-a-zahrada/okenni-vysavace/wv-5-ultra-care-16337140.html",
+        "https://cz.russellhobbs.com/product/topinkovac-colours-plus-2-red-26554-56",
+        "https://cz.russellhobbs.com/product/topinkova-honeycomb-black",
+        "https://www.irobot.cz/produkt/irobot-roomba-205-combo-dustcompactor-bila/",
+        "https://www.irobot.cz/produkt/irobot-roomba-705-sada-nahradnich-dilu/",
+        "https://www.mi.com/cz/product/xiaomi-robot-vacuum-h50/",
+        "https://www.mi.com/cz/product/xiaomi-robot-vacuum-x20-plus/",
+        "https://www.tefal.cz/p/zehlicka-na-vlasy-rowenta-wet-dry-pro-sf5010f0/1830008408",
+        "https://www.tefal.cz/p/horkovzdusna-friteza-tefal-easy-fry-grill-ey505815/1510002075",
+        "https://www.tefal.cz/horkovzdusna-friteza-tefal-easy-fry-pop-5l-ey2454e0-eukalyptova",
+        "https://www.rowenta.cz/%C3%9Aklid-dom%C3%A1cnosti/X-Force-Flex-15-60-Auto-Aqua-4v1-230AW-RH99G1/p/2211401227",
+        "https://www.rowenta.cz/%C3%9Aklid-dom%C3%A1cnosti/X-FORCE-FLEX-9-60-Auto-Allergy-AQUA-4v1-100AW/p/2211401217",
+        "https://www.krups.cz/Je-%C4%8Das-na-k%C3%A1vu/Automatick%C3%A9-k%C3%A1vovary/Automatick%C3%BD-k%C3%A1vovar-KRUPS-Evidence-Hot-%26-Cold-EA898GF0-tmav%C4%9B-%C5%A1ed%C3%BD/p/8010001375",
+        "https://www.krups.cz/Je-%C4%8Das-na-k%C3%A1vu/Automatick%C3%A9-k%C3%A1vovary/Automatick%C3%BD-k%C3%A1vovar-KRUPS-Sensation-C10-EA910A10/p/8010001201",
+        "https://www.delonghi.com/cs-cz/p/autentica-automaticky-kavovar-etam29.510.b-autentica/ETAM29.510.B.html?pid=0132220005",
+        "https://www.delonghi.com/cs-cz/p/magnifica-s-plnoautomaticky-kavovar-magnifica-s-ecam22.110.b/ECAM22.110.B.html?pid=0132213067",
+        "https://www.braunhousehold.com/cs-cz/p/multiquick-2-tycovy-mixer-multiquick-2-mq20236mwh/MQ20236MWH.html?pid=0X22111491",
+        "https://www.braunhousehold.com/cs-cz/p/multiquick-9-tycovy-mixer-multiquick-9-mq-9187xli/HB901-MQ9187XLI.html?pid=0X22111545",
+        "https://www.kenwoodworld.com/cs-cz/titanium-chef-patissier-xl-kwl90-124si/p/KWL90.124SI",
+        "https://www.nutribullet.com/cs-cz/nutribullet-full-size-blender-combo/p/NBF500MB",
+        "https://www.nutribullet.com/cs-cz/nutribullet-portable/p/NBP003MA",
+        "https://www.sencor.cz/konvice/swk-1752co",
+        "https://www.sencor.cz/rychlovarna-konvice/swk-0610bk",
+        "https://www.sageappliances.com/pl-pl/product/bes876",
+        "https://www.sageappliances.com/en-gb/product/bes875",
+        "https://eshop.tesla-electronics.eu/tesla-aircook-q45-pro-multifunkcni-digitalni-horkovzdusna-friteza",
+        "https://eshop.tesla-electronics.eu/tesla-aircook-dualheat-qd65-xxl-multifunkcni-dualni-digitalni-horkovzdusna-friteza",
+        "https://www.sodastream.cz/vyrobniky-perlive-vody/art-black/",
+        "https://www.sodastream.cz/vyrobniky-perlive-vody/duo-black/",
+        "https://www.dyson.cz/v15-detect-absolute-2026",
+        "https://www.dyson.cz/vysavac-dyson-gen5detect-fialova",
+        "https://www.sharkninja.cz/ninja-crispi-4-v-1-horkovzdusna-friteza-se-sklenenymi-nadobami/FN101EUYL.html",
+        "https://www.sharkninja.cz/ninja-max-6-in-1-dualzone-horkovzdusna-friteza-9-5-l-cernostribrna/DZ400EU.html"
     ];
 
     // A platform is checked on shops that use it.
@@ -124,7 +162,7 @@ public sealed partial class Harvest
         if (!gallery.Succeeded)
         {
             string error = Reason(gallery.Error)!;
-            if (gallery.Error!.Contains(GalleryReader.NotFound, StringComparison.Ordinal) || gallery.Error == GalleryReader.NotFoundHere) return (SiteState.Changed, "na stránce produktu se nenašla galerie");
+            if (gallery.Error!.Contains(GalleryReader.NotFound, StringComparison.Ordinal) || gallery.Error.Contains(GalleryReader.NoData, StringComparison.Ordinal) || gallery.Error == GalleryReader.NotFoundHere) return (SiteState.Changed, "na stránce produktu se nenašla galerie");
             return Gone(gallery.Error) ? (SiteState.NoSample, "ukázkový produkt už na webu není") : (SiteState.Unreachable, error);
         }
         var picture = (await _save([Request("kontrola", gallery.Images[0], 0, site, gallery.ImageHeaders)], folder, ImageConversionPresets.ProductPhoto, token).ConfigureAwait(false))[0];
