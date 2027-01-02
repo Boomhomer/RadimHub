@@ -293,6 +293,8 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 - Podpora světlého a tmavého motivu, všech režimů zobrazení Rozcestníku a škálování DPI; cache s omezenou velikostí a správným uvolněním prostředků, bez síťových dotazů nebo diskového čtení při vykreslování.
 - Akceptace: testy rozpoznání běžných, složených, neznámých a různě zapsaných přípon, přednosti vlastní ikony a fallbacku. Vizuální ověření dotčených režimů, motivů a DPI podle designového standardu; cílené ověření výkonu vykreslování proti stávajícímu Rozcestníku. Zachovat kompatibilitu schématu 4 a existující uživatelské ikony.
 
+**Pathfinder – drobný nález, neschváleno (z kontroly Shellu 1.6.1, 2. 1. 2027):** pravý klik na kartu rovnou otevře odkaz.
+
 ### Shell a společné služby
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
@@ -574,6 +576,7 @@ Etapy 0.3.0 až 0.8.0 jsou vydané, následuje 0.9.0. Kompatibilita .xmind zůst
 - Tab v Osnově nepřidá podtéma, jen přesune fokus na tlačítko „+ Podtéma (Tab)“.
 - Když je zapnuté „Skrýt ostatní“ a přejmenování v Osnově se potvrdí klikem na jiné téma, někdy se místo něj vybere kořen mapy.
 - Při zapnutém „Skrýt ostatní“ není vidět nové téma, které filtru neodpovídá (z kódu).
+- `Ctrl+P` na plátně otevře tisk místo příkazové palety, paletu tam otevře jen `Ctrl+Shift+P` (z kontroly Shellu 1.6.1).
 
 **Nálezy z kontroly 0.8.0 (30. 12. 2026)**, neopravené, bez termínu:
 
