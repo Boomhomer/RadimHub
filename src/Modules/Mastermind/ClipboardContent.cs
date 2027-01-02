@@ -28,7 +28,8 @@ internal static class ClipboardContent
         var topOrder = tops.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
         var nodes = source.Nodes.Where(n => ids.Contains(n.Id)).Select(n =>
         {
-            var positioned = n with { Manual = n.Manual ?? sourceGeometry.Boxes[n.Id].Center };
+            var positioned = n with { Manual = n.Manual ?? sourceGeometry.Boxes[n.Id].Center,
+                PartnerId = n.PartnerId is Guid partner && ids.Contains(partner) ? partner : null };
             return topOrder.TryGetValue(n.Id, out var i) ? positioned with { ParentId = root.Id, Order = i } : positioned;
         }).ToArray();
         var result = (fragment with { Layout = StructureRules.UsesManualPositions(source.Layout) ? Structure.Free : Structure.Tree, Nodes = [root, .. nodes],
@@ -58,6 +59,7 @@ internal static class ClipboardContent
         {
             bool top = n.ParentId == fragment.RootId;
             return n with { Id = identities[n.Id], ParentId = top ? parent : identities[n.ParentId!.Value],
+                PartnerId = n.PartnerId is Guid partner && identities.TryGetValue(partner, out var copied) ? copied : null,
                 Order = top ? topOrders[n.Id] : n.Order,
                 Manual = manualTarget ? n.Manual!.Value.Move(shiftX, shiftY) : n.Manual,
                 InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, target.SheetId),
@@ -84,6 +86,8 @@ internal static class ClipboardContent
         {
             Id = identities[n.Id],
             ParentId = topSet.Contains(n.Id) ? n.ParentId : identities[n.ParentId!.Value],
+            // A partner duplicated alone stays with the same person.
+            PartnerId = n.PartnerId is Guid partner && identities.TryGetValue(partner, out var copied) ? copied : n.PartnerId,
             Manual = StructureRules.UsesManualPositions(source.Layout) ? n.Manual!.Value.Move(40, 40) : n.Manual,
             InternalLink = InternalLinkResolver.Remap(n.InternalLink, identities, source.SheetId),
             Attachments = n.Attachments.Select(a => a with { Id = Guid.NewGuid() }).ToArray()

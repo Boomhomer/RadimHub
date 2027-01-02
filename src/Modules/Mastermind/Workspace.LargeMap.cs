@@ -51,6 +51,11 @@ internal sealed partial class Workspace
         {
             Apply(Document.Change([id], n => n with { Text = text }));
         };
+        outlineView.RenameTooLong += () =>
+        {
+            notice = $"Text delší než {OutlineView.MaxLabelLength} znaků uprav na mapě";
+            UpdateStatus();
+        };
         outlineView.AddChildRequested += parentId =>
         {
             var next = Document.Add(parentId, default, out var added);
@@ -64,8 +69,8 @@ internal sealed partial class Workspace
         outlineView.AddSiblingRequested += nodeId =>
         {
             var node = Document.Nodes.FirstOrDefault(n => n.Id == nodeId);
-            Guid targetParent = node == null || node.Id == Document.RootId || node.ParentId == null
-                ? Document.RootId
+            Guid targetParent = node == null || node.Id == ViewRoot || node.ParentId == null
+                ? ViewRoot
                 : node.ParentId.Value;
             var next = Document.Add(targetParent, default, out var added);
             if (Apply(next))
@@ -226,6 +231,17 @@ internal sealed partial class Workspace
         var effectiveFilter = activeFilter.IsActive ? activeFilter : null;
         return BranchView.Project(Document, focusedBranchId, effectiveFilter, out activeFilterResult);
     }
+
+    /// <summary>The top of what is shown: the focused branch, otherwise the root of the sheet.</summary>
+    private Guid ViewRoot => focusedBranchId ?? Document.RootId;
+
+    /// <summary>A topic added outside the focused branch would not be seen, so it goes under the branch instead.</summary>
+    private Guid? VisibleParent(Guid? parent) => focusedBranchId is Guid branch
+        && (parent is not Guid id || !scene.Boxes.ContainsKey(id)) ? branch : parent;
+
+    /// <summary>What a drag in progress draws: the same branch and filter as the map itself.</summary>
+    internal Map ProjectPreview(Map moved) =>
+        BranchView.Project(moved, focusedBranchId, activeFilter.IsActive ? activeFilter : null, out _);
 
     private HashSet<Guid>? GetDimmedNodesForOverlay()
     {

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using RadimHub.Controls;
 
 namespace RadimHub.Mastermind;
@@ -9,6 +10,15 @@ namespace RadimHub.Mastermind;
 /// </summary>
 internal sealed class OutlineView : Panel
 {
+    /// <summary>The tree control hands over at most 259 characters of an edited label, so a longer text would lose its end.</summary>
+    internal const int MaxLabelLength = 259;
+    private const int TvmGetEditControl = 0x110F, WmSetText = 0x000C;
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
+    private static extern nint SendText(nint window, int message, nint wParam, string text);
+
     private readonly Panel header = new() { Dock = DockStyle.Top, Height = 40, Padding = new(10, 5, 10, 5) };
     private readonly FlowLayoutPanel actions = new() { Dock = DockStyle.Left, AutoSize = true, WrapContents = false };
     private readonly FluentButton addChildBtn = new() { Text = "+ Podtéma (Tab)", AutoSize = true, Height = 28 };
@@ -44,6 +54,7 @@ internal sealed class OutlineView : Panel
 
     public event Action<Guid>? SelectionChanged;
     public event Action<Guid, string>? NodeRenamed;
+    public event Action? RenameTooLong;
     public event Action<Guid>? AddChildRequested;
     public event Action<Guid>? AddSiblingRequested;
     public event Action<Guid>? DeleteRequested;
@@ -98,26 +109,27 @@ internal sealed class OutlineView : Panel
         };
         tree.BeforeLabelEdit += (_, e) =>
         {
-            if (e.Node?.Tag is Guid id && rawTexts.TryGetValue(id, out var raw))
-                e.Node.Text = raw;
+            if (e.Node?.Tag is not Guid id || !rawTexts.TryGetValue(id, out var raw)) return;
+            if (raw.Length > MaxLabelLength)
+            {
+                e.CancelEdit = true;
+                RenameTooLong?.Invoke();
+                return;
+            }
+            // The edit box already holds the displayed label with its marks; changing the node text would not reach it.
+            nint box = SendMessage(tree.Handle, TvmGetEditControl, 0, 0);
+            if (box != 0) SendText(box, WmSetText, 0, raw);
+            else e.CancelEdit = true;
         };
         tree.AfterLabelEdit += (_, e) =>
         {
             if (e.Node?.Tag is not Guid id) return;
-            if (e.CancelEdit || e.Label == null)
-            {
-                if (rawTexts.TryGetValue(id, out var raw))
-                    e.Node.Text = FormatDisplay(id, raw);
-                return;
-            }
-            string trimmed = e.Label.Trim();
-            if (trimmed.Length == 0)
-            {
-                e.CancelEdit = true;
-                if (rawTexts.TryGetValue(id, out var raw))
-                    e.Node.Text = FormatDisplay(id, raw);
-                return;
-            }
+            // The tree must not write the bare label over the displayed one: a rename rebuilds it from the map.
+            string? label = e.CancelEdit ? null : e.Label?.Trim();
+            e.CancelEdit = true;
+            // An unchanged label is no rename: it would flatten a text of several lines into one.
+            if (string.IsNullOrEmpty(label) || rawTexts.TryGetValue(id, out var raw) && label == raw) return;
+            string trimmed = label;
             NodeRenamed?.Invoke(id, trimmed);
         };
         tree.NodeMouseDoubleClick += (_, e) =>
