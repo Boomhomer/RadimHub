@@ -9,16 +9,16 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 
 | Komponenta | Technické ID | Verze | Popis |
 | --- | --- | --- | --- |
-| Shell | – | 1.4.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
+| Shell | – | 1.6.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
 | Pathfinder | `Rozcestnik` | 1.17.1 | Pracovní odkazy, skupiny a složky, schéma 4, původní `links.json` |
 | Prism | `ImageConverter` | 0.10.1 | Dávková konverze a úpravy obrázků na Windows x64 |
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
 | Calendar | `Kalendar` | 0.8.1 | Poznámky a události v týdenním, denním a měsíčním přehledu |
-| Memoir | `Memoir` | 0.4.0 | Poznámkové bloky, stránky, obrázky, soubory, odkazy, tabulky, rámečky a lístky |
-| Mastermind | `Mastermind` | 0.8.0 | Myšlenkové mapy a diagramy |
+| Memoir | `Memoir` | 0.5.2 | Poznámkové bloky, stránky, obrázky, soubory, odkazy, tabulky, rámečky a lístky |
+| Mastermind | `Mastermind` | 0.10.1 | Myšlenkové mapy a diagramy |
 | Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.8.0 | Katalog historických pohlednic a dokumentů |
-| Scribe | `PdfConverter` | 0.2.0 | PDF na obrázky, skládání do PDF a vytažení obrázků z PDF |
+| Scribe | `PdfConverter` | 0.4.0 | PDF na obrázky, skládání do PDF a vytažení obrázků z PDF |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
 | Harvester | `Harvester` | 0.4.0 | Stahování produktových obrázků, energetických štítků a infolistů podle tabulky |
 
