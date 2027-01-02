@@ -2,6 +2,10 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**2. 1. 2027 · [Mastermind 0.10.1](../src/Modules/Mastermind/CHANGELOG.md)**
+- **Mastermind (`RadimHub.Mastermind`)** 0.10.0 → **0.10.1** (PATCH: přejmenování v Osnově neukládá značky, nespojuje řádky a nenechá otevřenou úpravu jiného tématu, dvojklik nesbalí větev; nová mapa z větve funguje i v Síti a Volném rozložení; partneři v Rodokmenu jdou kopírovat, vyjmout i duplikovat; ve zobrazené větvi je nové téma vždy vidět a tažení kreslí jen ji). Formát `.mmind` ani Backup V2 se nemění.
+- **Beze změny:** `RadimHub.Shell` (`1.6.0`) a všechny ostatní moduly i knihovny.
+
 **2. 1. 2027 · [Harvester 0.4.0](HARVESTER_0_4_0_PLAN.md)**
 - **Harvester (`RadimHub.Harvester`)** 0.3.0 → **0.4.0** (MINOR: výběr fotek v galerii před uložením, změna hlavní fotky s přečíslováním názvů, velký náhled, ovládání klávesnicí a rozdělaný výběr, který přečká zavření aplikace; „Stáhnout bez výběru“ ukládá všechno jako dosud). Formát `harvester.json` ani Backup V2 se nemění, pracovní složka `Vyber` do zálohy nepatří.
 - **Beze změny:** `RadimHub.Shell` (`1.6.0`) a všechny ostatní moduly i knihovny.
