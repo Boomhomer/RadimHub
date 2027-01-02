@@ -15,12 +15,13 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
 | Calendar | `Kalendar` | 0.8.1 | Poznámky a události v týdenním, denním a měsíčním přehledu |
 | Memoir | `Memoir` | 0.5.2 | Poznámkové bloky, stránky, obrázky, soubory, odkazy, tabulky, rámečky a lístky |
-| Mastermind | `Mastermind` | 0.10.1 | Myšlenkové mapy a diagramy |
+| Mastermind | `Mastermind` | 0.10.1 | Myšlenkové mapy, diagramy, rodokmeny a osnova |
 | Singularity | `ArchiveTool` | 1.1.0 | Komprese, rozbalení, prohlížení a ověření archivů ZIP/ZIP64 |
 | Heritage | `Archivist` | 1.8.0 | Katalog historických pohlednic a dokumentů |
-| Scribe | `PdfConverter` | 0.4.0 | PDF na obrázky, skládání do PDF a vytažení obrázků z PDF |
+| Scribe | `PdfConverter` | 0.4.0 | PDF na obrázky a text, skládání, úprava stránek, zmenšení PDF a vytažení obrázků |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
 | Harvester | `Harvester` | 0.4.0 | Stahování produktových obrázků, energetických štítků a infolistů podle tabulky |
+| Arcade | `Arcade` | 0.5.0 | Minihry, zatím Sudoku 0.4.0 s vlastní verzí |
 
 Karta AddressBook na Domů je zatím neaktivní, označená
 „Připravujeme“. Další plány uvádí [roadmapa](docs/ROADMAP.md), veškerou dokumentaci
@@ -62,12 +63,16 @@ obrázky, soubory, odkazy, tabulkami, rámečky a barevnými lístky, s formáto
 hledáním a automatickým ukládáním. Připnuté poznámky lze zobrazit a upravovat
 přímo na Domů. [Plán a vydání 0.4.0](docs/MEMOIR_0_4_0_PLAN.md)
 
-**Mastermind** kreslí myšlenkové mapy a diagramy v sedmi strukturách včetně časové osy,
-Ishikawy a radiálního diagramu. Uzly mohou nést štítky, průběh, poznámky, odkazy a přílohy;
-k dispozici jsou motivy, ikony, šablony a export do PNG a PDF. Najednou lze otevřít až 8 map,
-knihovna má skupiny, štítky, archiv, koš a hledání v obsahu. Mapy ukládá ve formátu `.mmind`.
-[Zadání](docs/MASTERMIND_RH065.md), [styly a šablony](docs/MASTERMIND_0_6_0_PLAN.md),
-[plán a vydání 0.7](docs/MASTERMIND_0_7_0_PLAN.md)
+**Mastermind** kreslí myšlenkové mapy a diagramy. V galerii je 17 struktur, od myšlenkové mapy
+a stromu přes vývojový diagram, časovou osu, Ishikawu a síť po rodokmen, Vennův diagram
+a koláčový graf. Uzly mohou nést štítky, průběh, poznámky, odkazy, obrázky a přílohy.
+Velkou mapu lze upravovat jako osnovu, filtrovat, zobrazit z ní jen jednu větev nebo větev
+vyčlenit do nové mapy. K dispozici je 16 motivů s editorem, 24 šablon a vlastní ikony PNG a SVG,
+export do PNG, PDF a SVG, výměna přes JSON, Markdown a OPML a tisk s náhledem.
+Najednou lze otevřít až 8 map, knihovna má skupiny, štítky, archiv, koš a hledání v obsahu.
+Mapy ukládá ve formátu `.mmind`. [Zadání](docs/MASTERMIND_RH065.md),
+[plán a vydání 0.10.0](docs/MASTERMIND_0_10_0_PLAN.md),
+[změny 0.10.1](src/Modules/Mastermind/CHANGELOG.md)
 
 **Singularity** komprimuje, rozbaluje, prohlíží a ověřuje archivy ZIP a ZIP64 (Store a Deflate)
 nad vlastním enginem `src/RadimHub.ArchiveProcessing`. Čte z místních svazků včetně výměnných
@@ -79,14 +84,21 @@ vícestránkových brožur, leporel a knih. Nabízí galerii, kolekce, seznam hl
 statistiky, mapu a tisk. Původní obrázky zůstávají ve složce uživatele a zálohují
 se samostatně přímo v Heritage. [Plán a vydání 1.6](docs/HERITAGE_1_6_0_PLAN.md)
 
-**Scribe** má tři režimy: převede stránky PDF na obrázky JPEG nebo PNG, složí obrázky a PDF
-do jednoho PDF a vytáhne obrázky vložené v PDF. Má vestavěný profil Energetické štítky
-(200 DPI, kvalita 90) a vlastní profily pro každý režim. Výsledky ukládá do nové složky
-se záznamem dávky, zdrojové soubory nemění. [Plán a vydání 0.2](docs/SCRIBE_0_2_0_PLAN.md)
+**Scribe** převádí stránky PDF na obrázky JPEG nebo PNG a text PDF do souboru `.txt`, skládá
+obrázky a PDF do jednoho PDF, vytahuje vložené obrázky a zmenšuje PDF pro e-mail, čtení nebo tisk.
+V editoru stránek lze stránky přesouvat, otáčet, odebírat a vytáhnout a PDF rozdělit.
+PDF chráněné známým heslem otevře a uloží bez hesla, heslo na disk neukládá. Text ze skenů nerozpozná.
+Má vestavěný profil Energetické štítky (200 DPI, kvalita 90) a vlastní profily.
+Zdrojové soubory nemění. [Plán a vydání 0.2 až 0.4](docs/SCRIBE_0_2_0_PLAN.md)
 
 **Cookbook** je osobní kuchařka: recepty s fotografiemi, kolekce, přepočet porcí, databáze
 surovin s nutričními hodnotami a režim vaření krok za krokem. Všechno včetně fotografií je
 v jednom souboru, který zahrnuje i záloha. [Plán a vydání](docs/COOKBOOK_0_1_0_PLAN.md)
+
+**Arcade** je sekce miniher, zatím se **Sudoku**: čtyři obtížnosti s jediným řešením, denní výzva,
+poznámky tužkou, nápověda, čtyři vzhledy desky a statistiky. Rozehranou hru ukládá automaticky
+a data zahrnuje i záloha. Hry mají vlastní verze nezávislé na Arcade.
+[Změny Arcade](src/Modules/Arcade/CHANGELOG.md), [změny Sudoku](src/Modules/Arcade/Games/Sudoku/CHANGELOG.md)
 
 ## Data, zálohy a obnova
 Data jsou ve výchozím stavu v `%LOCALAPPDATA%\RadimHub`, pouze Pathfinder používá původní
@@ -178,7 +190,7 @@ ruční ověření; UI ji automaticky neopakuje. Podrobnosti uvádí
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,
 `src/Shared/{Controls,VisualIdentity}`,
-`src/Modules/{Rozcestnik,ImageConverter,XmlFeedExplorer,Kalendar,Memoir,Mastermind,ArchiveTool,Archivist,PdfConverter}`,
+`src/Modules/{Rozcestnik,ImageConverter,XmlFeedExplorer,Kalendar,Memoir,Mastermind,ArchiveTool,Archivist,PdfConverter,Cookbook,Harvester,Arcade}`,
 úložiště, profily a zálohy `src/RadimHub.{Storage,Profiles,Backup,Restore,Integration}`,
 knihovny `src/RadimHub.{ImageProcessing,ImageDownloading,FileNaming,XmlProcessing,XmlFeeds,ArchiveProcessing,PdfProcessing}`,
 izolovaný proces `src/RadimHub.XmlWorker`, testy v `tests/`, dále `docs`, `tools`, `migration` a `assets`.
