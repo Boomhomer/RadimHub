@@ -76,6 +76,14 @@ public sealed class HarvesterServices(string directory, Func<IDisposable>? enter
     public static string PathOf(string directory) => Path.Combine(directory, "harvester.json");
     public static string DefaultOutput => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Harvester");
 
+    /// <summary>The working folder of the choice of pictures. It lies beside the document, so no backup carries it.</summary>
+    public PickStore Picks()
+    {
+        string folder = Path.Combine(directory, "Vyber");
+        LocalStoragePath.Require(Path.Combine(folder, "vyber.json"), ".part");
+        return new(folder);
+    }
+
     public HarvestRunner Runner { get; } = runner ?? RunAsync;
     public SiteChecker Checker { get; } = checker ?? CheckAsync;
 

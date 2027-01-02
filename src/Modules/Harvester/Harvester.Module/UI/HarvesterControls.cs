@@ -54,6 +54,7 @@ internal sealed record HarvesterLook(bool Dark)
 internal static class Czech
 {
     public static string Products(int n) => $"{n} {(n == 1 ? "produkt" : n is >= 2 and <= 4 ? "produkty" : "produktů")}";
+    public static string Of(int n) => $"{n} {(n == 1 ? "obrázku" : "obrázků")}";
     public static string Images(int n) => $"{n} {(n == 1 ? "obrázek" : n is >= 2 and <= 4 ? "obrázky" : "obrázků")}";
 }
 

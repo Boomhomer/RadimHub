@@ -1,6 +1,6 @@
 # Harvester 0.4.0 – výběr fotek před uložením
 
-**Stav:** rozsah a testy Radim schválil 2. 1. 2027, nic není naprogramované. Začne až po vydání [0.3.0](HARVESTER_0_3_0_PLAN.md). Sloučení a vydání vyžadují samostatný souhlas.
+**Stav:** rozsah a testy Radim schválil 2. 1. 2027, verze je naprogramovaná a čeká na kontrolu na Windows, viz oddíl 7. Navazuje na vydanou [0.3.0](HARVESTER_0_3_0_PLAN.md). Sloučení a vydání vyžadují samostatný souhlas.
 
 ## 1. Jde to?
 
@@ -62,4 +62,18 @@ Výběr fotek jde před černou techniku, která se posouvá na 0.5.0 a potřebu
 
 ## 7. Stav předání
 
-Hotový je jen plán a náčrty okna, které nejsou v repozitáři. Další krok po vydání 0.3.0: vrátit z ukládání seznam souborů každého produktu a připravit pracovní složku, potom okno.
+**2. 1. 2027, naprogramováno v cloudu.** Jádro výběru je v `Harvester.Core/Picking.cs`, galerie a velký náhled v `Harvester.Module/UI/PickControls.cs`. Společné části se nezměnily.
+
+- **Pracovní složka** je `Modules/Harvester/Vyber` v datech aplikace. Záloha ji neobsahuje.
+- **Rozměry** pod fotkou jsou rozměry ukládaného souboru, tedy po oříznutí a zmenšení na nejvýš 1000 px.
+- **Tlačítka:** ve velkém náhledu je „Nebrat“ nebo „Vybrat“ podle stavu fotky.
+- **Změněný produkt:** když se produktu přidá odkaz nebo se změní číslo EPREL, jeho výběr zanikne a fotky se načtou znovu.
+- **Opakované načtení** pozná stejné fotky podle obsahu a výběr u nich zachová.
+
+| Kontrola | Výsledek |
+| --- | --- |
+| Harvester.Tests bez internetu | 69 z 69, z toho 8 nových (test stejných záběrů se mimo Windows přeskakuje) |
+| `--harvester` pod Wine | 12 z 12, z toho 2 nové; přístupová práva zálohy jsou tam pro test vypnutá |
+| Vzhled | tmavý a světlý motiv, běžné a nejmenší okno, 150 % |
+
+**Neověřeno:** kontrastní motiv, skutečné weby, rychlost, paměť a místo na disku u větší tabulky. Ověří se na Windows.
