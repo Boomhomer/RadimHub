@@ -475,8 +475,26 @@ public static partial class MemoirMarkdown
         AddTextParagraph(paragraph);
         if (pendingHeading is not null) AddTextParagraph([""]);
 
+        PlaceInColumns(notes);
         string finalTitle = !string.IsNullOrWhiteSpace(pageTitle) ? pageTitle! : ClampName(fallbackTitle);
         return new(finalTitle, notes, [.. warns]);
+    }
+
+    /// <summary>A long text continues in the next column of the board: a position below the limit could not be saved.</summary>
+    private static void PlaceInColumns(List<MemoirNote> notes)
+    {
+        const int top = 24, step = 600;
+        int above = 0, x = 24;
+        foreach (MemoirNote note in notes)
+        {
+            if (note.Y - above > MemoirDocument.MaxPosition)
+            {
+                above = note.Y - top;
+                x += step;
+                if (x > MemoirDocument.MaxPosition) throw new InvalidDataException("Soubor Markdown má příliš mnoho odstavců na jednu stránku. Rozdělte ho na více souborů.");
+            }
+            (note.X, note.Y) = (x, note.Y - above);
+        }
     }
 
     private static string SingleLine(string text) => (text ?? "").ReplaceLineEndings(" ").Trim();

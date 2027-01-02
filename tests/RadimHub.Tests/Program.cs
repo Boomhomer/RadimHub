@@ -356,6 +356,12 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             CookbookTests.Register(Run, index >= 0 ? Path.GetFullPath(args[index + 1]) : null);
         }
+        else if (args is ["--memoir-052"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Memoir052Tests.Register(Run);
+        }
         else if (args is ["--memoir-050", ..])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
