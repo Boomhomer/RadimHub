@@ -127,11 +127,17 @@ public static class ArcadeTransfer
                 : local with
                 {
                     SudokuStats = SudokuStats.Merge(local.SudokuStats, incoming.SudokuStats),
-                    ActiveSudoku = local.ActiveSudoku ?? incoming.ActiveSudoku
+                    ActiveSudoku = local.ActiveSudoku ?? incoming.ActiveSudoku,
+                    MinesweeperStats = Minesweeper.MinesweeperStats.Merge(local.MinesweeperStats, incoming.MinesweeperStats),
+                    ActiveMinesweeper = local.ActiveMinesweeper ?? incoming.ActiveMinesweeper,
+                    Game2048Stats = Game2048.Game2048Stats.Merge(local.Game2048Stats, incoming.Game2048Stats),
+                    ActiveGame2048 = local.ActiveGame2048 ?? incoming.ActiveGame2048,
+                    MemoryStats = Memory.MemoryStats.Merge(local.MemoryStats, incoming.MemoryStats),
+                    ActiveMemory = local.ActiveMemory ?? incoming.ActiveMemory
                 };
             ArcadeDocument.Validate(next);
             return new(revision, next.Encode(),
-                [new(Guid.Empty, RestoreChangeKind.Changed, $"Vyhrané hry Sudoku: {local.SudokuStats.TotalWon}", $"Vyhrané hry Sudoku: {next.SudokuStats.TotalWon}")],
+                [new(Guid.Empty, RestoreChangeKind.Changed, $"Vyhrané hry Arcade: {local.TotalWonAllGames}", $"Vyhrané hry Arcade: {next.TotalWonAllGames}")],
                 []);
         }
 

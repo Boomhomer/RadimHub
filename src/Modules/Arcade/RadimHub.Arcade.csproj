@@ -3,13 +3,20 @@
     <Version>0.5.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Common/**" />
+    <None Remove="Common/**" />
+    <EmbeddedResource Remove="Common/**" />
     <Compile Remove="Games/**" />
     <None Remove="Games/**" />
     <EmbeddedResource Remove="Games/**" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Tests" />
+    <ProjectReference Include="Common/RadimHub.Arcade.Common.csproj" />
     <ProjectReference Include="Games/Sudoku/RadimHub.Arcade.Sudoku.csproj" />
+    <ProjectReference Include="Games/Minesweeper/RadimHub.Arcade.Minesweeper.csproj" />
+    <ProjectReference Include="Games/Game2048/RadimHub.Arcade.Game2048.csproj" />
+    <ProjectReference Include="Games/Memory/RadimHub.Arcade.Memory.csproj" />
     <ProjectReference Include="../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
     <ProjectReference Include="../../RadimHub.Storage/RadimHub.Storage.csproj" />
     <ProjectReference Include="../../RadimHub.Backup/RadimHub.Backup.csproj" />

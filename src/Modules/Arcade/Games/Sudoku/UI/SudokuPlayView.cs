@@ -83,6 +83,7 @@ internal sealed class SudokuPlayView : Panel
         _newSetupBtn.Click += (_, _) => { _picker.HidePicker(); BackToSetupRequested?.Invoke(); };
         _pauseBtn.Click += (_, _) => { _picker.HidePicker(); PauseToggleRequested?.Invoke(); };
         _themeBtn.Click += (_, _) => { _picker.HidePicker(); _themeMenu.Show(_themeBtn, new Point(0, _themeBtn.Height)); };
+        _themeMenu.Closed += (_, _) => BeginInvoke(() => { if (!IsDisposed && Visible) _board.Focus(); });
         _optionsBtn.Click += (_, _) => { _picker.HidePicker(); _optionsMenu.Show(_optionsBtn, new Point(0, _optionsBtn.Height)); };
 
         _topBar.Controls.AddRange([_backBtn, _heading, _timerLabel, _pauseBtn, _themeBtn, _optionsBtn, _newSetupBtn]);
