@@ -47,7 +47,11 @@ internal sealed class OutlineView : Panel
 
     private readonly Dictionary<Guid, TreeNode> nodeIndex = [];
     private readonly Dictionary<Guid, string> rawTexts = [];
+    private readonly List<(Guid Id, int Depth)> shownOrder = [];
     private bool rebuilding;
+    private bool endingEdit;
+    private bool labelDoubleClick;
+    private (Map Map, Guid? Selected, HashSet<Guid>? Matches)? waitingSync;
     private bool dark;
     private Color accent = SystemColors.Highlight;
     private Guid rootId;
@@ -129,12 +133,26 @@ internal sealed class OutlineView : Panel
             e.CancelEdit = true;
             // An unchanged label is no rename: it would flatten a text of several lines into one.
             if (string.IsNullOrEmpty(label) || rawTexts.TryGetValue(id, out var raw) && label == raw) return;
-            string trimmed = label;
-            NodeRenamed?.Invoke(id, trimmed);
+            // The control is still closing its edit box. Rebuilding the items now makes Windows open another one,
+            // so a rename only relabels the items and a rebuild that it may need waits until the box is gone.
+            endingEdit = true;
+            try { NodeRenamed?.Invoke(id, label); }
+            finally { endingEdit = false; }
+            if (waitingSync != null) BeginInvoke(RunWaitingSync);
         };
+        tree.MouseDown += (_, e) =>
+        {
+            labelDoubleClick = e.Clicks > 1 && tree.HitTest(e.Location).Location != TreeViewHitTestLocations.PlusMinus;
+            // The edit box may take the mouse-up, so the mark ends by itself once this click is handled.
+            if (labelDoubleClick) BeginInvoke(() => labelDoubleClick = false);
+        };
+        // A double click edits the text; it must not fold the branch as well.
+        void KeepFold(object? sender, TreeViewCancelEventArgs e) => e.Cancel |= labelDoubleClick && !rebuilding;
+        tree.BeforeCollapse += KeepFold;
+        tree.BeforeExpand += KeepFold;
         tree.NodeMouseDoubleClick += (_, e) =>
         {
-            if (e.Node != null) e.Node.BeginEdit();
+            if (e.Node != null && tree.HitTest(e.Location).Location != TreeViewHitTestLocations.PlusMinus) e.Node.BeginEdit();
         };
         tree.KeyDown += OnTreeKeyDown;
     }
@@ -199,6 +217,18 @@ internal sealed class OutlineView : Panel
     public void Sync(Map projectedMap, Guid? selectedId, HashSet<Guid>? filterMatches = null)
     {
         lastFilterMatches = filterMatches;
+        waitingSync = null;
+        var order = DisplayOrder(projectedMap);
+        if (tree.Nodes.Count > 0 && projectedMap.RootId == rootId && order.SequenceEqual(shownOrder))
+        {
+            Relabel(projectedMap, selectedId);
+            return;
+        }
+        if (endingEdit)
+        {
+            waitingSync = (projectedMap, selectedId, filterMatches);
+            return;
+        }
         rebuilding = true;
         tree.BeginUpdate();
         try
@@ -218,6 +248,8 @@ internal sealed class OutlineView : Panel
             nodeIndex.Clear();
             rawTexts.Clear();
             displayMeta.Clear();
+            shownOrder.Clear();
+            shownOrder.AddRange(order);
             rootId = projectedMap.RootId;
 
             var t = ControlTokens.For(dark);
@@ -229,18 +261,7 @@ internal sealed class OutlineView : Panel
 
             TreeNode MakeNode(Node n, int depth)
             {
-                string raw = n.Text.ReplaceLineEndings(" ").Trim();
-                rawTexts[n.Id] = raw;
-
-                var metaParts = new List<string>(4);
-                if (n.Done is bool d) metaParts.Add(d ? "[Hotovo]" : "[Úkol]");
-                if (n.Priority > 0) metaParts.Add($"[P{n.Priority}]");
-                if (n.Status.Length > 0) metaParts.Add($"[{n.Status}]");
-                if (n.Tags.Length > 0) metaParts.Add(string.Join(" ", n.Tags.Take(3).Select(tg => "#" + tg.Name)));
-                if (n.InternalLink != null) metaParts.Add("[Odkaz]");
-                string meta = string.Join(" ", metaParts);
-                displayMeta[n.Id] = meta;
-
+                string raw = Describe(n);
                 var tn = new TreeNode(FormatDisplay(n.Id, raw)) { Tag = n.Id };
                 if (depth == 0) tn.NodeFont = new Font("Segoe UI", 10.5f, FontStyle.Bold);
                 else if (depth == 1) tn.NodeFont = new Font("Segoe UI", 10f, FontStyle.Bold);
@@ -287,6 +308,56 @@ internal sealed class OutlineView : Panel
         }
     }
 
+    /// <summary>Remembers the text and the marks of a topic and returns the text on one line.</summary>
+    private string Describe(Node n)
+    {
+        string raw = n.Text.ReplaceLineEndings(" ").Trim();
+        rawTexts[n.Id] = raw;
+        var metaParts = new List<string>(5);
+        if (n.Done is bool d) metaParts.Add(d ? "[Hotovo]" : "[Úkol]");
+        if (n.Priority > 0) metaParts.Add($"[P{n.Priority}]");
+        if (n.Status.Length > 0) metaParts.Add($"[{n.Status}]");
+        if (n.Tags.Length > 0) metaParts.Add(string.Join(" ", n.Tags.Take(3).Select(tg => "#" + tg.Name)));
+        if (n.InternalLink != null) metaParts.Add("[Odkaz]");
+        displayMeta[n.Id] = string.Join(" ", metaParts);
+        return raw;
+    }
+
+    /// <summary>The topics from top to bottom with their depth; the same list means the same tree.</summary>
+    private static List<(Guid Id, int Depth)> DisplayOrder(Map map)
+    {
+        var ids = map.Nodes.Select(n => n.Id).ToHashSet();
+        var children = map.Nodes.Where(n => n.ParentId is Guid p && ids.Contains(p)).ToLookup(n => n.ParentId!.Value);
+        var result = new List<(Guid, int)>(map.Nodes.Length);
+        void Visit(Node n, int depth)
+        {
+            result.Add((n.Id, depth));
+            foreach (var kid in children[n.Id].OrderBy(x => x.Order)) Visit(kid, depth + 1);
+        }
+        foreach (var n in map.Nodes.Where(n => n.Id == map.RootId)) Visit(n, 0);
+        foreach (var free in map.Nodes.Where(n => n.Id != map.RootId && (n.ParentId is not Guid p || !ids.Contains(p))).OrderBy(n => n.Order))
+            Visit(free, 1);
+        return result;
+    }
+
+    private void Relabel(Map map, Guid? selectedId)
+    {
+        foreach (var n in map.Nodes)
+        {
+            if (!nodeIndex.TryGetValue(n.Id, out var tn)) continue;
+            string text = FormatDisplay(n.Id, Describe(n));
+            if (tn.Text != text) tn.Text = text;
+        }
+        RecolorNodes(tree.Nodes, ControlTokens.For(dark));
+        Guid target = selectedId is Guid id && nodeIndex.ContainsKey(id) ? id : map.RootId;
+        if (SelectedNodeId != target) SelectNode(target);
+    }
+
+    private void RunWaitingSync()
+    {
+        if (waitingSync is { } next && !IsDisposed) Sync(next.Map, next.Selected, next.Matches);
+    }
+
     public void SelectNode(Guid id)
     {
         if (rebuilding || !nodeIndex.TryGetValue(id, out var tn)) return;
@@ -328,10 +399,8 @@ internal sealed class OutlineView : Panel
     {
         foreach (TreeNode tn in nodes)
         {
-            if (tn.Tag is Guid id && lastFilterMatches != null && !lastFilterMatches.Contains(id))
-                tn.ForeColor = t.Muted;
-            else
-                tn.ForeColor = t.Text;
+            var color = tn.Tag is Guid id && lastFilterMatches != null && !lastFilterMatches.Contains(id) ? t.Muted : t.Text;
+            if (tn.ForeColor != color) tn.ForeColor = color;
             if (tn.Nodes.Count > 0) RecolorNodes(tn.Nodes, t);
         }
     }

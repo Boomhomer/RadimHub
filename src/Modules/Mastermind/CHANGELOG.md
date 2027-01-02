@@ -5,6 +5,7 @@
 Opravy chyb z kontroly verzí 0.9.3 a 0.10.0. Formát map se nemění.
 
 - **Osnova:** přejmenování nabídne jen text tématu. Dříve se do textu uložily i značky, například „Úkol [P1] [Nové]“. Potvrzení beze změny už nespojí víceřádkový text do jednoho řádku. Text delší než 259 znaků se v Osnově neotevře k úpravě, protože by přišel o konec, a stavový řádek odkáže na mapu.
+- **Osnova po přejmenování:** nezůstane otevřená další úprava. Dříve se po Enteru nebo kliknutí jinam samo otevřelo další políčko a další psaní přepsalo jiné téma. Dvojklik už zároveň nesbalí větev.
 - **Vytvořit novou mapu z větve:** funguje i v Síti a Volném rozložení. Nevadí ani partner zařazený mimo vyčleněnou větev.
 - **Rodokmen:** partnera jde zkopírovat nebo vyjmout samotného a dvojice zůstane dvojicí po vložení do stejné i jiné mapy a po duplikaci.
 - **Zobrazená jedna větev:** nové téma se vždy založí uvnitř větve, takže je vidět. Platí to pro Enter, volné a hlavní téma, tažení spojnice do prázdna, vložení ze schránky i Osnovu. Šipky a Home už nevybírají skrytý kořen mapy.

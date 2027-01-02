@@ -6,11 +6,14 @@ using RadimHub.Mastermind;
 /// <summary>Mastermind 0.10.1: defects found in the review of 0.9.3 and 0.10.0.</summary>
 internal static class Mastermind0101Tests
 {
-    private const int TvmGetEditControl = 0x110F, TvmEndEditLabelNow = 0x1116;
+    private const int TvmGetEditControl = 0x110F, TvmEndEditLabelNow = 0x1116,
+        WmKeyDown = 0x0100, WmLButtonDown = 0x0201, WmLButtonUp = 0x0202, WmLButtonDoubleClick = 0x0203;
     private const int Foreign = 0xff00ff;
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint Send(nint window, int message, nint wParam, nint lParam);
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    private static extern bool PostMessage(nint window, int message, nint wParam, nint lParam);
     [DllImport("user32.dll", EntryPoint = "SetWindowTextW", CharSet = CharSet.Unicode)]
     private static extern bool SetText(nint window, string text);
     [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
@@ -19,6 +22,8 @@ internal static class Mastermind0101Tests
     public static void Register(Action<string, Action> run)
     {
         run("Mastermind 0.10.1: přejmenování v Osnově nezapíše značky, řádky ani neuřízne dlouhý text", OutlineRename);
+        run("Mastermind 0.10.1: po přejmenování v Osnově nezůstane otevřená další úprava", RenameLeavesNoEditOpen);
+        run("Mastermind 0.10.1: dvojklik v Osnově otevře úpravu a nesbalí větev", DoubleClickKeepsBranchOpen);
         run("Mastermind 0.10.1: nová mapa z větve jde vytvořit ve všech rozloženích", ExtractInEveryLayout);
         run("Mastermind 0.10.1: kopírování, vkládání a duplikace partnerů v Rodokmenu", PartnersCopy);
         run("Mastermind 0.10.1: nové téma ve zobrazené větvi je vždy vidět", NewTopicsStayVisible);
@@ -105,6 +110,80 @@ internal static class Mastermind0101Tests
 
         Require(Edit(b) == 0, "A text longer than the tree can hand over must not open for editing");
         Require(At(ws, b).Text == longText, "The long text changed");
+    });
+
+    private static void RenameLeavesNoEditOpen() => InWorkspace(ws =>
+    {
+        var map = Small(out var a, out var a1, out var b).Change([a], n => n with { Text = "Téma A" })
+            .Change([a1], n => n with { Text = "Podtéma A1" }).Change([b], n => n with { Text = "Téma B" });
+        ws.ApplyForTest(map);
+        ws.ToggleOutlineMode(true);
+        var outline = ws.OutlineControlForTest;
+        var tree = (TreeView)Private(outline, "tree");
+
+        void Rename(string what, Guid id, string name, Action<nint> confirm)
+        {
+            var others = ws.Document.Nodes.Where(n => n.Id != id).ToDictionary(n => n.Id, n => n.Text);
+            var items = ws.Document.Nodes.Length;
+            ws.SelectNodesForTest(id);
+            outline.SelectNode(id);
+            tree.Focus();
+            Application.DoEvents();
+            outline.BeginEditSelected();
+            nint box = Send(tree.Handle, TvmGetEditControl, 0, 0);
+            Require(box != 0, what + ": the edit did not open");
+            SetText(box, name);
+            confirm(box);
+            // Longer than a double click, after which the control may open an edit by itself.
+            var until = DateTime.UtcNow.AddMilliseconds(SystemInformation.DoubleClickTime + 300);
+            while (DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(10); }
+            Require(Send(tree.Handle, TvmGetEditControl, 0, 0) == 0, what + ": another edit stayed open");
+            Require(At(ws, id).Text == name, $"{what}: the name is '{At(ws, id).Text}'");
+            Require(ws.Document.Nodes.Length == items && others.All(o => At(ws, o.Key).Text == o.Value), what + ": another topic changed");
+        }
+        void Enter(nint box) => Send(box, WmKeyDown, (nint)Keys.Enter, 0);
+
+        var item = tree.Nodes[0].Nodes[0];
+        Rename("Enter with a subtopic", a, "Nové A", Enter);
+        Rename("Enter without subtopics", b, "Nové B", Enter);
+        Rename("click elsewhere", a, "Další A", _ => ((Control)Private(outline, "expandBtn")).Focus());
+        Require(ReferenceEquals(item, tree.Nodes[0].Nodes[0]), "A rename must not rebuild the items");
+
+        // Here the rename takes the topic out of the view, so the items do have to be rebuilt, only later.
+        ws.SetFilter(new MapFilter(Text: "Další", HideNonMatching: true));
+        Application.DoEvents();
+        Require(outline.VisibleNodeCount == 2, $"The filter shows {outline.VisibleNodeCount} topics");
+        Rename("Enter under a filter", a, "Jiné A", Enter);
+        Require(outline.VisibleNodeCount == 1, "The renamed topic no longer matches and must leave the outline");
+    });
+
+    private static void DoubleClickKeepsBranchOpen() => InWorkspace(ws =>
+    {
+        ws.ApplyForTest(Small(out var a, out _, out _));
+        ws.ToggleOutlineMode(true);
+        Application.DoEvents();
+        var tree = (TreeView)Private(ws.OutlineControlForTest, "tree");
+        var item = tree.Nodes[0].Nodes[0];
+        Require(item.IsExpanded, "The branch must start open");
+        var p = new Point(item.Bounds.Left + 10, item.Bounds.Top + item.Bounds.Height / 2);
+        nint at = (p.Y << 16) | p.X;
+        // The answer to the control is checked, not the result: Wine folds the branch even when it is refused.
+        bool refused = false, asked = false;
+        tree.BeforeCollapse += (_, e) => { asked = true; refused = e.Cancel; };
+        foreach (int message in new[] { WmLButtonDown, WmLButtonUp, WmLButtonDoubleClick, WmLButtonUp })
+        {
+            if (message != WmLButtonUp) PostMessage(tree.Handle, WmLButtonUp, 0, at); // Ends the wait for a drag.
+            Send(tree.Handle, message, 1, at);
+        }
+        Application.DoEvents();
+        Require(!asked || refused, "A double click folds the branch");
+        Require(Send(tree.Handle, TvmGetEditControl, 0, 0) != 0, "A double click must open the text for editing");
+        item.EndEdit(true);
+        item.Expand();
+        item.Collapse();
+        Require(!item.IsExpanded, "Folding must keep working");
+        item.Expand();
+        Require(item.IsExpanded, "Unfolding must keep working");
     });
 
     private static void ExtractInEveryLayout()
