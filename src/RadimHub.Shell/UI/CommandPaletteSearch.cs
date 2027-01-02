@@ -209,7 +209,9 @@ internal static class CommandPaletteSearch
                     foreach (JsonElement record in Items(content, "postcards") ?? [])
                     {
                         string title = Text(record, "title"), city = Text(record, "city"), german = Text(record, "germanName");
-                        string place = string.Join(" / ", new[] { city, german }.Where(t => t.Length > 0));
+                        string label = "", germanLabel = "";
+                        if (record.TryGetProperty("location", out JsonElement location)) (label, germanLabel) = (Text(location, "label"), Text(location, "germanLabel"));
+                        string place = string.Join(" / ", new[] { label, germanLabel, city, german }.Where(t => t.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase));
                         if (title.Length == 0) title = place;
                         if (title.Length == 0) continue;
                         candidates.Add(new(new($"her:{id}:{Text(record, "id")}", "Heritage", Snippet(title, query),

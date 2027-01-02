@@ -63,12 +63,18 @@ internal static class Shell161Tests
         var heritage = new CatalogStore(Module(root, "Archivist"));
         heritage.Commit(heritage.CreateEmpty("Sbírka"), catalog =>
         {
-            foreach (var (title, city, german) in new[] { ("Pradědeček Josef", "Brno", "Brünn"), ("Náměstí s kašnou", "Liberec", "Reichenberg") })
+            foreach (var (title, city, german, place, germanPlace) in new[]
+                { ("Pradědeček Josef", "Brno", "Brünn", "", ""), ("Náměstí s kašnou", "Liberec", "Reichenberg", "Kavárna Pošta", "Café Post") })
             {
                 var draft = RecordDraft.New();
                 draft.SetText("title", title);
                 draft.SetText("city", city);
                 draft.SetText("germanName", german);
+                if (place.Length > 0)
+                {
+                    draft.SetText("location.label", place);
+                    draft.SetText("location.germanLabel", germanPlace);
+                }
                 catalog.Add(draft, DateTimeOffset.UtcNow);
             }
         });
@@ -102,6 +108,7 @@ internal static class Shell161Tests
             ("strategie", "Mastermind", "Strategie 2027"), ("plany", "Mastermind", "Strategie 2027"), ("firma", "Mastermind", "Strategie 2027"),
             ("zahrada", "Mastermind", "zahrada-jaro"),
             ("pradedecek", "Heritage", "Pradědeček Josef"), ("liberec", "Heritage", "Náměstí s kašnou"), ("reichenberg", "Heritage", "Náměstí s kašnou"),
+            ("kavarna", "Heritage", "Náměstí s kašnou"), ("cafe post", "Heritage", "Náměstí s kašnou"),
             ("dokumentace", "Pathfinder", "Dokumentace API"), ("example.invalid/docs", "Pathfinder", "Dokumentace API"),
             ("svickova", "Cookbook", "Domácí svíčková"), ("omacka", "Cookbook", "Domácí svíčková"), ("nedelni", "Cookbook", "Domácí svíčková"),
             ("svickova domaci", "Cookbook", "Domácí svíčková")
