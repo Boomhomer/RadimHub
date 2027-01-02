@@ -362,6 +362,7 @@ internal static class HarvesterWindowTests
         Check(Directory.GetFiles(Path.Combine(view.LastFolder!, "el_stitky")).Length == 4 && File.Exists(Path.Combine(view.LastFolder!, "infolisty", "0012046.pdf")), "documents");
         Check(Count(view) == 8 && Row(view, 0)[4] == "5 obrázků, štítek, infolist" && Row(view, 1)[4] == "štítek, infolist" && Row(view, 3)[3] == "Chyba" && Row(view, 7)[4].EndsWith("zkontroluj"), string.Join('|', Row(view, 7)));
         Check(Directory.GetDirectories(Path.Combine(session.Data, "Vyber")).Length == 0 && !Named<FluentButton>(view, "HarvesterStep3").Enabled, "the working folder stayed");
+        Check(view.DetailText.EndsWith("načtou znovu do výběru."), view.DetailText);
         session.Runner.Answer = null;
         Click(view, "HarvesterPrimary"); // the unfinished products go to the choice again
         Pump(() => !view.IsRunning, "repeat");
@@ -396,6 +397,7 @@ internal static class HarvesterWindowTests
             session.Runner.Pictures = true;
             var view = Open(session);
             Check(Count(view) == 8 && Row(view, 0)[1] == "1 z 7" && Primary(view) == "Uložit 2 produkty", "after restart: " + Primary(view));
+            Check(Named<PictureGrid>(view, "HarvesterPictures").Visible && Named<ListView>(view, "HarvesterProducts").SelectedIndices is [0], "no product is open after restart");
             Click(view, "HarvesterQuiet");
             Pump(() => !view.IsRunning, "repeat");
             Check(session.Runner.Runs[0].Codes.Length == 6 && Row(view, 0)[1] == "1 z 7" && Row(view, 7)[1] == "7 z 7" && Primary(view) == "Uložit 8 produktů", Primary(view));

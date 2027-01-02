@@ -228,7 +228,13 @@ internal sealed class HarvesterWorkspace : UserControl
 
     /// <summary>The shortcuts work only with the focus inside, but opening the module leaves it on the hidden Home.</summary>
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); FocusOpened(); }
-    protected override void OnLoad(EventArgs e) { base.OnLoad(e); FocusOpened(); }
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        // The list was filled before it had a window and such a list keeps no selection.
+        if (_view == View.Pick && Current == null && _shown.Length > 0) Select(0);
+        FocusOpened();
+    }
     private void FocusOpened() { if (Visible && IsHandleCreated) BeginInvoke(() => { if (Visible && !ContainsFocus) TakeFocus(); }); }
 
     private void TakeFocus()
@@ -406,6 +412,8 @@ internal sealed class HarvesterWorkspace : UserControl
     private IEnumerable<Row> Scope => _view switch { View.Results => _list.Where(row => row.State != null), View.Pick => _list.Where(row => row.Pick != null || row.Loading != null), _ => _list };
     private Row[] ToDownload => [.. _list.Where(row => row.Check.Downloads)];
     private Row[] ToRepeat => [.. _list.Where(row => row.Result is { Repeat: true } && row.State != null && row.Check.Downloads)];
+    /// <summary>Products saved from the choice return to it.</summary>
+    private bool RepeatsChoice => ToRepeat.Any(row => row.Result is { Picked: true });
 
     /// <summary>Products whose pictures are not ready for the choice yet.</summary>
     private Row[] ToLoad => [.. _list.Where(row => row.Check.Downloads && row.Pick == null)];
@@ -570,7 +578,7 @@ internal sealed class HarvesterWorkspace : UserControl
     private string Summary()
     {
         int done = _list.Count(row => row.State == ProductState.Done), all = _list.Count(row => row.State != null), open = ToRepeat.Length;
-        return $"Hotovo {done} z {all}." + (open > 0 ? $" Nedokončené produkty ({open}) se při opakování stáhnou celé znovu do nové složky." : "");
+        return $"Hotovo {done} z {all}." + (open > 0 ? $" Nedokončené produkty ({open}) " + (RepeatsChoice ? "se při opakování načtou znovu do výběru." : "se při opakování stáhnou celé znovu do nové složky.") : "");
     }
 
     private static void Start(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
@@ -815,7 +823,7 @@ internal sealed class HarvesterWorkspace : UserControl
     private void Repeat()
     {
         var rows = ToRepeat;
-        if (rows.Any(row => row.Result is { Picked: true })) _ = LoadAsync(rows);
+        if (RepeatsChoice) _ = LoadAsync(rows);
         else _ = DownloadAsync(rows);
     }
 
