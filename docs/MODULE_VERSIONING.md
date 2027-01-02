@@ -2,6 +2,10 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**2. 1. 2027 · [Harvester 0.4.0](HARVESTER_0_4_0_PLAN.md)**
+- **Harvester (`RadimHub.Harvester`)** 0.3.0 → **0.4.0** (MINOR: výběr fotek v galerii před uložením, změna hlavní fotky s přečíslováním názvů, velký náhled, ovládání klávesnicí a rozdělaný výběr, který přečká zavření aplikace; „Stáhnout bez výběru“ ukládá všechno jako dosud). Formát `harvester.json` ani Backup V2 se nemění, pracovní složka `Vyber` do zálohy nepatří.
+- **Beze změny:** `RadimHub.Shell` (`1.6.0`) a všechny ostatní moduly i knihovny.
+
 **2. 1. 2027 · [Harvester 0.3.0](HARVESTER_0_3_0_PLAN.md)**
 - **Harvester (`RadimHub.Harvester`)** 0.2.1 → **0.3.0** (MINOR: 18 nových značek malých domácích spotřebičů, Elica vrací fotky místo výkresů, při jediném obrázku na neznámém webu se stránka zkusí i v prohlížeči, u obchodů na Magentu se neberou podobné výrobky a kontrola webů zahrnuje nové značky).
 - **ImageProcessing (`RadimHub.ImageProcessing`)** 0.5.0 → **0.5.1** (PATCH: JPEG s daty navíc za koncem obrázku se načte, neúplný se odmítne dál). Ostatní moduly změnu přebírají bez vlastní nové verze.

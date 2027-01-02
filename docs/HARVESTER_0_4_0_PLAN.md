@@ -1,6 +1,6 @@
 # Harvester 0.4.0 – výběr fotek před uložením
 
-**Stav:** rozsah a testy Radim schválil 2. 1. 2027, verze je naprogramovaná a zkontrolovaná na Windows, viz oddíl 7. Zbývá souhlas se sloučením a vydáním. Navazuje na vydanou [0.3.0](HARVESTER_0_3_0_PLAN.md). Sloučení a vydání vyžadují samostatný souhlas.
+**Stav:** vydáno 2. 1. 2027 a sloučeno do `main`, viz oddíl 8. Navazuje na vydanou [0.3.0](HARVESTER_0_3_0_PLAN.md).
 
 ## 1. Jde to?
 
@@ -85,3 +85,16 @@ Výběr fotek jde před černou techniku, která se posouvá na 0.5.0 a potřebu
 
 **Neověřeno:** opakované načtení, které napodruhé uspěje, na živém webu, tabulka se stovkami produktů a světlé kontrastní motivy.
 **Na později:** nabídka pravého tlačítka a nabídka Nastavení jsou v tmavém motivu bílé.
+
+## 8. Vydání 0.4.0 (2. 1. 2027)
+
+Sloučení (PR 25, `565afacf`) i vydání schválil Radim 2. 1. 2027. Vydává se jen **Harvester 0.4.0**, Shell zůstává 1.6.0 a knihovny se nemění.
+
+| Kontrola | Výsledek |
+| --- | --- |
+| Sestavení celého řešení v Release | 0 upozornění, 0 chyb |
+| `RadimHub.Harvester.Tests` | 69 z 69, převzato z kontroly `58967cf` |
+| `RadimHub.Tests --harvester` | 12 z 12, převzato z kontroly `58967cf` |
+| `RadimHub.Tests --settings-modernization` | 9 z 9 |
+
+Převzetí je možné, protože se `main` od `58967cf` liší jen tímto plánem. Plná regrese ani živé weby se při vydání nespouštěly, neověřené oblasti uvádí oddíl 7.
