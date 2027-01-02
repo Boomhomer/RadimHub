@@ -93,7 +93,7 @@ internal static partial class Program
         Same(Page("https://www.irobot.cz/produkt/roomba/", $"<nav><div class='photo-gallery'><img data-src='{root}menu-150x150-c-default.webp'></div></nav><div class='product-spec-layout__c1'><img data-src='{root}a-4000x4000-1-700x700-c-default.png'></div>" +
             $"<div class='product-card'><img data-src='{root}jiny-190x190-c-default.webp'></div>"), root + "a-4000x4000-1.png");
         Same(Page("https://www.irobot.cz/produkt/roomba/", $"<img class='cover promo__c2-bg' data-src='{root}banner.webp'><img class='promo__key-media' data-src='{root}r-700x700-c-default.png'><div class='media-text'><img data-src='{root}lidar-1580x1300-1-790x650.webp'></div>" +
-            $"<div class='media-text'><img data-src='{root}r205-gallery-1540x1146-3.webp'></div><div class='media-text'><img data-src='{root}combo-summary-790x650.webp'></div>"), root + "r.png", root + "lidar-1580x1300-1.webp", root + "r205-gallery-1540x1146-3.webp");
+            $"<div class='media-text'><img data-src='{root}r205-gallery-1540x1146-3.webp'></div><div class='media-text'><img data-src='{root}combo-summary-790x650.webp'></div><div class='media-text'><img data-src='{root}r205-4stage-system-snimek-790x650.webp'></div>"), root + "r.png", root + "lidar-1580x1300-1.webp", root + "r205-gallery-1540x1146-3.webp");
         return Task.CompletedTask;
     }
 
@@ -113,7 +113,7 @@ internal static partial class Program
     private static Task GroupeSebPages()
     {
         Same(Page("https://www.krups.cz/Kava/Kavovar/p/801", """
-            <div id="CarouselDetailProductBig"><img data-src="/medias/?context=a1"><img src="https://dam.groupeseb.com/m/2.png"></div><div id="CarouselDetailProduct"><img src="/medias/?context=maly"></div><img src="/medias/?context=jiny">
+            <div id="CarouselDetailProductBig"><img class="p-badge dimension" data-src="/medias/novinka.png?context=n"><img data-src="/medias/?context=a1"><img src="https://dam.groupeseb.com/m/2.png"></div><div id="CarouselDetailProduct"><img src="/medias/?context=maly"></div><img src="/medias/?context=jiny">
             """), "https://www.krups.cz/medias/?context=a1", "https://dam.groupeseb.com/m/2.png");
         Same(Page("https://www.tefal.cz/p/friteza/151", """
             <meta property="og:image" content="/media/catalog/product/l/a/a.jpg?width=600"><div class="product-gallery"><script>function initGallery() { return { "isSlider": false,

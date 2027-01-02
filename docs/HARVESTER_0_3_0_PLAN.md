@@ -91,3 +91,17 @@ Pro Philips a skupinu D potřebuje blok 2 i zkoušku s prohlížečem. Připrav�
 Testy bez internetu po opravách 61 z 61, pod Wine i spojení stejných záběrů. ImageProcessing `--b1` pod Wine 24 z 26; dva testy zápisu TIFF tam selžou i bez úpravy. Nový test JPEG prošel včetně převodu.
 
 **Druhá zkouška na Windows:** testy ImageProcessing a ImageDownloading, `--harvester`, `--harvester-browser` a živě jen opravené značky.
+
+## 8. Druhá zkouška na Windows
+
+**2. 1. 2027:** živě 12 z 13 řádků, Tefal stahuje jen hledaný výrobek. Harvester.Tests 61 z 61, ImageDownloading 8 z 8, okno 10 z 10, ImageProcessing 180 z 181. V okně prošly Tefal, SodaStream i Elica.
+
+| Nález | Oprava |
+| --- | --- |
+| Test prohlížeče s opakovaným načtením selhal i na `main` | Doba klidu běžela už od začátku navigace a při pomalém startu vypršela. Měří se od prvního čtení stránky (commit 9122c19 z PC), potom 7 ze 7 dvakrát. |
+| ImageProcessing: starší test odmítal dva spojené JPEGy | Podle schválené změny 0.5.1 se načte první obrázek. Test teď ověřuje, že výstup je stejný jako z prvního obrázku samotného. |
+| Krups: „chybí hlavní obrázek“, HTTP 400 | Nešlo o fotku, ale o značku „nový produkt“ na začátku galerie. Vynechá se, všech 10 fotek se stáhlo už při zkoušce. |
+| iRobot 205: snímek s piktogramy | vynechá se podle názvu souboru |
+| iRobot 205 a 105: telefon na hlavní fotce | Zůstává, je součástí jediné hlavní fotky, kterou web u produktu má. |
+
+Po opravách v cloudu: Harvester.Tests 61 z 61, ImageProcessing pod Wine 176 ze 181. Zbylých pět jsou zápisy souborů, které Wine neumí a na Windows prošly.

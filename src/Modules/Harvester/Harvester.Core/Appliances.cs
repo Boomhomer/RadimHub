@@ -81,10 +81,10 @@ internal static class IRobot
 {
     internal static bool IsProduct(Uri page) => page.On("irobot.cz", "irobot.sk") && page.Path("/produkt/[^/]+(?:/specifikace)?/?");
 
-    /// <summary>Accessories have one picture. A robot has an advertising page: its picture and the photos of its features, without the overview and the phone with the application.</summary>
+    /// <summary>Accessories have one picture. A robot has an advertising page: its picture and the photos of its features, without the overview, the pictograms and the phone with the application.</summary>
     internal static IReadOnlyList<string> Read(Uri page, string html) => Makers.Collect(page, Html.Parse(html)
         .QuerySelectorAll(".product-spec-layout__c1 img, img.promo__key-media, .media-text img").Where(Makers.Own).Select(Makers.Source), uri => uri.On("irobot.cz", "irobot.sk") &&
-            uri.Path("/app/uploads/.+" + Addresses.Images, RegexOptions.IgnoreCase) && !Regex.IsMatch(uri.AbsolutePath, "summary|alexa|onboarding", RegexOptions.IgnoreCase)
+            uri.Path("/app/uploads/.+" + Addresses.Images, RegexOptions.IgnoreCase) && !Regex.IsMatch(uri.AbsolutePath, "summary|alexa|onboarding|stage-system", RegexOptions.IgnoreCase)
                 ? Addresses.Clean(uri, Regex.Replace(uri.AbsolutePath, @"-(?:\d+x\d+-c-default|790x650)(?=\.\w+$)", "")) : null);
 }
 
@@ -125,7 +125,8 @@ internal static class GroupeSeb
     /// <summary>The query only resizes the picture, without it the server gives the original. Other pictures of the page belong to similar products.</summary>
     internal static IReadOnlyList<string> ReadTefal(Uri page, string html) => Makers.Collect(page, GalleryDetection.Hyva(page, Html.Parse(html)), uri => Addresses.Clean(uri, query: false));
 
-    internal static IReadOnlyList<string> Read(Uri page, string html) => Makers.Collect(page, Html.Parse(html).QuerySelectorAll("#CarouselDetailProductBig img").Select(Makers.Source),
+    /// <summary>The gallery can start with a badge of a new product.</summary>
+    internal static IReadOnlyList<string> Read(Uri page, string html) => Makers.Collect(page, Html.Parse(html).QuerySelectorAll("#CarouselDetailProductBig img:not(.p-badge)").Select(Makers.Source),
         uri => uri.IdnHost == page.IdnHost && uri.AbsolutePath.StartsWith("/medias/", StringComparison.Ordinal) || uri.IdnHost == "dam.groupeseb.com" ? Addresses.Clean(uri) : null);
 }
 
