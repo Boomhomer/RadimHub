@@ -43,6 +43,10 @@
 <Project Path="tests/RadimHub.PdfProcessing.Tests/RadimHub.PdfProcessing.Tests.csproj" />
 <Project Path="src/Modules/Harvester/Harvester.Core/RadimHub.Harvester.Core.csproj" />
 <Project Path="tests/RadimHub.Harvester.Tests/RadimHub.Harvester.Tests.csproj" />
+<Project Path="src/Modules/Arcade/Common/RadimHub.Arcade.Common.csproj" />
 <Project Path="src/Modules/Arcade/Games/Sudoku/RadimHub.Arcade.Sudoku.csproj" />
+<Project Path="src/Modules/Arcade/Games/Minesweeper/RadimHub.Arcade.Minesweeper.csproj" />
+<Project Path="src/Modules/Arcade/Games/Game2048/RadimHub.Arcade.Game2048.csproj" />
+<Project Path="src/Modules/Arcade/Games/Memory/RadimHub.Arcade.Memory.csproj" />
 <Project Path="src/Modules/Arcade/RadimHub.Arcade.csproj" />
 </Solution>

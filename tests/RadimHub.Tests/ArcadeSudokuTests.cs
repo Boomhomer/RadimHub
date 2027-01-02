@@ -7,7 +7,11 @@ using RadimHub.Contracts;
 using RadimHub.Controls;
 using RadimHub.Core;
 using RadimHub.Modules.Arcade;
+using RadimHub.Modules.Arcade.Common;
 using RadimHub.Modules.Arcade.Data;
+using RadimHub.Modules.Arcade.Game2048;
+using RadimHub.Modules.Arcade.Memory;
+using RadimHub.Modules.Arcade.Minesweeper;
 using RadimHub.Modules.Arcade.Sudoku;
 using RadimHub.Modules.Arcade.UI;
 using RadimHub.Modules.Kalendar;
@@ -24,6 +28,7 @@ internal static class ArcadeSudokuTests
     {
         run("Arcade 0.1.0: Sudoku generátor (4 obtížnosti + Denní výzva) a garance jediného řešení", SudokuEngineAndDaily);
         run("Arcade 0.1.0: Hratelnost Sudoku — poznámky tužkou, auto-čištění, Undo/Redo, nápověda, pauza a výhra", SudokuGameplay);
+        run("Arcade 0.6.0: Hledání min, 2048 a Pexeso — herní enginy a nezávislé verzování", NewArcadeGamesEngines);
         run("Arcade 0.1.0: Ukládání arcade.json a Backup V2 (Replace + Merge)", ArcadePersistenceAndBackupV2);
         run("Arcade 0.1.0: UI integrace v Shellu, obnova rozehrané partie a vizuální snímky", () => ArcadeUiAndVisuals(screenshots));
     }
@@ -125,6 +130,63 @@ internal static class ArcadeSudokuTests
         Check(game.Completed, "Game was not marked completed after solving all cells");
     }
 
+    private static void NewArcadeGamesEngines()
+    {
+        // Independent assemblies and versions for Arcade + all 4 games
+        var assemblies = new[]
+        {
+            typeof(ArcadeModule).Assembly,
+            typeof(SudokuInfo).Assembly,
+            typeof(MinesweeperInfo).Assembly,
+            typeof(Game2048Info).Assembly,
+            typeof(MemoryInfo).Assembly
+        };
+        Check(assemblies.Distinct().Count() == 5, "Arcade and each of the 4 mini-games must live in its own assembly");
+        Check(Version.TryParse(MinesweeperInfo.Version, out _) && Version.TryParse(Game2048Info.Version, out _) && Version.TryParse(MemoryInfo.Version, out _),
+            "Missing valid independent version on one of the new mini-games");
+
+        // Minesweeper: safe first click, flag toggle, hint and full clear victory
+        var mines = new MinesweeperGame(MinesweeperDifficulty.Beginner, seed: 42);
+        var firstOpen = mines.Reveal(40); // center of 9x9
+        Check(firstOpen.Count >= 1 && !mines.Mines[40] && mines.Adjacent[40] == 0, "Minesweeper first click must open a guaranteed safe 3x3 zone");
+        Check(mines.Status == MinesweeperStatus.Playing, "Minesweeper should enter Playing status after first click");
+        int mineCell = Array.FindIndex(mines.Mines, m => m);
+        Check(mines.ToggleMark(mineCell) && mines.FlagCount == 1, "Flagging mine cell failed");
+        for (int i = 0; i < mines.TotalCells; i++)
+            if (!mines.Mines[i] && !mines.Revealed[i]) mines.Reveal(i);
+        Check(mines.Status == MinesweeperStatus.Won && mines.FlagCount == mines.MineCount, "Minesweeper did not detect victory");
+
+        // 2048: movement, merge score, undo and best-move hint
+        var g2048 = new Game2048Session(Game2048Size.Grid4, seed: 7);
+        Check(g2048.Cells.Count(v => v > 0) == 2, "2048 must start with 2 tiles");
+        bool anyMoved = false;
+        for (int k = 0; k < 12; k++)
+        {
+            MoveDirection dir = g2048.SuggestBestMove() ?? MoveDirection.Left;
+            var res = g2048.Move(dir);
+            if (res.Moved) anyMoved = true;
+        }
+        Check(anyMoved && g2048.Moves > 0 && g2048.CanUndo, "2048 moves/undo failed");
+        int movesBeforeUndo = g2048.Moves;
+        Check(g2048.Undo() && g2048.Moves == movesBeforeUndo - 1, "2048 Undo did not revert previous move");
+
+        // Memory (Pexeso): pairs, match streak, mismatch resolution, hint and completion
+        var mem = new MemoryGame(MemorySize.Small4x4, MemoryDeck.Mixed, seed: 12);
+        Check(mem.TotalCards == 16 && mem.TotalPairs == 8, "Memory 4x4 dimensions mismatch");
+        var (ha, hb) = mem.FindHintPair();
+        Check(ha >= 0 && hb >= 0 && mem.IconIds[ha] == mem.IconIds[hb], "Memory hint did not find a matching pair");
+        Check(mem.FlipCard(ha).Outcome == FlipOutcome.FirstCard, "First card flip failed");
+        Check(mem.FlipCard(hb).Outcome == FlipOutcome.Match && mem.MatchedPairs == 1 && mem.CurrentStreak == 1, "Matching pair failed");
+        // Complete all remaining pairs
+        while (!mem.Completed)
+        {
+            var (a, b) = mem.FindHintPair();
+            mem.FlipCard(a);
+            mem.FlipCard(b);
+        }
+        Check(mem.Completed && mem.MatchedPairs == 8, "Memory game did not complete");
+    }
+
     private static void ArcadePersistenceAndBackupV2()
     {
         using var tempA = new TempDir();
@@ -218,12 +280,87 @@ internal static class ArcadeSudokuTests
             Check(ws.ActiveScreen == ArcadeScreen.Home && ws.CurrentGame is null,
                 "Arcade must open on its Home screen without auto-starting Sudoku");
 
-            Capture(form, screenshots, "arcade050-home-dark.png");
+            Capture(form, screenshots, "arcade060-home-dark.png");
             form.SetTheme(HubTheme.Light);
             Pump();
-            Capture(form, screenshots, "arcade050-home-light.png");
+            Capture(form, screenshots, "arcade060-home-light.png");
             form.SetTheme(HubTheme.Dark);
             Pump();
+
+            // Verify Minesweeper Setup + Play + visual captures (Obsidian + Paper)
+            FluentButton openMinesBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "ArcadeHomeOpenMines");
+            openMinesBtn.PerformClick();
+            Pump();
+            Check(ws.ActiveScreen == ArcadeScreen.MinesweeperSetup && ws.CurrentMinesweeper is null, "Opening Minesweeper Setup must not auto-start");
+            Control minesVer = Descendants(ws).Single(c => c.Name == "MinesSetupVersion");
+            Check(minesVer.Visible && minesVer.Text == "v" + MinesweeperInfo.Version, "Minesweeper setup version badge mismatch");
+            ws.StartNewMinesweeper(MinesweeperDifficulty.Intermediate, seed: 42);
+            Pump();
+            ws.CurrentMinesweeper!.Reveal(119); // center safe opening
+            int mFlag1 = Array.FindIndex(ws.CurrentMinesweeper.Mines, m => m);
+            int mFlag2 = Array.FindLastIndex(ws.CurrentMinesweeper.Mines, m => m);
+            ws.CurrentMinesweeper.ToggleMark(mFlag1);
+            ws.CurrentMinesweeper.ToggleMark(mFlag2);
+            ws.CurrentMinesweeper.ElapsedSeconds = 74;
+            ws.MinesPlayView.RefreshState();
+            Pump();
+            Capture(form, screenshots, "arcade060-mines-dark.png");
+            ws.MinesPlayView.SelectBoardTheme(ArcadeVisualThemes.PaperId);
+            Pump();
+            Capture(form, screenshots, "arcade060-mines-paper.png");
+            ws.MinesPlayView.SelectBoardTheme(ArcadeVisualThemes.ObsidianId);
+            Pump();
+
+            // Verify 2048 Setup + Play + visual captures (Obsidian + Sapphire)
+            ws.ShowGame2048Setup();
+            Pump();
+            Check(ws.ActiveScreen == ArcadeScreen.Game2048Setup, "2048 setup failed");
+            Control g2048Ver = Descendants(ws).Single(c => c.Name == "Game2048SetupVersion");
+            Check(g2048Ver.Visible && g2048Ver.Text == "v" + Game2048Info.Version, "2048 setup version badge mismatch");
+            ws.StartNewGame2048(Game2048Size.Grid4, seed: 99);
+            // Populate realistic mid-game tiles to showcase gradient palette & glow
+            int[] demo2048 = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4, 2, 8, 16, 0];
+            Array.Copy(demo2048, ws.CurrentGame2048!.Cells, 16);
+            ws.Game2048PlayView.RefreshState(18420, 128);
+            Pump();
+            Capture(form, screenshots, "arcade060-2048-dark.png");
+            ws.Game2048PlayView.SelectBoardTheme(ArcadeVisualThemes.SapphireId);
+            Pump();
+            Capture(form, screenshots, "arcade060-2048-sapphire.png");
+            ws.Game2048PlayView.SelectBoardTheme(ArcadeVisualThemes.ObsidianId);
+            Pump();
+
+            // Verify Pexeso (Memory) Setup + Play + visual captures (Obsidian + Emerald)
+            ws.ShowMemorySetup();
+            Pump();
+            Check(ws.ActiveScreen == ArcadeScreen.MemorySetup, "Memory setup failed");
+            Control memVer = Descendants(ws).Single(c => c.Name == "MemorySetupVersion");
+            Check(memVer.Visible && memVer.Text == "v" + MemoryInfo.Version, "Memory setup version badge mismatch");
+            ws.StartNewMemory(MemorySize.Classic6x4, MemoryDeck.Mixed, seed: 21);
+            var mg = ws.CurrentMemory!;
+            for (int p = 0; p < 4; p++)
+            {
+                var (pa, pb) = mg.FindHintPair();
+                mg.FlipCard(pa);
+                mg.FlipCard(pb);
+            }
+            // Leave one card flipped face-up so both matched and active face-up cards are visible
+            int openCard = Array.FindIndex(mg.Matched, m => !m);
+            mg.FlipCard(openCard);
+            mg.ElapsedSeconds = 62;
+            ws.MemoryPlayView.RefreshState();
+            Pump();
+            Capture(form, screenshots, "arcade060-memory-dark.png");
+            ws.MemoryPlayView.SelectBoardTheme(ArcadeVisualThemes.EmeraldId);
+            Pump();
+            Capture(form, screenshots, "arcade060-memory-emerald.png");
+            ws.MemoryPlayView.SelectBoardTheme(ArcadeVisualThemes.ObsidianId);
+            Pump();
+
+            // Return to Home and verify Sudoku flow as well
+            ws.ShowHome();
+            Pump();
+            Capture(form, screenshots, "arcade060-home-active-dark.png");
 
             // Click "Nastavit a hrát" on Arcade Home -> opens Sudoku Setup (still no game started!)
             FluentButton openSetupBtn = Descendants(ws).OfType<FluentButton>().Single(b => b.Name == "ArcadeHomeOpenSudoku");

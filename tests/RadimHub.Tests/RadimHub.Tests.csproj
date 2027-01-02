@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><Version>0.1.0</Version></PropertyGroup><ItemGroup>
 <ProjectReference Include="../../src/RadimHub.Shell/RadimHub.Shell.csproj" />
+<ProjectReference Include="../../src/Modules/Arcade/Common/RadimHub.Arcade.Common.csproj" />
 <ProjectReference Include="../../src/Modules/Arcade/Games/Sudoku/RadimHub.Arcade.Sudoku.csproj" />
+<ProjectReference Include="../../src/Modules/Arcade/Games/Minesweeper/RadimHub.Arcade.Minesweeper.csproj" />
+<ProjectReference Include="../../src/Modules/Arcade/Games/Game2048/RadimHub.Arcade.Game2048.csproj" />
+<ProjectReference Include="../../src/Modules/Arcade/Games/Memory/RadimHub.Arcade.Memory.csproj" />
 <None Update="harvester-zkouska.txt" CopyToOutputDirectory="PreserveNewest" />
 <None Include="../RadimHub.PdfProcessing.Tests/Fixtures/*.pdf" Link="Fixtures/Pdf/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
 <None Update="Fixtures/Mastermind/*.mmind" CopyToOutputDirectory="PreserveNewest" />

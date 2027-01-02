@@ -15,7 +15,7 @@ public sealed class ArcadeModule(Func<IDisposable>? enterWriter = null, TimeProv
     private bool _frozen;
 
     public ModuleInfo Info { get; } = new(
-        Id, "Arcade", "Minihry pro oddych – Sudoku s denní výzvou a statistikami.", "🎮",
+        Id, "Arcade", "Minihry pro oddych – Sudoku, Hledání min, 2048 a Pexeso.", "🎮",
         ComponentVersion.Of(typeof(ArcadeModule)), ModuleApi.Version);
 
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul Arcade není inicializován.");
