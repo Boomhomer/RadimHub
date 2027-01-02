@@ -207,7 +207,7 @@ internal sealed partial class Workspace
         var pos = new Position(dropWorld.X, dropWorld.Y);
         if (Document.Layout == Structure.Network)
         {
-            var withNode = Document.Add(null, pos, out var newId);
+            var withNode = Document.Add(VisibleParent(null), pos, out var newId);
             var rel = new Relation(sourceId, newId)
             {
                 Route = ConnectorRoute.Curve,
@@ -234,8 +234,9 @@ internal sealed partial class Workspace
 
     private void Add(Guid? parent, Point? at = null)
     {
+        parent = VisibleParent(parent);
         var p = view.World(at ?? Middle);
-        if (parent is Guid id && scene.Boxes.TryGetValue(id, out var box))
+        if (at == null && parent is Guid id && scene.Boxes.TryGetValue(id, out var box))
         {
             p = new(box.Bounds.Right + 150, box.Center.Y);
             while (scene.Hit(p) != null) p.Y += 90;
@@ -775,8 +776,8 @@ internal sealed partial class Workspace
     {
         if (!scene.Boxes.TryGetValue(Primary, out var current))
         {
-            SelectNodes(Document.RootId);
-            EnsureVisible(Document.RootId);
+            SelectNodes(ViewRoot);
+            EnsureVisible(ViewRoot);
             return;
         }
         if (Document.Layout is Structure.Timeline or Structure.Ishikawa or Structure.Radial)
@@ -833,7 +834,7 @@ internal sealed partial class Workspace
 
         if (Document.Layout == Structure.Timeline)
         {
-            if (current.Id == Document.RootId)
+            if (current.Id == ViewRoot)
             {
                 if (dx > 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
                 return false;
@@ -842,7 +843,7 @@ internal sealed partial class Workspace
             if (dx != 0)
             {
                 if (StepSibling(dx > 0 ? 1 : -1, out targetId)) return true;
-                if (dx < 0 && current.ParentId == Document.RootId) { targetId = Document.RootId; return true; }
+                if (dx < 0 && current.ParentId == ViewRoot) { targetId = ViewRoot; return true; }
                 return false;
             }
             if (dy == side) // moving away from axis -> first child
@@ -859,18 +860,18 @@ internal sealed partial class Workspace
         }
         if (Document.Layout == Structure.Ishikawa)
         {
-            if (current.Id == Document.RootId)
+            if (current.Id == ViewRoot)
             {
                 if (dx < 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
                 return false;
             }
-            if (current.ParentId == Document.RootId)
+            if (current.ParentId == ViewRoot)
             {
                 // Level-1 ribs are ordered right-to-left along the spine
                 if (dx != 0)
                 {
                     if (StepSibling(dx < 0 ? 1 : -1, out targetId)) return true;
-                    if (dx > 0) { targetId = Document.RootId; return true; }
+                    if (dx > 0) { targetId = ViewRoot; return true; }
                     return false;
                 }
                 int side = scene.IshikawaSides.TryGetValue(current.Id, out int s) ? s : -1;
@@ -885,7 +886,7 @@ internal sealed partial class Workspace
         }
         if (Document.Layout == Structure.Radial)
         {
-            if (current.Id == Document.RootId)
+            if (current.Id == ViewRoot)
             {
                 if (dx > 0 && visibleChildren.Length > 0) { targetId = visibleChildren[0].Id; return true; }
                 return false;
@@ -1094,9 +1095,9 @@ internal sealed partial class Workspace
             case Keys.Control | Keys.Subtract: Zoom(Middle, .8f); break;
             case Keys.Control | Keys.A when canvas.Focused: SelectNodes(scene.Boxes.Keys.ToArray()); break;
             case Keys.Home when canvas.Focused:
-                SelectNodes(Document.RootId);
+                SelectNodes(ViewRoot);
                 if (view.Scale < Dpi * 0.75f) SetZoom(Dpi);
-                else CenterOn(Document.RootId);
+                else CenterOn(ViewRoot);
                 break;
             case Keys.Alt | Keys.Up when canvas.Focused:
             case Keys.Alt | Keys.Left when canvas.Focused:
@@ -1119,7 +1120,7 @@ internal sealed partial class Workspace
                 else Apply(Document.Delete(selected));
                 break;
             case Keys.Enter when canvas.Focused:
-                Add(Primary == Document.RootId ? Primary : scene.Boxes[Primary].Node.ParentId); break;
+                Add(Primary == ViewRoot ? Primary : scene.Boxes[Primary].Node.ParentId); break;
             case Keys.Insert when canvas.Focused:
             case Keys.Tab when canvas.Focused: Add(Primary); break;
             default: return base.ProcessCmdKey(ref msg, key);

@@ -46,7 +46,7 @@ internal sealed partial class Workspace
             var bytes = ClipboardData();
             using var stream = new MemoryStream(bytes, false);
             var fragment = MapFile.Read(stream).Map;
-            var next = ClipboardContent.Paste(Document, fragment, selected.Count == 1 ? Primary : Document.RootId, out var ids);
+            var next = ClipboardContent.Paste(Document, fragment, selected.Count == 1 ? Primary : ViewRoot, out var ids);
             MapFile.CheckContentSize(next, source);
             if (Apply(next)) SelectNodes(ids);
         }
@@ -59,7 +59,8 @@ internal sealed partial class Workspace
     private void DuplicateSelection()
     {
         CommitInspectorContent();
-        if (selected.Count == 0 || selected.Contains(Document.RootId)) return;
+        // The copy of the shown branch's own root would land outside the view.
+        if (selected.Count == 0 || selected.Contains(Document.RootId) || selected.Contains(ViewRoot)) return;
         try
         {
             var next = ClipboardContent.Duplicate(Document, selected, out var ids);

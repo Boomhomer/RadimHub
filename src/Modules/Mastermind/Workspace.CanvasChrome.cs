@@ -371,7 +371,7 @@ internal sealed partial class Workspace
         var tl = view.World(Point.Empty);
         var br = view.World(new Point(canvas.Width, canvas.Height));
         var visibleWorld = new SkiaSharp.SKRect(tl.X, tl.Y, br.X, br.Y);
-        var activeScene = preview == null ? scene : new Geometry(preview);
+        var activeScene = preview == null ? scene : new Geometry(ProjectPreview(preview));
         minimap.UpdateState(activeScene, visibleWorld, (preview ?? Document).Background);
         minimap.Visible = true;
         minimap.BringToFront();

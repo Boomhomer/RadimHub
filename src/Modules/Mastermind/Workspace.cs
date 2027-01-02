@@ -466,9 +466,9 @@ internal sealed partial class Workspace : UserControl
                 showEdgeDots,
                 GetDimmedNodesForOverlay(),
                 hoveredLinkNode);
-            var projected = GetProjectedDocument();
-            var paintScene = preview == null ? scene : new Geometry(preview);
-            Renderer.Draw(c, preview ?? projected, paintScene, selected, view.Scale, overlay);
+            var projected = preview == null ? GetProjectedDocument() : ProjectPreview(preview);
+            var paintScene = preview == null ? scene : new Geometry(projected);
+            Renderer.Draw(c, projected, paintScene, selected, view.Scale, overlay);
             if (selectedGraphic is Guid graphic && paintScene.GraphicVisuals.TryGetValue(graphic, out var visual))
             {
                 using var selectionPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke,

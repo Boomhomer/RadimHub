@@ -197,7 +197,8 @@ internal static class BranchExtractor
                     ParentId = mappedParent,
                     PartnerId = mappedPartner,
                     Folded = false,
-                    Manual = n.Id == branchRootId ? null : n.Manual,
+                    // Free and Network maps need a position on every topic, the root included.
+                    Manual = n.Id == branchRootId && !StructureRules.UsesManualPositions(source.Layout) ? null : n.Manual,
                     InternalLink = remappedLink,
                     Attachments = n.Attachments.Select(a => a with { Id = Guid.NewGuid() }).ToArray()
                 };
@@ -219,7 +220,7 @@ internal static class BranchExtractor
         string sheetName = title.Length > 40 ? title[..40].Trim() : title;
         string linkLabel = title.Length > InternalLink.MaxLabelLength ? title[..InternalLink.MaxLabelLength].Trim() : title;
 
-        extractedMap = new Map(newDocId, newSheetId, newRootId, clonedNodes)
+        extractedMap = (new Map(newDocId, newSheetId, newRootId, clonedNodes)
         {
             Name = sheetName,
             Order = 0,
@@ -232,7 +233,7 @@ internal static class BranchExtractor
             Theme = source.Theme,
             ViewMode = source.ViewMode,
             StyleRules = source.StyleRules
-        };
+        }).PruneGraphics();
         extractedMap.Validate();
 
         // V původní mapě odstranit potomky větve (ponechat uzel branchRootId) a vložit na něj odkaz na novou mapu
@@ -247,6 +248,7 @@ internal static class BranchExtractor
 
         var remainingNodes = source.Nodes
             .Where(n => !descendants.Contains(n.Id))
+            .Select(n => n.PartnerId is Guid pid && descendants.Contains(pid) ? n with { PartnerId = null } : n)
             .Select(n => n.Id == branchRootId ? n with { Folded = false, InternalLink = linkToNew } : n)
             .ToArray();
         var remainingRelations = source.Relations
@@ -257,12 +259,12 @@ internal static class BranchExtractor
             .Where(g => g.Members.Length > 0)
             .ToArray();
 
-        updatedSource = source with
+        updatedSource = (source with
         {
             Nodes = remainingNodes,
             Relations = remainingRelations,
             Graphics = remainingGraphics
-        };
+        }).PruneGraphics();
         updatedSource.Validate();
     }
 }

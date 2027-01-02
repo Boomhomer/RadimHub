@@ -689,6 +689,12 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("Mastermind MM-NC-06 kvalifikace, benchmark 200 uzlů a snímky", () => MastermindNodeContentQualify.Run(ncQualifyFolder));
         }
+        else if (args is ["--mastermind-0101"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Mastermind0101Tests.Register(Run);
+        }
         else if (args is ["--mastermind-0100", ..])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
