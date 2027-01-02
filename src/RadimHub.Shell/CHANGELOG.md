@@ -1,5 +1,14 @@
 # RadimHub Shell
 
+## 1.6.1 – 2027-01-02
+
+Opravy příkazové palety (`Ctrl+P` / `Ctrl+Shift+P`). Formát nastavení ani záloh se nemění.
+
+- **Hledání v datech modulů:** paleta nově opravdu najde mapy Mastermindu (název, skupina, štítky), záznamy Heritage (název, město a název místa, česky i německy), odkazy Pathfinderu a recepty Cookbooku (název, popis, štítky). Dříve hledala v souborech a polích, které tyto moduly nepoužívají, takže vracela jen Memoir a Calendar. Text uvnitř map se neprohledává.
+- **Více slov:** mimo Memoir nemusí slova stát vedle sebe ani ve stejném pořadí. Nález z dlouhého popisu ze seznamu nezmizí a ukáže se místo, kde slovo je.
+- **Archiv, koš a hesla:** archivované a smazané mapy se nenabízejí a hesla v odkazech se nezobrazí.
+- **Cookbook:** hledání už nenechá otevřenou databázi, což mohlo až do restartu bránit obnově ze zálohy.
+
 ## 1.6.0 – 2027-01-01
 
 Formát nastavení (`schemaVersion: 1`) ani starší zálohy Backup V2 se nemění; Arcade je v Backup V2 volitelná součást, takže automatické zálohy běží dál bez zásahu.

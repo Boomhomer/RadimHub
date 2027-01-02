@@ -531,7 +531,7 @@ public sealed class MainForm : Form
         return new CommandPaletteDialog(
             ShellPalette.For(_theme),
             entries,
-            (query, ct) => CommandPaletteSearch.SearchLocalContent(dataRoot, availableIds.Contains, OpenModule, OpenMemoirPage, query, ct));
+            (query, ct) => CommandPaletteSearch.SearchLocalContent(dataRoot, availableIds.Contains, OpenModule, OpenMemoirPage, query, ct, _settingsAdapters?.ReadPathfinder));
     }
 
     internal void ShowCommandPalette()

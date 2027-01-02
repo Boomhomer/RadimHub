@@ -29,6 +29,9 @@ internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, 
     /// <summary>SET-05: the data root shown and opened from Diagnostika a úložiště; null in a synthetic host.</summary>
     internal string? DataRoot { get; init; }
 
+    /// <summary>RH-017: the links of Pathfinder for the command palette, read only; null in a synthetic host.</summary>
+    internal Func<RadimHub.Modules.Rozcestnik.RozcestnikPortable>? ReadPathfinder { get; init; }
+
     /// <summary>
     /// SPB-V2-ACTIVATE-RELEASE: the Backup V2 pages of the production Shell over the work of the Settings workspace; null in a
     /// synthetic host. Only the production composition supplies them.

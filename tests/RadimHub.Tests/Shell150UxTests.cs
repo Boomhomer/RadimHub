@@ -86,57 +86,34 @@ internal static class Shell150UxTests
         calStore.Load();
         Check(calStore.Save(calDoc, out string? calErr), "Calendar seed save failed: " + calErr);
 
-        string mmDir = Path.Combine(dataRoot, "Modules", "Mastermind");
-        Directory.CreateDirectory(mmDir);
-        File.WriteAllText(Path.Combine(mmDir, "library.json"),
-            """{"maps":[{"id":"m1","title":"Strategie 2027","group":"Plány","trashed":false}]}""");
-
-        string herDir = Path.Combine(dataRoot, "Modules", "Archivist");
-        Directory.CreateDirectory(herDir);
-        File.WriteAllText(Path.Combine(herDir, "catalog.json"),
-            """{"records":[{"id":"r1","title":"Pradědeček Josef","location":{"label":"Brno"}}]}""");
-
-        string pfDir = Path.Combine(dataRoot, "Modules", "Rozcestnik");
-        Directory.CreateDirectory(pfDir);
-        File.WriteAllText(Path.Combine(pfDir, "rozcestnik.json"),
-            """{"links":[{"name":"Dokumentace API","path":"https://example.invalid/docs"}]}""");
-
-        string cbDir = Path.Combine(dataRoot, "Modules", "Cookbook", "managed", "library");
-        Directory.CreateDirectory(cbDir);
-        using (var conn = new SqliteConnection($"Data Source={Path.Combine(cbDir, "cookbook.db")}"))
-        {
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "CREATE TABLE Recipes (Id TEXT, Title TEXT, Description TEXT); INSERT INTO Recipes VALUES ('rec1', 'Domácí svíčková', 'Klasická omáčka s knedlíkem');";
-            cmd.ExecuteNonQuery();
-        }
-        SqliteConnection.ClearAllPools();
+        // The real stores write the data, so the test fails as soon as the palette expects another format.
+        string pathfinder = Shell161Tests.SeedStores(dataRoot);
 
         // 2) Verify read-only local search across all 6 stores (including diacritic-insensitive queries)
         var allIds = new HashSet<string>(["Memoir", "Kalendar", "Mastermind", "Archivist", "Rozcestnik", "Cookbook"], StringComparer.Ordinal);
-        List<PaletteEntry> hitsMemoir = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "pecivo", CancellationToken.None);
+        List<PaletteEntry> hitsMemoir = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "pecivo", CancellationToken.None, () => RozcestnikTransfer.Read(pathfinder));
         Check(hitsMemoir.Any(h => h.Category == "Memoir" && h.Title == "Nákup na víkend"), "Memoir local search failed");
 
-        List<PaletteEntry> hitsCal = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "zubar", CancellationToken.None);
+        List<PaletteEntry> hitsCal = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "zubar", CancellationToken.None, () => RozcestnikTransfer.Read(pathfinder));
         Check(hitsCal.Any(h => h.Category == "Calendar" && h.Title.Contains("Zubař")), "Calendar local search failed");
 
-        List<PaletteEntry> hitsMm = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "strategie", CancellationToken.None);
+        List<PaletteEntry> hitsMm = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "strategie", CancellationToken.None, () => RozcestnikTransfer.Read(pathfinder));
         Check(hitsMm.Any(h => h.Category == "Mastermind" && h.Title == "Strategie 2027"), "Mastermind local search failed");
 
-        List<PaletteEntry> hitsHer = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "pradedecek", CancellationToken.None);
+        List<PaletteEntry> hitsHer = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "pradedecek", CancellationToken.None, () => RozcestnikTransfer.Read(pathfinder));
         Check(hitsHer.Any(h => h.Category == "Heritage" && h.Title == "Pradědeček Josef"), "Heritage local search failed");
 
-        List<PaletteEntry> hitsPf = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "dokumentace", CancellationToken.None);
+        List<PaletteEntry> hitsPf = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "dokumentace", CancellationToken.None, () => RozcestnikTransfer.Read(pathfinder));
         Check(hitsPf.Any(h => h.Category == "Pathfinder" && h.Title == "Dokumentace API"), "Pathfinder local search failed");
 
-        List<PaletteEntry> hitsCb = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "svickova", CancellationToken.None);
+        List<PaletteEntry> hitsCb = CommandPaletteSearch.SearchLocalContent(dataRoot, allIds.Contains, _ => { }, _ => { }, "svickova", CancellationToken.None, () => RozcestnikTransfer.Read(pathfinder));
         Check(hitsCb.Any(h => h.Category == "Cookbook" && h.Title == "Domácí svíčková"), "Cookbook local search failed");
 
         // 3) Live Shell integration: palette opens, switches theme, and jumps directly to found Memoir page
         using var tasks = new TaskService();
         using var memoir = new MemoirModule(null, (_, _) => false);
         using var kalendar = new KalendarModule();
-        using var rozcestnik = new RozcestnikModule(Path.Combine(pfDir, "rozcestnik.json"));
+        using var rozcestnik = new RozcestnikModule(pathfinder);
         using var host = new ModuleHost([memoir, kalendar, rozcestnik], new HubPaths(dataRoot), tasks);
         var adapters = new SettingsAdapters([], Synthetic: true) { DataRoot = dataRoot };
         using var form = new MainForm(host, tasks, new ShellSettingsStore(dataRoot), adapters, homeNotes: new HomeNotes(memoir, memoirDir));
