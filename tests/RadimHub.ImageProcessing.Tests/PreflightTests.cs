@@ -95,6 +95,22 @@ internal static class PreflightTests
             using var trailing = new MemoryStream(); trailing.Write(System.IO.File.ReadAllBytes(FilePath("input.Png"))); trailing.WriteByte(1); trailing.Position = 0;
             Error(await Processor.InspectAsync(trailing), ImageErrorCode.InvalidImage);
         });
+        await suite.Run("B1 JPEG with data after its end is read, a cut one is not", async () =>
+        {
+            byte[] jpeg = System.IO.File.ReadAllBytes(FilePath("input.Jpeg"));
+            foreach (byte[] extra in new[] { new byte[] { 0 }, new byte[4096], "PK\u0003\u0004"u8.ToArray(), jpeg })
+            {
+                using var longer = new MemoryStream([.. jpeg, .. extra]);
+                var info = await Processor.InspectAsync(longer);
+                Require(info.Succeeded, info.Error?.ToString() ?? "");
+                longer.Position = 0;
+                using var output = new MemoryStream();
+                var converted = await Processor.ConvertAsync(longer, output, new());
+                Require(converted.Succeeded, converted.Error?.ToString() ?? "");
+            }
+            using var cut = new MemoryStream(jpeg[..^2]);
+            Error(await Processor.InspectAsync(cut), ImageErrorCode.InvalidImage);
+        });
         await suite.Run("B1 overflowing AVIF box rejected", async () =>
         {
             byte[] bytes = System.IO.File.ReadAllBytes(FilePath("input.Avif")); BinaryPrimitives.WriteUInt32BigEndian(bytes, uint.MaxValue);
