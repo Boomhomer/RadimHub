@@ -786,6 +786,12 @@ internal static class Program
             string? shots = shotIndex >= 0 && shotIndex + 1 < args.Length ? args[shotIndex + 1] : null;
             ArcadeSudokuTests.Register(Run, shots);
         }
+        else if (args is ["--shell-161"])
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Shell161Tests.Register(Run);
+        }
         else if (args is ["--shell-150", ..])
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

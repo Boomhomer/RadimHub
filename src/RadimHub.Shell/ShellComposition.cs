@@ -203,6 +203,7 @@ internal sealed class ShellComposition
             ReadRecoveryDiagnostics = () => ShellRecoveryDiagnostics.Read(Lifecycle),
             ExportRecoveryDiagnostics = (folder, snapshot) => ShellRecoveryDiagnostics.ExportSafeDiagnostic(Lifecycle, snapshot, folder),
             DataRoot = Paths.Root,
+            ReadPathfinder = () => RozcestnikTransfer.Read(_rozcestnikFile),
             V2Pages = v2.Pages,
             V2Work = v2.Attach
         };
