@@ -1,6 +1,6 @@
 # Harvester 0.4.0 – výběr fotek před uložením
 
-**Stav:** rozsah a testy Radim schválil 2. 1. 2027, verze je naprogramovaná a čeká na kontrolu na Windows, viz oddíl 7. Navazuje na vydanou [0.3.0](HARVESTER_0_3_0_PLAN.md). Sloučení a vydání vyžadují samostatný souhlas.
+**Stav:** rozsah a testy Radim schválil 2. 1. 2027, verze je naprogramovaná a zkontrolovaná na Windows, viz oddíl 7. Zbývá souhlas se sloučením a vydáním. Navazuje na vydanou [0.3.0](HARVESTER_0_3_0_PLAN.md). Sloučení a vydání vyžadují samostatný souhlas.
 
 ## 1. Jde to?
 
@@ -76,4 +76,12 @@ Výběr fotek jde před černou techniku, která se posouvá na 0.5.0 a potřebu
 | `--harvester` pod Wine | 12 z 12, z toho 2 nové; přístupová práva zálohy jsou tam pro test vypnutá |
 | Vzhled | tmavý a světlý motiv, běžné a nejmenší okno, 150 % |
 
-**Neověřeno:** kontrastní motiv, skutečné weby, rychlost, paměť a místo na disku u větší tabulky. Ověří se na Windows.
+**2. 1. 2027, kontrola na Windows prošla.** Harvester.Tests 69 z 69, `--harvester` 12 z 12, po opravách znovu. Skutečné weby: 13 produktů od 12 značek, 12 načtených za 48 s, neexistující adresa skončila chybou 404.
+
+- **Uložení:** 106 souborů přesně podle výběru, bez výběru všech 114. Pracovní složka se po uložení vyčistí.
+- **Opravy (58967cf):** po znovuotevření se otevře první produkt. Text po uložení správně říká, že se nedokončené produkty vracejí do výběru.
+- **Měření:** galerie se ukáže za 0,04 až 0,37 s, paměť vzrostla o 11 MB, pracovní složka zabere asi 1 MB na produkt.
+- **Černý kontrastní motiv** je čitelný.
+
+**Neověřeno:** opakované načtení, které napodruhé uspěje, na živém webu, tabulka se stovkami produktů a světlé kontrastní motivy.
+**Na později:** nabídka pravého tlačítka a nabídka Nastavení jsou v tmavém motivu bílé.
