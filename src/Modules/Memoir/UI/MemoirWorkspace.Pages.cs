@@ -111,20 +111,23 @@ internal sealed partial class MemoirWorkspace
 
     internal void DeletePage() => DeletePage(_page);
 
-    /// <summary>Deletes a page after a confirmation; a topic takes its subpages with it and the question names their number.</summary>
+    /// <summary>Deletes a page after a confirmation; a topic takes its subpages with it and the question names their number.
+    /// Subpages in the archive or trash are not seen here, so they stay there and become topics.</summary>
     internal void DeletePage(MemoirPage? page)
     {
         if (page is null || NotebookOf(page) is not { } notebook || ReadOnlyNow) return;
-        MemoirPage[] removed = [page, .. notebook.Subpages(page)];
+        MemoirPage[] removed = [page, .. notebook.Subpages(page)], kept = [.. notebook.AllSubpages(page).Except(removed)];
         int notes = removed.Sum(item => item.Notes.Count), below = removed.Length - 1;
         string question = below > 0 ? $"Odstranit téma „{page.Title}“ včetně {Count(below, SubpageForms)} a {Count(notes, NoteForms)}?\n\nTuto akci nelze vrátit."
             : notes == 0 ? $"Odstranit prázdnou stránku „{page.Title}“?"
             : $"Odstranit stránku „{page.Title}“ včetně {Count(notes, NoteForms)}?\n\nTuto akci nelze vrátit.";
+        if (kept.Length > 0) question += "\n\nPodstránky tohoto tématu, které jsou v archivu nebo v koši, tam zůstanou.";
         if (!Confirm(question)) return;
         int index = InOrder(notebook).ToList().IndexOf(page);
         bool open = _page is not null && removed.Contains(_page);
         if (open) { ClearCanvas(); _page = null; }
         notebook.Pages.RemoveAll(removed.Contains);
+        foreach (MemoirPage item in kept) item.ParentId = null;
         HashSet<Guid> goneIds = [.. removed.Select(p => p.Id)];
         _recentPages.RemoveAll(goneIds.Contains);
         _navBack.RemoveAll(goneIds.Contains);
@@ -143,15 +146,18 @@ internal sealed partial class MemoirWorkspace
     /// <summary>Moves the open page to another notebook and follows it there.</summary>
     internal void MovePage(MemoirNotebook target) => MovePage(_page, target);
 
-    /// <summary>Moves a page to the end of another notebook; a topic takes its subpages, a subpage becomes a topic there.</summary>
+    /// <summary>Moves a page to the end of another notebook; a topic takes its subpages, also the archived
+    /// and trashed ones, and a subpage becomes a topic there.</summary>
     internal void MovePage(MemoirPage? page, MemoirNotebook target)
     {
         if (page is null || NotebookOf(page) is not { } source || target == source || ReadOnlyNow) return;
         LeavePage();
-        MemoirPage[] moved = [page, .. source.Subpages(page)];
+        MemoirPage[] moved = [page, .. source.AllSubpages(page)];
         source.Pages.RemoveAll(moved.Contains);
         page.ParentId = null;
         target.Pages.AddRange(moved);
+        // A hidden subpage returns below its topic, not to the notebook it left with it.
+        foreach (MemoirPage item in moved) if (item.OriginalNotebookId == source.Id) item.OriginalNotebookId = target.Id;
         _lastPage.Remove(source);
         _tree.Rebuild(Document);
         MarkDirty(page, others: true);
@@ -163,7 +169,7 @@ internal sealed partial class MemoirWorkspace
     internal void SetParent(MemoirPage page, MemoirPage? topic)
     {
         if (ReadOnlyNow || NotebookOf(page) is not { } notebook || page.ParentId == topic?.Id) return;
-        if (topic is not null && (topic == page || topic.ParentId is not null || !notebook.Pages.Contains(topic) || notebook.Subpages(page).Any())) return;
+        if (topic is not null && (topic == page || topic.ParentId is not null || !notebook.Pages.Contains(topic) || notebook.AllSubpages(page).Any())) return;
         MemoirPage? former = notebook.Pages.FirstOrDefault(item => item.Id == page.ParentId);
         page.ParentId = topic?.Id;
         notebook.Pages.Remove(page);
@@ -268,8 +274,9 @@ internal sealed partial class MemoirWorkspace
         Refill(under, notebook.Topics().Where(item => item != page && item.Id != page.ParentId)
             .Select(target => (target.Title, (Action)(() => SetParent(page, target)))));
         // A topic with subpages cannot go below another topic: there are only three levels.
-        under.Enabled &= editable && !notebook.Subpages(page).Any();
-        under.ToolTipText = notebook.Subpages(page).Any() ? "Téma s podstránkami nelze vložit pod jiné téma" : null;
+        under.Enabled &= editable && !notebook.AllSubpages(page).Any();
+        under.ToolTipText = notebook.Subpages(page).Any() ? "Téma s podstránkami nelze vložit pod jiné téma"
+            : notebook.AllSubpages(page).Any() ? "Téma má podstránky v archivu nebo v koši, proto ho nelze vložit pod jiné téma" : null;
         var move = (ToolStripMenuItem)_pageMenu.Items["MemoirMovePage"]!;
         Refill(move, Document.Notebooks.Where(item => item != notebook).Select(target => (target.Name, (Action)(() => MovePage(page, target)))));
         move.Enabled &= editable;
