@@ -247,6 +247,7 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 - [SCRIBE_0_2_0_PLAN](SCRIBE_0_2_0_PLAN.md) – režimy převodu, zadání a výsledky, vydáno 30. 12. 2026
 - [SCRIBE_0_1_0_PLAN](SCRIBE_0_1_0_PLAN.md) – první verze PDF modulu, zadání a výsledky PDF-A až PDF-C, vydáno 26. 12. 2026
 - [COOKBOOK_0_1_0_PLAN](COOKBOOK_0_1_0_PLAN.md) – kuchařka 0.1.0 a 0.2.0, zadání a výsledky, vydáno 27. 12. 2026
+- [ARCADE_ARTWORK](ARCADE_ARTWORK.md) – artwork Arcade „Ovladač“, barva Malina, ikony her a ikona navigace, vybráno 2. 1. 2027, v aplikaci zatím není
 - [COOKBOOK_ARTWORK](COOKBOOK_ARTWORK.md) – artwork „Hrnec“ a ikona navigace, realizováno 27. 12. 2026
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
 - [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)
