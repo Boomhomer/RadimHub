@@ -98,3 +98,5 @@ Sloučení (PR 25, `565afacf`) i vydání schválil Radim 2. 1. 2027. Vydává s
 | `RadimHub.Tests --settings-modernization` | 9 z 9 |
 
 Převzetí je možné, protože se `main` od `58967cf` liší jen tímto plánem. Plná regrese ani živé weby se při vydání nespouštěly, neověřené oblasti uvádí oddíl 7.
+
+**Sestavení k vydání:** `artifacts/current` nahrazeno 2. 1. 2027 sestavením z `main` (`d4948f8`), všech 322 souborů je podle SHA-256 shodných s publikovaným výstupem. Izolované sestavení stejného kódu se spustilo nad prázdnými daty a hlásí `Aktivní modul Harvester, verze 0.4.0`. Samotné `artifacts/current` agent nespouštěl, protože používá ostrý profil.
