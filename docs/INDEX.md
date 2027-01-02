@@ -8,7 +8,7 @@ Aktualizace Arcade 0.5.0 (Sudoku 0.4.0) · 1. 1. 2027. Aktuální vydání: **Sh
 - [Pravidla práce agentů](../AGENTS.md) – závazná pravidla checkoutu, testů, předání, verzí a Git operací.
 - [Architektura aplikace](ARCHITECTURE.md), [verzování](MODULE_VERSIONING.md), [design modulů](MODULE_DESIGN_GUIDELINES.md).
 - [Backup V2](BACKUP_FORMAT_V2.md) a [schválené review B1–B8](BACKUP_FORMAT_V2_REVIEW.md).
-- [Harvester: plán a vydání 0.2.1 (vlastní prohlížeč)](HARVESTER_0_2_1_PLAN.md), [plán a vydání 0.2.0 (návrh 0.3.0 a 0.4.0)](HARVESTER_0_2_0_PLAN.md), [plán a vydání 0.1.0](HARVESTER_0_1_0_PLAN.md), [původní roadmapa](HARVESTER_ROADMAP.md), [artwork](HARVESTER_ARTWORK.md), [architektura](HARVESTER_ARCHITECTURE.md), [rozhodnutí](HARVESTER_DECISIONS.md), [předání HV-01L](HARVESTER_HV01.md), [Migration Kit](../migration/harvester/README.md).
+- [Harvester: schválený plán 0.4.0 (výběr fotek)](HARVESTER_0_4_0_PLAN.md), [plán a vydání 0.2.1 (vlastní prohlížeč)](HARVESTER_0_2_1_PLAN.md), [plán a vydání 0.2.0 (s původním číslováním dalších verzí)](HARVESTER_0_2_0_PLAN.md), [plán a vydání 0.1.0](HARVESTER_0_1_0_PLAN.md), [původní roadmapa](HARVESTER_ROADMAP.md), [artwork](HARVESTER_ARTWORK.md), [architektura](HARVESTER_ARCHITECTURE.md), [rozhodnutí](HARVESTER_DECISIONS.md), [předání HV-01L](HARVESTER_HV01.md), [Migration Kit](../migration/harvester/README.md).
 
 ## Aktuální vývoj a autoritativní zdroje
 

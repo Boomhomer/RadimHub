@@ -1,6 +1,6 @@
 # Harvester 0.2.0 až 0.4.0 – výrobci a platformy
 
-**Stav:** verze 0.2.0 vydaná 31. 12. 2026 a sloučená do `main` (navazuje vydaná [0.2.1](HARVESTER_0_2_1_PLAN.md)). Verze 0.3.0 a 0.4.0 se schválí samostatně.
+**Stav:** verze 0.2.0 vydaná 31. 12. 2026 a sloučená do `main` (navazuje vydaná [0.2.1](HARVESTER_0_2_1_PLAN.md)). Verze 0.3.0 má [vlastní plán](HARVESTER_0_3_0_PLAN.md). Od 2. 1. 2027 je 0.4.0 [výběr fotek](HARVESTER_0_4_0_PLAN.md) a černá technika se posouvá na 0.5.0, níže je původní číslování.
 **Navazuje** na vydanou [verzi 0.1.0](HARVESTER_0_1_0_PLAN.md) a nahrazuje její § 3.
 
 ## 1. Cíl
