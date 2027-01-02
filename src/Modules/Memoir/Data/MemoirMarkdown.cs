@@ -475,8 +475,31 @@ public static partial class MemoirMarkdown
         AddTextParagraph(paragraph);
         if (pendingHeading is not null) AddTextParagraph([""]);
 
+        PlaceInColumns(notes);
         string finalTitle = !string.IsNullOrWhiteSpace(pageTitle) ? pageTitle! : ClampName(fallbackTitle);
         return new(finalTitle, notes, [.. warns]);
+    }
+
+    /// <summary>
+    /// A long text continues in the next column of the board. Windows places no control beyond 32 767 pixels, so a column ends far
+    /// above the limit of a saved position and leaves room for the scale of the screen and the zoom. A very long text gets higher
+    /// columns, so that the board does not grow only to the right.
+    /// </summary>
+    private static void PlaceInColumns(List<MemoirNote> notes)
+    {
+        const int left = 24, top = 24, step = 600, column = 8000, gap = 24;
+        // A note with more lines than usual takes the height it has, otherwise the next one would lie over it.
+        int[] rows = [.. notes.Select((note, i) => Math.Max(note.Height + gap, i + 1 < notes.Count ? notes[i + 1].Y - note.Y : 0))];
+        double height = Math.Max(column, Math.Sqrt(rows.Sum(row => (double)row) * step));
+        int x = left, y = top;
+        for (int i = 0; i < notes.Count; i++)
+        {
+            if (y > top && y + notes[i].Height > height) (x, y) = (x + step, top);
+            if (x > MemoirDocument.MaxPosition || y > MemoirDocument.MaxPosition)
+                throw new InvalidDataException("Soubor Markdown má příliš mnoho odstavců na jednu stránku. Rozdělte ho na více souborů.");
+            (notes[i].X, notes[i].Y) = (x, y);
+            y += rows[i];
+        }
     }
 
     private static string SingleLine(string text) => (text ?? "").ReplaceLineEndings(" ").Trim();

@@ -188,7 +188,7 @@ public static class MemoirKnowledge
     public static MemoirPage DuplicatePage(MemoirDocument doc, MemoirNotebook targetNotebook, MemoirPage source, string? newTitle = null)
     {
         string title = string.IsNullOrWhiteSpace(newTitle)
-            ? UniquePageTitle(targetNotebook, source.Title + " (kopie)")
+            ? UniquePageTitle(targetNotebook, source.Title, " (kopie)")
             : newTitle.Trim();
         var noteIdMap = new Dictionary<Guid, Guid>();
         var copiedNotes = new List<MemoirNote>(source.Notes.Count);
@@ -293,8 +293,10 @@ public static class MemoirKnowledge
         // Move between notebooks if needed
         if (targetNotebook != currentNotebook)
         {
-            currentNotebook.Pages.RemoveAll(group.Contains);
-            targetNotebook.Pages.AddRange(group);
+            // Subpages in another state go along: a subpage must not stay without its topic.
+            MemoirPage[] moved = [page, .. currentNotebook.AllSubpages(page)];
+            currentNotebook.Pages.RemoveAll(moved.Contains);
+            targetNotebook.Pages.AddRange(moved);
             relocated = true;
         }
 
@@ -305,7 +307,7 @@ public static class MemoirKnowledge
             .FirstOrDefault(t => string.Equals(t, page.Title, StringComparison.OrdinalIgnoreCase));
         if (conflicting is not null)
         {
-            page.Title = UniquePageTitle(targetNotebook, page.Title + " (obnoveno)");
+            page.Title = UniquePageTitle(targetNotebook, page.Title, " (obnoveno)");
             renamed = true;
         }
 
@@ -453,16 +455,26 @@ public static class MemoirKnowledge
         return $"{nb.Name} › {page.Title}{stateSuffix}";
     }
 
-    internal static string UniquePageTitle(MemoirNotebook notebook, string baseTitle)
+    /// <summary>A title no active page of the notebook has. A long one is shortened, so that it keeps the suffix and the number and stays valid.</summary>
+    internal static string UniquePageTitle(MemoirNotebook notebook, string title, string suffix = "")
     {
         HashSet<string> existing = new(notebook.Pages.Where(p => p.State == PageState.Active).Select(p => p.Title), StringComparer.OrdinalIgnoreCase);
-        if (!existing.Contains(baseTitle)) return baseTitle;
+        string first = Fit(title, suffix);
+        if (!existing.Contains(first)) return first;
         for (int n = 2; n < 1000; n++)
         {
-            string candidate = $"{baseTitle} {n}";
+            string candidate = Fit(title, $"{suffix} {n}");
             if (!existing.Contains(candidate)) return candidate;
         }
-        return baseTitle + " " + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture);
+        return Fit(title, suffix + " " + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture));
+
+        static string Fit(string title, string suffix)
+        {
+            int room = MemoirDocument.MaxName - suffix.Length;
+            if (title.Length <= room) return title + suffix;
+            if (char.IsHighSurrogate(title[room - 1])) room--; // never half of a character
+            return title[..room].TrimEnd() + suffix;
+        }
     }
 
     private static string ShortPreview(string text, int max)

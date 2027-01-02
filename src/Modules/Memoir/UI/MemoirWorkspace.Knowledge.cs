@@ -630,6 +630,8 @@ internal sealed partial class MemoirWorkspace
                 Mode = PageMode.Page,
                 Notes = parsed.Notes
             };
+            // Invalid content would stop every further save, so it is refused before it gets among the notes.
+            MemoirDocument.Validate(new MemoirDocument { Notebooks = [new MemoirNotebook { Name = notebook.Name, Pages = [page] }] });
             notebook.Pages.Add(page);
             _tree.Rebuild(Document);
             OpenPage(page);
