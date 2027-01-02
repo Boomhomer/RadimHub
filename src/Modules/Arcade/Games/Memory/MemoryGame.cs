@@ -177,17 +177,17 @@ public sealed class MemoryGame
         return (-1, -1);
     }
 
-    private static CatalogIcon[] SelectPool(MemoryDeck deck)
+    internal static CatalogIcon[] SelectPool(MemoryDeck deck)
     {
         var distinct = IconCatalog.All
-            .Where(i => !i.Id.StartsWith("progress-", StringComparison.Ordinal)
-                && !i.Id.StartsWith("priority-", StringComparison.Ordinal))
+            .Where(i => !i.Id.StartsWith("mark-progress-", StringComparison.Ordinal)
+                && !i.Id.StartsWith("mark-priority-", StringComparison.Ordinal))
             .ToArray();
         CatalogIcon[] filtered = deck switch
         {
             MemoryDeck.Cooking => distinct.Where(i => i.Group == "Vaření a potraviny").ToArray(),
             MemoryDeck.Technology => distinct.Where(i => i.Group is "Technologie" or "Nástroje").ToArray(),
-            MemoryDeck.Ideas => distinct.Where(i => i.Group is "Myšlenky" or "Značky" or "Plánování").ToArray(),
+            MemoryDeck.Ideas => distinct.Where(i => i.Group is "Myšlenky" or "Značky" or "Priority" or "Plánování").ToArray(),
             _ => distinct
         };
         return filtered.Length >= 18 ? filtered : distinct;

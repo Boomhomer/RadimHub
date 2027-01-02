@@ -57,6 +57,7 @@ internal sealed class Game2048PlayView : Panel
         _backBtn.Click += (_, _) => BackToSetupRequested?.Invoke();
         _newSetupBtn.Click += (_, _) => BackToSetupRequested?.Invoke();
         _themeBtn.Click += (_, _) => _themeMenu.Show(_themeBtn, new Point(0, _themeBtn.Height));
+        _themeMenu.Closed += (_, _) => BeginInvoke(() => { if (!IsDisposed && Visible) _board.Focus(); });
 
         _topBar.Controls.AddRange([_backBtn, _heading, _themeBtn, _newSetupBtn]);
         _topBar.Layout += (_, _) => LayoutTopBar();
@@ -66,9 +67,9 @@ internal sealed class Game2048PlayView : Panel
         _board.HintRequested += () => HintRequested?.Invoke();
         _board.ContinueEndlessRequested += () => ContinueEndlessRequested?.Invoke();
 
-        _dock.UndoClicked += () => UndoRequested?.Invoke();
-        _dock.HintClicked += () => HintRequested?.Invoke();
-        _dock.RestartClicked += () => RestartRequested?.Invoke();
+        _dock.UndoClicked += () => { UndoRequested?.Invoke(); _board.Focus(); };
+        _dock.HintClicked += () => { HintRequested?.Invoke(); _board.Focus(); };
+        _dock.RestartClicked += () => { RestartRequested?.Invoke(); _board.Focus(); };
 
         _stage.FocusBoard = _board;
         _stage.Controls.AddRange([_hud, _board, _dock]);
@@ -92,10 +93,11 @@ internal sealed class Game2048PlayView : Panel
     internal void SelectBoardTheme(string themeId)
     {
         string normalized = ArcadeVisualThemes.Normalize(themeId);
-        if (_boardTheme == normalized) return;
+        if (_boardTheme == normalized) { _board.Focus(); return; }
         _boardTheme = normalized;
         ApplyVisualTheme();
         BoardThemeChanged?.Invoke(normalized);
+        _board.Focus();
     }
 
     public void RefreshState(int bestScore, int scoreDelta = 0)

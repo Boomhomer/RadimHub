@@ -49,14 +49,14 @@ public sealed record MinesweeperStats
 
     public int TotalWon => Beginner.Won + Intermediate.Won + Expert.Won;
 
-    public MinesweeperStats RecordResult(MinesweeperDifficulty d, bool won, int elapsedSeconds)
+    public MinesweeperStats RecordResult(MinesweeperDifficulty d, bool won, int elapsedSeconds, bool recordBest = true)
     {
         MinesweeperDiffStats cur = For(d);
         int sec = Math.Max(0, elapsedSeconds);
         MinesweeperDiffStats next = new(
             Played: Math.Max(cur.Played, cur.Won) + 1,
             Won: cur.Won + (won ? 1 : 0),
-            BestSeconds: won ? (cur.BestSeconds is { } b ? Math.Min(b, sec) : sec) : cur.BestSeconds);
+            BestSeconds: won && recordBest ? (cur.BestSeconds is { } b ? Math.Min(b, sec) : sec) : cur.BestSeconds);
         return With(d, next);
     }
 

@@ -33,6 +33,9 @@ public sealed class ArcadeWorkspace : UserControl
     private readonly TableLayoutPanel _root = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
     private readonly Panel _sidebar = new() { Name = "ArcadeSidebar", Dock = DockStyle.Fill, Padding = new(14, 14, 14, 14) };
     private readonly Panel _host = new() { Name = "ArcadeHost", Dock = DockStyle.Fill };
+    private readonly Panel _viewsHost = new() { Name = "ArcadeViewsHost", Dock = DockStyle.Fill };
+    private readonly Panel _noticeBanner = new() { Name = "ArcadeNoticeBanner", Dock = DockStyle.Top, Height = 34, Visible = false, Padding = new(14, 0, 14, 0) };
+    private readonly Label _noticeBannerLabel = new() { Name = "ArcadeNoticeText", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false };
 
     // Sidebar controls
     private readonly Label _sideTitle = new() { Name = "ArcadeTitle", Text = "Arcade", AutoSize = true, UseMnemonic = false };
@@ -69,6 +72,7 @@ public sealed class ArcadeWorkspace : UserControl
 
     private Game2048Session? _game2048;
     private bool _game2048WinRecorded;
+    private bool _game2048EndRecorded;
 
     private MemoryGame? _memoryGame;
     private bool _memoryWinRecorded;
@@ -77,6 +81,8 @@ public sealed class ArcadeWorkspace : UserControl
     private bool _dark = true;
     private bool _canSave = true;
     private bool _frozen;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string, bool>? ConfirmOverride { get; set; }
 
     public ArcadeScreen ActiveScreen => _screen;
     public SudokuGame? CurrentGame => _sudokuGame;
@@ -107,13 +113,17 @@ public sealed class ArcadeWorkspace : UserControl
         Controls.Add(_root);
 
         BuildSidebar();
-        _host.Controls.AddRange([
+        _noticeBannerLabel.Font = new Font("Segoe UI", 9.4f, FontStyle.Bold);
+        _noticeBanner.Controls.Add(_noticeBannerLabel);
+        _viewsHost.Controls.AddRange([
             _homeView,
             _sudokuSetup, _sudokuPlay,
             _minesSetup, _minesPlay,
             _game2048Setup, _game2048Play,
             _memorySetup, _memoryPlay
         ]);
+        _host.Controls.Add(_viewsHost);
+        _host.Controls.Add(_noticeBanner);
         WireEvents();
         LoadInitialState();
         ApplyTheme(dark: true);
@@ -158,8 +168,8 @@ public sealed class ArcadeWorkspace : UserControl
         _sudokuSetup.BackRequested += ShowHome;
         _sudokuSetup.ResumeRequested += ResumeSavedSudoku;
         _sudokuSetup.DiscardSavedRequested += DiscardSavedSudoku;
-        _sudokuSetup.StartClassicRequested += diff => StartNewGame(diff);
-        _sudokuSetup.StartDailyRequested += StartDailyChallenge;
+        _sudokuSetup.StartClassicRequested += diff => { if (ConfirmOverwriteIfActive(_doc.ActiveSudoku is not null, "Sudoku")) StartNewGame(diff); };
+        _sudokuSetup.StartDailyRequested += () => { if (ConfirmOverwriteIfActive(_doc.ActiveSudoku is not null, "Sudoku")) StartDailyChallenge(); };
         _sudokuSetup.PreferencesChanged += ApplyPreferences;
 
         _sudokuPlay.BackToSetupRequested += ShowSudokuSetup;
@@ -169,7 +179,11 @@ public sealed class ArcadeWorkspace : UserControl
         _sudokuPlay.UndoRequested += RunSudokuUndo;
         _sudokuPlay.RedoRequested += RunSudokuRedo;
         _sudokuPlay.HintRequested += UseSudokuHint;
-        _sudokuPlay.RestartRequested += RestartSudoku;
+        _sudokuPlay.RestartRequested += () =>
+        {
+            if (_sudokuGame is { Completed: false } && _sudokuGame.CanUndo && !ConfirmAction("Opravdu chcete restartovat rozehrané Sudoku? Dosavadní tahy se ztratí.")) return;
+            RestartSudoku();
+        };
         _sudokuPlay.PauseToggleRequested += ToggleSudokuPause;
         _sudokuPlay.PreferencesChanged += ApplyPreferences;
 
@@ -177,7 +191,7 @@ public sealed class ArcadeWorkspace : UserControl
         _minesSetup.BackRequested += ShowHome;
         _minesSetup.ResumeRequested += ResumeSavedMinesweeper;
         _minesSetup.DiscardSavedRequested += DiscardSavedMinesweeper;
-        _minesSetup.StartRequested += diff => StartNewMinesweeper(diff);
+        _minesSetup.StartRequested += diff => { if (ConfirmOverwriteIfActive(_doc.ActiveMinesweeper is not null, "Hledání min")) StartNewMinesweeper(diff); };
 
         _minesPlay.BackToSetupRequested += ShowMinesweeperSetup;
         _minesPlay.CellRevealRequested += OnMinesReveal;
@@ -185,7 +199,12 @@ public sealed class ArcadeWorkspace : UserControl
         _minesPlay.CellChordRequested += OnMinesChord;
         _minesPlay.ToggleFlagModeRequested += OnMinesToggleFlag;
         _minesPlay.HintRequested += OnMinesHint;
-        _minesPlay.RestartRequested += () => { if (_minesGame is not null) StartNewMinesweeper(_minesGame.Difficulty); };
+        _minesPlay.RestartRequested += () =>
+        {
+            if (_minesGame is null) return;
+            if (!_minesGame.IsFinished && _minesGame.Generated && !ConfirmAction("Opravdu chcete restartovat rozehranou hru Hledání min?")) return;
+            StartNewMinesweeper(_minesGame.Difficulty);
+        };
         _minesPlay.PauseToggleRequested += ToggleMinesPause;
         _minesPlay.BoardThemeChanged += ApplySharedBoardTheme;
 
@@ -193,13 +212,18 @@ public sealed class ArcadeWorkspace : UserControl
         _game2048Setup.BackRequested += ShowHome;
         _game2048Setup.ResumeRequested += ResumeSavedGame2048;
         _game2048Setup.DiscardSavedRequested += DiscardSavedGame2048;
-        _game2048Setup.StartRequested += sz => StartNewGame2048(sz);
+        _game2048Setup.StartRequested += sz => { if (ConfirmOverwriteIfActive(_doc.ActiveGame2048 is not null, "2048")) StartNewGame2048(sz); };
 
         _game2048Play.BackToSetupRequested += ShowGame2048Setup;
         _game2048Play.MoveRequested += On2048Move;
         _game2048Play.UndoRequested += On2048Undo;
         _game2048Play.HintRequested += On2048Hint;
-        _game2048Play.RestartRequested += () => { if (_game2048 is not null) StartNewGame2048(_game2048.GridSize); };
+        _game2048Play.RestartRequested += () =>
+        {
+            if (_game2048 is null) return;
+            if (!_game2048.IsGameOver && _game2048.Moves > 0 && !ConfirmAction("Opravdu chcete restartovat rozehranou hru 2048?")) return;
+            StartNewGame2048(_game2048.GridSize);
+        };
         _game2048Play.ContinueEndlessRequested += On2048ContinueEndless;
         _game2048Play.BoardThemeChanged += ApplySharedBoardTheme;
 
@@ -207,12 +231,17 @@ public sealed class ArcadeWorkspace : UserControl
         _memorySetup.BackRequested += ShowHome;
         _memorySetup.ResumeRequested += ResumeSavedMemory;
         _memorySetup.DiscardSavedRequested += DiscardSavedMemory;
-        _memorySetup.StartRequested += (sz, deck) => StartNewMemory(sz, deck);
+        _memorySetup.StartRequested += (sz, deck) => { if (ConfirmOverwriteIfActive(_doc.ActiveMemory is not null, "Pexeso")) StartNewMemory(sz, deck); };
 
         _memoryPlay.BackToSetupRequested += ShowMemorySetup;
         _memoryPlay.CardClicked += OnMemoryCardClicked;
         _memoryPlay.HintRequested += OnMemoryHint;
-        _memoryPlay.RestartRequested += () => { if (_memoryGame is not null) StartNewMemory(_memoryGame.Size, _memoryGame.Deck); };
+        _memoryPlay.RestartRequested += () =>
+        {
+            if (_memoryGame is null) return;
+            if (!_memoryGame.Completed && _memoryGame.Moves > 0 && !ConfirmAction("Opravdu chcete restartovat rozehrané Pexeso?")) return;
+            StartNewMemory(_memoryGame.Size, _memoryGame.Deck);
+        };
         _memoryPlay.PauseToggleRequested += ToggleMemoryPause;
         _memoryPlay.BoardThemeChanged += ApplySharedBoardTheme;
 
@@ -230,9 +259,26 @@ public sealed class ArcadeWorkspace : UserControl
         var (doc, error, canSave) = _store.Load();
         _doc = doc;
         _canSave = canSave;
-        if (error is not null) _sudokuPlay.ShowNotice(error);
+        ShowGlobalNotice(error);
         RefreshSidebarAndViews();
     }
+
+    private void ShowGlobalNotice(string? message)
+    {
+        bool has = !string.IsNullOrWhiteSpace(message);
+        _noticeBannerLabel.Text = has ? "⚠ " + message : "";
+        _noticeBanner.Visible = has;
+        _sudokuPlay.ShowNotice(null);
+    }
+
+    private bool ConfirmAction(string message)
+    {
+        if (ConfirmOverride is { } fn) return fn(message);
+        return MessageBox.Show(FindForm(), message, "Arcade", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+    }
+
+    private bool ConfirmOverwriteIfActive(bool hasSaved, string gameName) =>
+        !hasSaved || ConfirmAction($"Máte rozehranou partii {gameName}. Spuštěním nové hry se přepíše – pokračovat?");
 
     // ── Navigation ─────────────────────────────────────────────────────────────
 
@@ -244,6 +290,11 @@ public sealed class ArcadeWorkspace : UserControl
 
     private void PauseAndSaveIfPlaying()
     {
+        if (_screen == ArcadeScreen.MemoryPlay && _memoryGame is { PendingMismatch: true })
+        {
+            _memoryPlay.Board.CancelMismatchTimer();
+            _memoryGame.ClearMismatch();
+        }
         if (_screen is ArcadeScreen.SudokuPlay or ArcadeScreen.MinesweeperPlay or ArcadeScreen.Game2048Play or ArcadeScreen.MemoryPlay)
         {
             _clock.Stop();
@@ -500,7 +551,11 @@ public sealed class ArcadeWorkspace : UserControl
             _clock.Stop();
             _doc = _doc with
             {
-                MinesweeperStats = _doc.MinesweeperStats.RecordResult(_minesGame.Difficulty, _minesGame.Status == MinesweeperStatus.Won, _minesGame.ElapsedSeconds),
+                MinesweeperStats = _doc.MinesweeperStats.RecordResult(
+                    _minesGame.Difficulty,
+                    _minesGame.Status == MinesweeperStatus.Won,
+                    _minesGame.ElapsedSeconds,
+                    recordBest: _minesGame.HintsUsed == 0),
                 ActiveMinesweeper = null
             };
         }
@@ -517,6 +572,7 @@ public sealed class ArcadeWorkspace : UserControl
         if (_frozen) return;
         _game2048 = new Game2048Session(size, seed);
         _game2048WinRecorded = false;
+        _game2048EndRecorded = false;
         _game2048Play.Bind(_game2048, _doc.Game2048Stats.For(size).BestScore, CurrentBoardTheme);
         ShowScreen(ArcadeScreen.Game2048Play);
         SaveProgress();
@@ -530,6 +586,7 @@ public sealed class ArcadeWorkspace : UserControl
         {
             _game2048 = new Game2048Session(saved);
             _game2048WinRecorded = _game2048.Reached2048;
+            _game2048EndRecorded = _game2048.IsGameOver;
         }
         if (_game2048 is null) { ShowGame2048Setup(); return; }
         _game2048Play.Bind(_game2048, _doc.Game2048Stats.For(_game2048.GridSize).BestScore, CurrentBoardTheme);
@@ -540,12 +597,13 @@ public sealed class ArcadeWorkspace : UserControl
     public void DiscardSavedGame2048()
     {
         if (_frozen) return;
-        _game2048 = null; _game2048WinRecorded = false;
+        _game2048 = null; _game2048WinRecorded = false; _game2048EndRecorded = false;
         SaveDocument(_doc with { ActiveGame2048 = null });
         RefreshSidebarAndViews();
     }
 
     internal void Perform2048Move(MoveDirection dir) => On2048Move(dir);
+    internal void Perform2048Undo() => On2048Undo();
 
     private void On2048Move(MoveDirection dir)
     {
@@ -555,9 +613,11 @@ public sealed class ArcadeWorkspace : UserControl
 
         bool countWin = res.JustReached2048 && !_game2048WinRecorded;
         if (countWin) _game2048WinRecorded = true;
+        bool countGame = _game2048.IsGameOver && !_game2048EndRecorded;
+        if (countGame) _game2048EndRecorded = true;
         _doc = _doc with
         {
-            Game2048Stats = _doc.Game2048Stats.UpdateBest(_game2048.GridSize, _game2048.Score, _game2048.MaxTile, countGame: _game2048.IsGameOver, countWin: countWin),
+            Game2048Stats = _doc.Game2048Stats.UpdateBest(_game2048.GridSize, _game2048.Score, _game2048.MaxTile, countGame: countGame, countWin: countWin),
             ActiveGame2048 = _game2048.IsGameOver ? null : _game2048.ToSaved()
         };
         _game2048Play.Board.AnimateMove(res);
@@ -644,7 +704,11 @@ public sealed class ArcadeWorkspace : UserControl
                 _clock.Stop();
                 _doc = _doc with
                 {
-                    MemoryStats = _doc.MemoryStats.RecordWin(_memoryGame.Size, _memoryGame.Moves, _memoryGame.ElapsedSeconds),
+                    MemoryStats = _doc.MemoryStats.RecordWin(
+                        _memoryGame.Size,
+                        _memoryGame.Moves,
+                        _memoryGame.ElapsedSeconds,
+                        recordBest: _memoryGame.HintsUsed == 0),
                     ActiveMemory = null
                 };
             }
@@ -673,6 +737,11 @@ public sealed class ArcadeWorkspace : UserControl
     private void ToggleMemoryPause()
     {
         if (_memoryGame is null || _memoryGame.Completed) return;
+        if (_memoryGame.PendingMismatch)
+        {
+            _memoryPlay.Board.CancelMismatchTimer();
+            _memoryGame.ClearMismatch();
+        }
         _memoryGame.Paused = !_memoryGame.Paused;
         UpdateClockRunning();
         _memoryPlay.RefreshState();
@@ -746,10 +815,10 @@ public sealed class ArcadeWorkspace : UserControl
         if (_store.Save(next, out string? error))
         {
             _doc = next;
-            _sudokuPlay.ShowNotice(null);
+            ShowGlobalNotice(null);
             return true;
         }
-        if (error is not null) _sudokuPlay.ShowNotice(error);
+        if (error is not null) ShowGlobalNotice(error);
         return false;
     }
 
@@ -811,9 +880,11 @@ public sealed class ArcadeWorkspace : UserControl
         ControlTokens tokens = ControlTokens.For(dark);
         Color accentInk = ModuleIdentity.For(ArcadeModule.Id).Ink(dark);
 
-        BackColor = _root.BackColor = _host.BackColor = tokens.Canvas;
+        BackColor = _root.BackColor = _host.BackColor = _viewsHost.BackColor = tokens.Canvas;
         _sidebar.BackColor = tokens.Panel;
         _statsCard.BackColor = tokens.Raised;
+        _noticeBanner.BackColor = ArcadeVisualThemes.Blend(tokens.Panel, tokens.Error, dark ? 28 : 16);
+        _noticeBannerLabel.ForeColor = tokens.Error;
 
         _sideTitle.ForeColor = _statsHeading.ForeColor = tokens.Text;
         _sideSub.ForeColor = _statsBody.ForeColor = tokens.Muted;

@@ -79,21 +79,31 @@ public sealed record ArcadeDocument
         if (doc.ActiveMinesweeper is { } m)
         {
             int n = m.Cols * m.Rows;
-            if (!Enum.IsDefined(m.Difficulty) || m.Cols <= 0 || m.Rows <= 0
-                || m.Mines.Length != n || m.Revealed.Length != n || m.Marks.Length != n)
+            if (!Enum.IsDefined(m.Difficulty) || m.Cols is <= 0 or > 40 || m.Rows is <= 0 or > 40
+                || m.MineCount <= 0 || m.MineCount >= n
+                || m.ElapsedSeconds < 0 || m.HintsUsed < 0
+                || m.Mines is null || m.Mines.Length != n
+                || m.Revealed is null || m.Revealed.Length != n
+                || m.Marks is null || m.Marks.Length != n
+                || m.Marks.Any(mk => mk > (byte)MinesweeperCellMark.Question))
                 throw new InvalidDataException("Uložená rozehraná hra Hledání min má neplatný formát.");
         }
         if (doc.ActiveGame2048 is { } g2)
         {
             int sz = (int)g2.Size;
-            if (!Enum.IsDefined(g2.Size) || g2.Cells.Length != sz * sz || g2.Score < 0 || g2.Moves < 0)
+            if (!Enum.IsDefined(g2.Size) || g2.Cells is null || g2.Cells.Length != sz * sz
+                || g2.Score < 0 || g2.Moves < 0
+                || g2.Cells.Any(v => v != 0 && (v < 2 || (v & (v - 1)) != 0)))
                 throw new InvalidDataException("Uložená rozehraná hra 2048 má neplatný formát.");
         }
         if (doc.ActiveMemory is { } mem)
         {
             var spec = MemoryInfo.Spec(mem.Size);
             int n = spec.Cols * spec.Rows;
-            if (!Enum.IsDefined(mem.Size) || !Enum.IsDefined(mem.Deck) || mem.IconIds.Length != n || mem.Matched.Length != n)
+            if (!Enum.IsDefined(mem.Size) || !Enum.IsDefined(mem.Deck)
+                || mem.Moves < 0 || mem.ElapsedSeconds < 0 || mem.BestStreak < 0 || mem.HintsUsed < 0
+                || mem.IconIds is null || mem.IconIds.Length != n || mem.IconIds.Any(string.IsNullOrWhiteSpace)
+                || mem.Matched is null || mem.Matched.Length != n)
                 throw new InvalidDataException("Uložená rozehraná hra Pexeso má neplatný formát.");
         }
     }

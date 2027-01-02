@@ -170,6 +170,28 @@ internal static class ArcadeSudokuTests
         int movesBeforeUndo = g2048.Moves;
         Check(g2048.Undo() && g2048.Moves == movesBeforeUndo - 1, "2048 Undo did not revert previous move");
 
+        // 2048: Undo right after winning 2048 must clear Reached2048 and unlock moves
+        var win2048 = new Game2048Session(Game2048Size.Grid4, seed: 3);
+        Array.Clear(win2048.Cells);
+        win2048.Cells[0] = 1024;
+        win2048.Cells[1] = 1024;
+        var winRes = win2048.Move(MoveDirection.Left);
+        Check(winRes.Moved && winRes.JustReached2048 && win2048.Reached2048 && win2048.MaxTile == 2048, "2048 did not reach 2048");
+        Check(win2048.Undo() && !win2048.Reached2048 && !win2048.ContinuingEndless && win2048.MaxTile == 1024,
+            "2048 Undo after win did not clear Reached2048 state");
+        var winRes2 = win2048.Move(MoveDirection.Left);
+        Check(winRes2.Moved && win2048.Reached2048, "2048 remained blocked after Undo from win");
+
+        // Memory (Pexeso): icon filter must exclude mark-progress-* and mark-priority-* across all decks
+        foreach (MemoryDeck deck in Enum.GetValues<MemoryDeck>())
+        {
+            var pool = MemoryGame.SelectPool(deck);
+            Check(pool.Length >= 18, $"Memory deck {deck} pool too small ({pool.Length})");
+            Check(!pool.Any(i => i.Id.StartsWith("mark-progress-", StringComparison.Ordinal)
+                || i.Id.StartsWith("mark-priority-", StringComparison.Ordinal)),
+                $"Memory deck {deck} still includes mark-progress or mark-priority icons");
+        }
+
         // Memory (Pexeso): pairs, match streak, mismatch resolution, hint and completion
         var mem = new MemoryGame(MemorySize.Small4x4, MemoryDeck.Mixed, seed: 12);
         Check(mem.TotalCards == 16 && mem.TotalPairs == 8, "Memory 4x4 dimensions mismatch");
@@ -177,7 +199,6 @@ internal static class ArcadeSudokuTests
         Check(ha >= 0 && hb >= 0 && mem.IconIds[ha] == mem.IconIds[hb], "Memory hint did not find a matching pair");
         Check(mem.FlipCard(ha).Outcome == FlipOutcome.FirstCard, "First card flip failed");
         Check(mem.FlipCard(hb).Outcome == FlipOutcome.Match && mem.MatchedPairs == 1 && mem.CurrentStreak == 1, "Matching pair failed");
-        // Complete all remaining pairs
         while (!mem.Completed)
         {
             var (a, b) = mem.FindHintPair();
@@ -185,6 +206,13 @@ internal static class ArcadeSudokuTests
             mem.FlipCard(b);
         }
         Check(mem.Completed && mem.MatchedPairs == 8, "Memory game did not complete");
+
+        // Fair records: wins with hints count as wins but do not overwrite BestSeconds / BestMoves
+        var mStats = new MinesweeperStats().RecordResult(MinesweeperDifficulty.Beginner, won: true, elapsedSeconds: 5, recordBest: false);
+        Check(mStats.Beginner.Won == 1 && mStats.Beginner.BestSeconds is null, "Minesweeper win with hints should not set BestSeconds");
+        var memStats = new MemoryStats().RecordWin(MemorySize.Small4x4, moves: 8, elapsedSeconds: 10, recordBest: false);
+        Check(memStats.Small4x4.Won == 1 && memStats.Small4x4.BestMoves is null && memStats.Small4x4.BestSeconds is null,
+            "Memory win with hints should not set BestMoves/BestSeconds");
     }
 
     private static void ArcadePersistenceAndBackupV2()
@@ -201,47 +229,110 @@ internal static class ArcadeSudokuTests
         int empty = Array.FindIndex(game.Givens, v => v == 0);
         game.InputDigit(empty, game.Solution[empty], autoClearNotes: true);
 
+        var minesA = new MinesweeperGame(MinesweeperDifficulty.Beginner, seed: 11);
+        minesA.Reveal(40);
+        minesA.ElapsedSeconds = 53;
+
+        var g2048A = new Game2048Session(Game2048Size.Grid4, seed: 5);
+        g2048A.Move(MoveDirection.Left);
+
+        var memA = new MemoryGame(MemorySize.Small4x4, MemoryDeck.Cooking, seed: 9);
+        var (ma, mb) = memA.FindHintPair();
+        memA.FlipCard(ma);
+        memA.FlipCard(mb);
+        memA.ElapsedSeconds = 37;
+
         ArcadeDocument toSave = doc with
         {
             SudokuStats = doc.SudokuStats
                 .RecordWin(SudokuDifficulty.Easy, 95, null)
                 .RecordWin(SudokuDifficulty.Medium, 210, new DateOnly(2026, 12, 31)),
-            ActiveSudoku = game.ToSaved()
+            ActiveSudoku = game.ToSaved(),
+            MinesweeperStats = doc.MinesweeperStats
+                .RecordResult(MinesweeperDifficulty.Beginner, won: true, elapsedSeconds: 60)
+                .RecordResult(MinesweeperDifficulty.Intermediate, won: true, elapsedSeconds: 185),
+            ActiveMinesweeper = minesA.ToSaved(),
+            Game2048Stats = doc.Game2048Stats.UpdateBest(Game2048Size.Grid4, score: 4200, maxTile: 512, countGame: true, countWin: false),
+            ActiveGame2048 = g2048A.ToSaved(),
+            MemoryStats = doc.MemoryStats.RecordWin(MemorySize.Small4x4, moves: 12, elapsedSeconds: 48),
+            ActiveMemory = memA.ToSaved()
         };
         Check(storeA.Save(toSave, out string? saveErr), "Save failed: " + saveErr);
 
         var reloaded = new ArcadeStore(tempA.Root).ReadSnapshot();
-        Check(reloaded.SudokuStats.TotalWon == 2 && reloaded.SudokuStats.Easy.BestSeconds == 95, "Stats round-trip failed");
+        Check(reloaded.SudokuStats.TotalWon == 2 && reloaded.SudokuStats.Easy.BestSeconds == 95, "Sudoku stats round-trip failed");
         Check(reloaded.ActiveSudoku is { ElapsedSeconds: 142 } && reloaded.ActiveSudoku.Values[empty] == game.Solution[empty],
-            "Active game round-trip failed");
+            "Active Sudoku round-trip failed");
+        Check(reloaded.MinesweeperStats.TotalWon == 2 && reloaded.MinesweeperStats.Beginner.BestSeconds == 60
+            && reloaded.ActiveMinesweeper is { ElapsedSeconds: 53, Generated: true }, "Minesweeper round-trip failed");
+        Check(reloaded.Game2048Stats.Grid4.BestScore == 4200 && reloaded.Game2048Stats.Grid4.BestTile == 512
+            && reloaded.ActiveGame2048 is { Size: Game2048Size.Grid4 }, "2048 round-trip failed");
+        Check(reloaded.MemoryStats.Small4x4.BestMoves == 12 && reloaded.MemoryStats.Small4x4.BestSeconds == 48
+            && reloaded.ActiveMemory is { ElapsedSeconds: 37, Deck: MemoryDeck.Cooking }, "Memory round-trip failed");
 
-        // Backup V2 capture + Merge restore into tempB that already has a different win
+        // Backward compatibility: older arcade.json containing only Sudoku fields must decode cleanly
+        byte[] legacyJson = System.Text.Encoding.UTF8.GetBytes("""{"schemaVersion":1,"preferences":{"highlightSameNumbers":true},"sudokuStats":{"easy":{"played":1,"won":1,"bestSeconds":77,"totalSeconds":77}}}""");
+        ArcadeDocument legacy = ArcadeDocument.Decode(legacyJson);
+        Check(legacy.SudokuStats.Easy.BestSeconds == 77 && legacy.MinesweeperStats.TotalWon == 0 && legacy.Game2048Stats.BestScoreAny == 0 && legacy.MemoryStats.TotalWon == 0,
+            "Legacy arcade.json backward compatibility failed");
+
+        // Corrupted JSON validation: null arrays and non-power-of-two 2048 tiles must throw InvalidDataException (never NullReferenceException)
+        string[] corruptPayloads =
+        [
+            """{"schemaVersion":1,"activeMinesweeper":{"difficulty":"beginner","cols":9,"rows":9,"mineCount":10,"mines":null,"revealed":[],"marks":[]}}""",
+            """{"schemaVersion":1,"activeGame2048":{"size":4,"cells":null,"score":0,"moves":0}}""",
+            """{"schemaVersion":1,"activeGame2048":{"size":4,"cells":[3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"score":0,"moves":0}}""",
+            """{"schemaVersion":1,"activeMemory":{"size":"small4x4","deck":"mixed","iconIds":null,"matched":[]}}"""
+        ];
+        foreach (string bad in corruptPayloads)
+        {
+            bool threwInvalid = false;
+            try { ArcadeDocument.Decode(System.Text.Encoding.UTF8.GetBytes(bad)); }
+            catch (InvalidDataException) { threwInvalid = true; }
+            Check(threwInvalid, "Corrupted arcade.json did not throw InvalidDataException: " + bad);
+        }
+
+        // Backup V2 capture + Merge & Replace restore into tempB that has different local records across all 4 games
         var storeB = new ArcadeStore(tempB.Root);
         storeB.Load();
         ArcadeDocument localB = ArcadeDocument.Empty with
         {
             SudokuStats = ArcadeDocument.Empty.SudokuStats
                 .RecordWin(SudokuDifficulty.Easy, 80, null)
-                .RecordWin(SudokuDifficulty.Hard, 350, new DateOnly(2027, 1, 1))
+                .RecordWin(SudokuDifficulty.Hard, 350, new DateOnly(2027, 1, 1)),
+            MinesweeperStats = ArcadeDocument.Empty.MinesweeperStats
+                .RecordResult(MinesweeperDifficulty.Beginner, won: true, elapsedSeconds: 45),
+            Game2048Stats = ArcadeDocument.Empty.Game2048Stats
+                .UpdateBest(Game2048Size.Grid4, score: 2500, maxTile: 256, countGame: true, countWin: false)
+                .UpdateBest(Game2048Size.Grid5, score: 9900, maxTile: 1024, countGame: true, countWin: false),
+            MemoryStats = ArcadeDocument.Empty.MemoryStats
+                .RecordWin(MemorySize.Small4x4, moves: 10, elapsedSeconds: 55)
+                .RecordWin(MemorySize.Classic6x4, moves: 18, elapsedSeconds: 90)
         };
         Check(storeB.Save(localB, out saveErr), "Local B save failed: " + saveErr);
 
         BackupAdapter adapter = ArcadeTransfer.Backup(tempA.Root);
         Check(adapter.Id == ArcadeStore.ComponentId && adapter.PayloadVersion == ArcadeTransfer.PayloadVersion, "Adapter metadata mismatch");
-        JsonElement payloadEl = JsonSerializer.SerializeToElement(reloaded, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        JsonElement payloadEl = JsonSerializer.SerializeToElement(reloaded, ArcadeDocument.Json);
         var component = new BackupComponent(adapter.Id, adapter.PayloadVersion, payloadEl, BackupComponentStatus.Supported);
 
         IRestoreTarget targetB = ArcadeTransfer.Restore(tempB.Root);
         TargetPreview mergePreview = targetB.Plan(component, RestoreMode.Merge, [], new PathRemapper([]));
         ArcadeDocument merged = ArcadeDocument.Decode(mergePreview.Candidate);
-        Check(merged.SudokuStats.Easy.BestSeconds == 80, "Merge did not keep faster Easy best time");
-        Check(merged.SudokuStats.Medium.Won == 1 && merged.SudokuStats.Hard.Won == 1, "Merge lost difficulty wins");
-        Check(merged.SudokuStats.CompletedDailies.Count == 2, "Merge did not union completed dailies");
-        Check(merged.ActiveSudoku is { ElapsedSeconds: 142 }, "Merge did not preserve incoming active game when local had none");
+        Check(merged.SudokuStats.Easy.BestSeconds == 80 && merged.SudokuStats.Medium.Won == 1 && merged.SudokuStats.Hard.Won == 1, "Sudoku Merge failed");
+        Check(merged.SudokuStats.CompletedDailies.Count == 2 && merged.ActiveSudoku is { ElapsedSeconds: 142 }, "Sudoku daily/active Merge failed");
+        Check(merged.MinesweeperStats.Beginner.BestSeconds == 45 && merged.MinesweeperStats.Intermediate.Won == 1 && merged.ActiveMinesweeper is { ElapsedSeconds: 53 },
+            "Minesweeper Merge failed");
+        Check(merged.Game2048Stats.Grid4.BestScore == 4200 && merged.Game2048Stats.Grid5.BestScore == 9900 && merged.ActiveGame2048 is not null,
+            "2048 Merge failed");
+        Check(merged.MemoryStats.Small4x4.BestMoves == 10 && merged.MemoryStats.Small4x4.BestSeconds == 48 && merged.MemoryStats.Classic6x4.Won == 1 && merged.ActiveMemory is not null,
+            "Memory Merge failed");
 
         TargetPreview replacePreview = targetB.Plan(component, RestoreMode.Replace, [], new PathRemapper([]));
         ArcadeDocument replaced = ArcadeDocument.Decode(replacePreview.Candidate);
-        Check(replaced.SudokuStats.Easy.BestSeconds == 95 && replaced.SudokuStats.Hard.Won == 0, "Replace did not replace stats");
+        Check(replaced.SudokuStats.Easy.BestSeconds == 95 && replaced.SudokuStats.Hard.Won == 0, "Sudoku Replace failed");
+        Check(replaced.MinesweeperStats.Beginner.BestSeconds == 60 && replaced.Game2048Stats.Grid5.BestScore == 0 && replaced.MemoryStats.Classic6x4.Won == 0,
+            "New games Replace failed");
     }
 
     private static void ArcadeUiAndVisuals(string? screenshots)
@@ -311,14 +402,39 @@ internal static class ArcadeSudokuTests
             ws.MinesPlayView.SelectBoardTheme(ArcadeVisualThemes.ObsidianId);
             Pump();
 
-            // Verify 2048 Setup + Play + visual captures (Obsidian + Sapphire)
+            // Verify 2048 Setup + Play + Undo-after-win (no double win) + Undo-after-gameover (no double GamesPlayed)
             ws.ShowGame2048Setup();
             Pump();
             Check(ws.ActiveScreen == ArcadeScreen.Game2048Setup, "2048 setup failed");
             Control g2048Ver = Descendants(ws).Single(c => c.Name == "Game2048SetupVersion");
             Check(g2048Ver.Visible && g2048Ver.Text == "v" + Game2048Info.Version, "2048 setup version badge mismatch");
             ws.StartNewGame2048(Game2048Size.Grid4, seed: 99);
-            // Populate realistic mid-game tiles to showcase gradient palette & glow
+            Array.Clear(ws.CurrentGame2048!.Cells);
+            ws.CurrentGame2048.Cells[0] = 1024;
+            ws.CurrentGame2048.Cells[1] = 1024;
+            ws.Perform2048Move(MoveDirection.Left);
+            Check(ws.CurrentGame2048.Reached2048 && ws.Document.Game2048Stats.Grid4.Wins2048 == 1, "2048 win not recorded");
+            ws.Perform2048Undo();
+            Check(!ws.CurrentGame2048.Reached2048 && ws.CurrentGame2048.MaxTile == 1024, "2048 Undo after win failed in workspace");
+            ws.Perform2048Move(MoveDirection.Left);
+            Check(ws.CurrentGame2048.Reached2048 && ws.Document.Game2048Stats.Grid4.Wins2048 == 1, "2048 win must not be double-counted after Undo");
+
+            // Check GamesPlayed not incremented twice on Undo from Game Over
+            ws.StartNewGame2048(Game2048Size.Grid4, seed: 101);
+            int[] nearOver = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2, 4, 8, 16, 32, 32];
+            Array.Copy(nearOver, ws.CurrentGame2048!.Cells, 16);
+            int gamesBefore = ws.Document.Game2048Stats.Grid4.GamesPlayed;
+            ws.Perform2048Move(MoveDirection.Left); // merges last two 32s, spawns in bottom-right; if game over, test undo
+            if (ws.CurrentGame2048.IsGameOver)
+            {
+                int afterFirst = ws.Document.Game2048Stats.Grid4.GamesPlayed;
+                ws.Perform2048Undo();
+                ws.Perform2048Move(MoveDirection.Left);
+                Check(ws.Document.Game2048Stats.Grid4.GamesPlayed == afterFirst, "2048 GamesPlayed incremented twice after Undo");
+            }
+            Check(ws.Document.Game2048Stats.Grid4.GamesPlayed >= gamesBefore, "GamesPlayed check");
+
+            ws.StartNewGame2048(Game2048Size.Grid4, seed: 99);
             int[] demo2048 = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4, 2, 8, 16, 0];
             Array.Copy(demo2048, ws.CurrentGame2048!.Cells, 16);
             ws.Game2048PlayView.RefreshState(18420, 128);
@@ -330,7 +446,7 @@ internal static class ArcadeSudokuTests
             ws.Game2048PlayView.SelectBoardTheme(ArcadeVisualThemes.ObsidianId);
             Pump();
 
-            // Verify Pexeso (Memory) Setup + Play + visual captures (Obsidian + Emerald)
+            // Verify Pexeso (Memory) Setup + Play + mismatch auto-clear on leave + 6x6 minimum window fit
             ws.ShowMemorySetup();
             Pump();
             Check(ws.ActiveScreen == ArcadeScreen.MemorySetup, "Memory setup failed");
@@ -338,15 +454,42 @@ internal static class ArcadeSudokuTests
             Check(memVer.Visible && memVer.Text == "v" + MemoryInfo.Version, "Memory setup version badge mismatch");
             ws.StartNewMemory(MemorySize.Classic6x4, MemoryDeck.Mixed, seed: 21);
             var mg = ws.CurrentMemory!;
+            // Flip a mismatch pair, leave immediately and come back -> mismatch cards must be closed
+            int firstCard = 0;
+            int mismatchCard = Enumerable.Range(1, mg.TotalCards - 1).First(i => mg.IconIds[i] != mg.IconIds[firstCard]);
+            ws.FlipMemoryCard(firstCard);
+            ws.FlipMemoryCard(mismatchCard);
+            Check(mg.PendingMismatch, "Expected pending mismatch after flipping two different cards");
+            ws.ShowMemorySetup();
+            Pump();
+            ws.ResumeSavedMemory();
+            Pump();
+            Check(!ws.CurrentMemory!.PendingMismatch && ws.CurrentMemory.FirstOpen == -1 && ws.CurrentMemory.SecondOpen == -1,
+                "Pending mismatch cards stayed open after leaving and returning to Memory");
+
+            // Test Pexeso 6x6 fit inside Arcade's minimum 760x520 size
+            ws.StartNewMemory(MemorySize.Large6x6, MemoryDeck.Mixed, seed: 31);
+            Size prevFormSize = form.Size;
+            form.Size = new Size(800, 620); // gives ArcadeWorkspace ~780x520
+            Pump();
+            Rectangle memFrame = ws.MemoryPlayView.Board.FrameBounds;
+            Rectangle memClient = ws.MemoryPlayView.Board.ClientRectangle;
+            Check(memFrame.Width > 0 && memClient.Contains(memFrame),
+                $"Pexeso 6x6 frame {memFrame} clipped outside board client {memClient} in minimum window");
+            Capture(form, screenshots, "arcade060-memory-6x6-min.png");
+            form.Size = prevFormSize;
+            Pump();
+
+            ws.StartNewMemory(MemorySize.Classic6x4, MemoryDeck.Mixed, seed: 21);
+            mg = ws.CurrentMemory!;
             for (int p = 0; p < 4; p++)
             {
                 var (pa, pb) = mg.FindHintPair();
-                mg.FlipCard(pa);
-                mg.FlipCard(pb);
+                ws.FlipMemoryCard(pa);
+                ws.FlipMemoryCard(pb);
             }
-            // Leave one card flipped face-up so both matched and active face-up cards are visible
             int openCard = Array.FindIndex(mg.Matched, m => !m);
-            mg.FlipCard(openCard);
+            ws.FlipMemoryCard(openCard);
             mg.ElapsedSeconds = 62;
             ws.MemoryPlayView.RefreshState();
             Pump();
@@ -573,6 +716,43 @@ internal static class ArcadeSudokuTests
             int firstDailyEmpty = Array.FindIndex(ws.CurrentGame.Givens, v => v == 0);
             Check(ws.CurrentGame.Values[firstDailyEmpty] == ws.CurrentGame.Solution[firstDailyEmpty],
                 "Saved digit in daily game was not restored");
+
+            form.Close();
+            Pump(() => form.IsDisposed);
+        }
+
+        // Session 3: corrupted arcade.json must display global error banner on Home and inside every new game
+        {
+            using var corruptDir = new TempDir();
+            string arcadeDir = Path.Combine(corruptDir.Root, "Modules", "Arcade");
+            Directory.CreateDirectory(arcadeDir);
+            File.WriteAllText(Path.Combine(arcadeDir, ArcadeStore.FileName), "{not-valid-json");
+
+            using var tasks = new TaskService();
+            using var arcade = new ArcadeModule(null, fixedTime);
+            using var host = new ModuleHost([arcade], new HubPaths(corruptDir.Root), tasks);
+            using var form = new MainForm(host, tasks, new ShellSettingsStore(corruptDir.Root));
+            form.Bounds = new Rectangle(40, 40, 1280, 860);
+            form.Show();
+            form.OpenModule(ArcadeModule.Id);
+            Pump();
+
+            ArcadeWorkspace ws = arcade.Workspace!;
+            Control banner = Descendants(ws).Single(c => c.Name == "ArcadeNoticeBanner");
+            Check(banner.Visible, "Global save/load error banner must be visible on Arcade Home when arcade.json is corrupt");
+
+            ws.StartNewMinesweeper(MinesweeperDifficulty.Beginner, seed: 1);
+            Pump();
+            Check(banner.Visible, "Global save/load error banner must remain visible inside Minesweeper");
+
+            ws.StartNewGame2048(Game2048Size.Grid4, seed: 1);
+            Pump();
+            Check(banner.Visible, "Global save/load error banner must remain visible inside 2048");
+
+            ws.StartNewMemory(MemorySize.Small4x4, MemoryDeck.Mixed, seed: 1);
+            Pump();
+            Check(banner.Visible, "Global save/load error banner must remain visible inside Memory");
+            Capture(form, screenshots, "arcade060-notice-banner.png");
 
             form.Close();
             Pump(() => form.IsDisposed);

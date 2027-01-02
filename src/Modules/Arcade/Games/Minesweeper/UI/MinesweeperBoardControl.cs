@@ -21,6 +21,7 @@ public sealed class MinesweeperBoardControl : Control
     private bool _dark = true;
     private string _boardTheme = ArcadeVisualThemes.ObsidianId;
     private int _hoverIndex = -1;
+    private int _focusIndex = -1;
     private int _chordAnchor = -1;
     private Rectangle _frameRect;
     private Rectangle _boardRect;
@@ -64,6 +65,7 @@ public sealed class MinesweeperBoardControl : Control
             _animKind = new byte[n];
             _animTimer.Stop();
             _hoverIndex = -1;
+            _focusIndex = -1;
             _chordAnchor = -1;
             Invalidate();
         }
@@ -184,6 +186,7 @@ public sealed class MinesweeperBoardControl : Control
 
         int idx = CellAt(e.Location);
         if (idx < 0) return;
+        _focusIndex = idx;
 
         if (e.Button == MouseButtons.Right)
         {
@@ -208,13 +211,47 @@ public sealed class MinesweeperBoardControl : Control
         if (_chordAnchor >= 0) { _chordAnchor = -1; Invalidate(); }
     }
 
+    protected override bool IsInputKey(Keys keyData)
+    {
+        Keys code = keyData & Keys.KeyCode;
+        if (code is Keys.Up or Keys.Down or Keys.Left or Keys.Right) return true;
+        return base.IsInputKey(keyData);
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         if (_game is null) return;
-        if (e.KeyCode is Keys.P or Keys.Space) { PauseToggleRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; }
-        else if (e.KeyCode == Keys.F) { ToggleFlagModeRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; }
-        else if (e.KeyCode == Keys.H) { HintRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; }
+        if (e.KeyCode == Keys.P) { PauseToggleRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; return; }
+        if (_game.Paused)
+        {
+            if (e.KeyCode == Keys.Space) { PauseToggleRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; }
+            return;
+        }
+        if (e.KeyCode == Keys.H) { HintRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; return; }
+        if (_game.IsFinished) return;
+
+        int cur = _focusIndex < 0 || _focusIndex >= _game.TotalCells ? (_game.Rows / 2) * _game.Cols + (_game.Cols / 2) : _focusIndex;
+        int r = cur / _game.Cols, c = cur % _game.Cols;
+        switch (e.KeyCode)
+        {
+            case Keys.Left or Keys.A: _focusIndex = r * _game.Cols + (c + _game.Cols - 1) % _game.Cols; Invalidate(); e.Handled = true; return;
+            case Keys.Right or Keys.D: _focusIndex = r * _game.Cols + (c + 1) % _game.Cols; Invalidate(); e.Handled = true; return;
+            case Keys.Up or Keys.W: _focusIndex = ((r + _game.Rows - 1) % _game.Rows) * _game.Cols + c; Invalidate(); e.Handled = true; return;
+            case Keys.Down or Keys.S: _focusIndex = ((r + 1) % _game.Rows) * _game.Cols + c; Invalidate(); e.Handled = true; return;
+            case Keys.F:
+                if (_focusIndex >= 0 && !_game.Revealed[cur]) CellRightClicked?.Invoke(cur);
+                else ToggleFlagModeRequested?.Invoke();
+                e.Handled = e.SuppressKeyPress = true;
+                return;
+            case Keys.Enter or Keys.Space:
+                _focusIndex = cur;
+                if (_game.Revealed[cur] && _game.Adjacent[cur] > 0) CellChordClicked?.Invoke(cur);
+                else if (_game.FlagMode) CellRightClicked?.Invoke(cur);
+                else CellLeftClicked?.Invoke(cur);
+                e.Handled = e.SuppressKeyPress = true;
+                return;
+        }
     }
 
     private static Color NumberColor(int n, bool lightBoard) => n switch
@@ -334,7 +371,7 @@ public sealed class MinesweeperBoardControl : Control
             {
                 // Unrevealed 3D tactile tile
                 RectangleF tr = new(cr.X + gap, cr.Y + gap, cr.Width - gap * 2, cr.Height - gap * 2);
-                bool hover = !_game.Paused && !_game.IsFinished && i == _hoverIndex;
+                bool hover = !_game.Paused && !_game.IsFinished && (i == _hoverIndex || (Focused && i == _focusIndex));
                 Color topC = hover ? tileHoverTop : tileTop;
                 Color botC = hover ? tileHoverBot : tileBot;
                 Color bdrC = hover ? pal.Accent : tileBorder;

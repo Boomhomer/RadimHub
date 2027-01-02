@@ -61,6 +61,7 @@ internal sealed class MinesweeperPlayView : Panel
         _newSetupBtn.Click += (_, _) => BackToSetupRequested?.Invoke();
         _pauseBtn.Click += (_, _) => PauseToggleRequested?.Invoke();
         _themeBtn.Click += (_, _) => _themeMenu.Show(_themeBtn, new Point(0, _themeBtn.Height));
+        _themeMenu.Closed += (_, _) => BeginInvoke(() => { if (!IsDisposed && Visible) _board.Focus(); });
 
         _topBar.Controls.AddRange([_backBtn, _heading, _timerLabel, _pauseBtn, _themeBtn, _newSetupBtn]);
         _topBar.Layout += (_, _) => LayoutTopBar();

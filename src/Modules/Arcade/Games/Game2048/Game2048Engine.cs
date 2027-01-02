@@ -23,6 +23,8 @@ public sealed class Game2048Session
     private int[]? _undoCells;
     private int _undoScore;
     private int _undoMoves;
+    private bool _undoReached2048;
+    private bool _undoContinuingEndless;
     private readonly Random _rng;
 
     public Game2048Session(Game2048Size size, int? seed = null)
@@ -64,8 +66,10 @@ public sealed class Game2048Session
         Array.Copy(_undoCells, Cells, Cells.Length);
         Score = _undoScore;
         Moves = _undoMoves;
+        Reached2048 = _undoReached2048;
+        ContinuingEndless = _undoContinuingEndless;
         _undoCells = null;
-        IsGameOver = false;
+        IsGameOver = !HasAnyValidMove();
         return true;
     }
 
@@ -77,6 +81,8 @@ public sealed class Game2048Session
         int[] snapshot = [.. Cells];
         int prevScore = Score;
         int prevMoves = Moves;
+        bool prevReached2048 = Reached2048;
+        bool prevContinuing = ContinuingEndless;
 
         var slides = new List<TileSlide>();
         int delta = 0;
@@ -128,6 +134,8 @@ public sealed class Game2048Session
         _undoCells = snapshot;
         _undoScore = prevScore;
         _undoMoves = prevMoves;
+        _undoReached2048 = prevReached2048;
+        _undoContinuingEndless = prevContinuing;
 
         Array.Copy(next, Cells, Cells.Length);
         Score += delta;

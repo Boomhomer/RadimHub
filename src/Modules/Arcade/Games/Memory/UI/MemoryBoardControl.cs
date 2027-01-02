@@ -30,9 +30,12 @@ public sealed class MemoryBoardControl : Control
     private bool _dark = true;
     private string _boardTheme = ArcadeVisualThemes.ObsidianId;
     private int _hoverIndex = -1;
+    private int _focusIndex = -1;
     private Rectangle _frameRect;
     private Rectangle _boardRect;
     private RectangleF[] _cardRects = [];
+
+    public Rectangle FrameBounds => _frameRect;
 
     public event Action<int>? CardClicked;
     public event Action? PauseToggleRequested;
@@ -93,6 +96,7 @@ public sealed class MemoryBoardControl : Control
             _cardRects = new RectangleF[n];
             _animTimer.Stop();
             _hoverIndex = -1;
+            _focusIndex = -1;
             Invalidate();
         }
     }
@@ -170,27 +174,27 @@ public sealed class MemoryBoardControl : Control
     {
         if (_game is null || _cardRects.Length != _game.TotalCards) return;
         float s = S;
-        int shadowPad = (int)Math.Round(14 * s);
-        int bezel = (int)Math.Round(10 * s);
+        bool tight = ClientSize.Height < (int)(360 * s) || _game.Rows >= 6 && ClientSize.Height < (int)(440 * s);
+        int shadowPad = (int)Math.Round((tight ? 7f : 14f) * s);
+        int bezel = (int)Math.Round((tight ? 6f : 10f) * s);
         int inset = shadowPad + bezel;
-        int availW = Math.Max(140, ClientSize.Width - inset * 2);
-        int availH = Math.Max(120, ClientSize.Height - inset * 2);
+        int availW = Math.Max(80, ClientSize.Width - inset * 2);
+        int availH = Math.Max(80, ClientSize.Height - inset * 2);
 
-        float gap = Math.Max(6f, 9f * s);
-        float pad = Math.Max(8f, 11f * s);
+        float gap = Math.Max(3f, (tight ? 4.5f : 9f) * s);
+        float pad = Math.Max(4f, (tight ? 5.5f : 11f) * s);
         float maxCardW = (availW - pad * 2 - gap * (_game.Cols - 1)) / _game.Cols;
         float maxCardH = (availH - pad * 2 - gap * (_game.Rows - 1)) / _game.Rows;
 
-        // Slightly tall playing-card ratio (0.88 width : 1 height) capped to fit cleanly
         float cardH = Math.Min(maxCardH, Math.Min(maxCardW / 0.86f, 118f * s));
         float cardW = Math.Min(maxCardW, cardH * 0.88f);
-        cardW = Math.Max(36f, cardW);
-        cardH = Math.Max(42f, cardH);
+        cardW = Math.Max(18f, cardW);
+        cardH = Math.Max(20f, cardH);
 
         float gridW = cardW * _game.Cols + gap * (_game.Cols - 1);
         float gridH = cardH * _game.Rows + gap * (_game.Rows - 1);
-        int bw = (int)Math.Ceiling(gridW + pad * 2);
-        int bh = (int)Math.Ceiling(gridH + pad * 2);
+        int bw = Math.Min(availW, (int)Math.Ceiling(gridW + pad * 2));
+        int bh = Math.Min(availH, (int)Math.Ceiling(gridH + pad * 2));
         int bx = (ClientSize.Width - bw) / 2;
         int by = (ClientSize.Height - bh) / 2;
 
@@ -234,15 +238,43 @@ public sealed class MemoryBoardControl : Control
         if (_game.Paused) { PauseToggleRequested?.Invoke(); return; }
         if (_game.Completed) return;
         int idx = CardAt(e.Location);
-        if (idx >= 0) CardClicked?.Invoke(idx);
+        if (idx >= 0) { _focusIndex = idx; CardClicked?.Invoke(idx); }
+    }
+
+    protected override bool IsInputKey(Keys keyData)
+    {
+        Keys code = keyData & Keys.KeyCode;
+        if (code is Keys.Up or Keys.Down or Keys.Left or Keys.Right) return true;
+        return base.IsInputKey(keyData);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         if (_game is null) return;
-        if (e.KeyCode is Keys.P or Keys.Space) { PauseToggleRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; }
-        else if (e.KeyCode == Keys.H) { HintRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; }
+        if (e.KeyCode == Keys.P) { PauseToggleRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; return; }
+        if (_game.Paused)
+        {
+            if (e.KeyCode == Keys.Space) { PauseToggleRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; }
+            return;
+        }
+        if (e.KeyCode == Keys.H) { HintRequested?.Invoke(); e.Handled = e.SuppressKeyPress = true; return; }
+        if (_game.Completed) return;
+
+        int cur = _focusIndex < 0 || _focusIndex >= _game.TotalCards ? 0 : _focusIndex;
+        int r = cur / _game.Cols, c = cur % _game.Cols;
+        switch (e.KeyCode)
+        {
+            case Keys.Left or Keys.A: _focusIndex = r * _game.Cols + (c + _game.Cols - 1) % _game.Cols; Invalidate(); e.Handled = true; return;
+            case Keys.Right or Keys.D: _focusIndex = r * _game.Cols + (c + 1) % _game.Cols; Invalidate(); e.Handled = true; return;
+            case Keys.Up or Keys.W: _focusIndex = ((r + _game.Rows - 1) % _game.Rows) * _game.Cols + c; Invalidate(); e.Handled = true; return;
+            case Keys.Down or Keys.S: _focusIndex = ((r + 1) % _game.Rows) * _game.Cols + c; Invalidate(); e.Handled = true; return;
+            case Keys.Enter or Keys.Space:
+                _focusIndex = cur;
+                CardClicked?.Invoke(cur);
+                e.Handled = e.SuppressKeyPress = true;
+                return;
+        }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -294,7 +326,7 @@ public sealed class MemoryBoardControl : Control
                 showFace = pastHalf ? _flipToFaceUp[i] : !_flipToFaceUp[i];
             }
 
-            bool hover = !_game.Paused && !_game.Completed && i == _hoverIndex && !_game.Matched[i] && !showFace;
+            bool hover = !_game.Paused && !_game.Completed && (i == _hoverIndex || (Focused && i == _focusIndex)) && !_game.Matched[i] && !showFace;
             float liftY = hover ? -2.5f * s : 0f;
             float drawW = baseR.Width * scaleX;
             RectangleF r = new(baseR.X + (baseR.Width - drawW) / 2f, baseR.Y + liftY, drawW, baseR.Height);

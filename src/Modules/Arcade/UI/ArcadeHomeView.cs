@@ -128,7 +128,7 @@ internal sealed class ArcadeHomeView : Panel
         }
         else
         {
-            _game2048Card.UpdateState(g2048Accent, "Plynulé animace dlaždic, ovládání šipkami i myší", hasActive: false);
+            _game2048Card.UpdateState(g2048Accent, "Plynulé animace, ovládání šipkami i myší", hasActive: false);
         }
 
         // 4. Pexeso

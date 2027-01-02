@@ -53,14 +53,14 @@ public sealed record MemoryStats
 
     public int TotalWon => Small4x4.Won + Classic6x4.Won + Large6x6.Won;
 
-    public MemoryStats RecordWin(MemorySize s, int moves, int elapsedSeconds)
+    public MemoryStats RecordWin(MemorySize s, int moves, int elapsedSeconds, bool recordBest = true)
     {
         MemorySizeStats cur = For(s);
         MemorySizeStats next = new(
             Played: Math.Max(cur.Played, cur.Won) + 1,
             Won: cur.Won + 1,
-            BestMoves: cur.BestMoves is { } bm ? Math.Min(bm, moves) : moves,
-            BestSeconds: cur.BestSeconds is { } bs ? Math.Min(bs, elapsedSeconds) : elapsedSeconds);
+            BestMoves: recordBest ? (cur.BestMoves is { } bm ? Math.Min(bm, moves) : moves) : cur.BestMoves,
+            BestSeconds: recordBest ? (cur.BestSeconds is { } bs ? Math.Min(bs, elapsedSeconds) : elapsedSeconds) : cur.BestSeconds);
         return With(s, next);
     }
 

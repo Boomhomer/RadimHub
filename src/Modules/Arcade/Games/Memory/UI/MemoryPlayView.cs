@@ -58,6 +58,7 @@ internal sealed class MemoryPlayView : Panel
         _newSetupBtn.Click += (_, _) => BackToSetupRequested?.Invoke();
         _pauseBtn.Click += (_, _) => PauseToggleRequested?.Invoke();
         _themeBtn.Click += (_, _) => _themeMenu.Show(_themeBtn, new Point(0, _themeBtn.Height));
+        _themeMenu.Closed += (_, _) => BeginInvoke(() => { if (!IsDisposed && Visible) _board.Focus(); });
 
         _topBar.Controls.AddRange([_backBtn, _heading, _timerLabel, _pauseBtn, _themeBtn, _newSetupBtn]);
         _topBar.Layout += (_, _) => LayoutTopBar();
@@ -198,21 +199,23 @@ internal sealed class MemoryPlayView : Panel
     private void LayoutStage()
     {
         int w = _stage.ClientSize.Width, h = _stage.ClientSize.Height;
-        int padX = Px(16), padY = Px(10);
-        int hudH = Px(34), dockH = Px(58);
-        int availW = Math.Max(Px(280), w - padX * 2);
-        int availH = Math.Max(Px(220), h - hudH - dockH - Px(12) - padY * 2);
+        bool compact = h < Px(420);
+        int padX = Px(compact ? 10 : 16), padY = Px(compact ? 5 : 10);
+        int hudH = Px(compact ? 28 : 34), dockH = Px(compact ? 48 : 58);
+        int gap1 = Px(compact ? 2 : 4), gap2 = Px(compact ? 3 : 6);
+        int availW = Math.Max(Px(220), w - padX * 2);
+        int availH = Math.Max(Px(160), h - hudH - dockH - gap1 - gap2 - padY * 2);
 
         int boardW = Math.Min(availW, Px(740));
         int boardH = Math.Min(availH, Px(580));
-        int hudW = Math.Min(availW, Math.Max(boardW - Px(36), Px(400)));
+        int hudW = Math.Min(availW, Math.Max(boardW - Px(36), Px(340)));
         int dockW = Math.Min(availW, Px(250));
-        int totalH = hudH + Px(4) + boardH + Px(6) + dockH;
+        int totalH = hudH + gap1 + boardH + gap2 + dockH;
         int top = Math.Max(padY, (h - totalH) / 2);
 
         _hud.SetBounds((w - hudW) / 2, top, hudW, hudH);
-        _board.SetBounds((w - boardW) / 2, top + hudH + Px(4), boardW, boardH);
-        _dock.SetBounds((w - dockW) / 2, _board.Bottom + Px(6), dockW, dockH);
+        _board.SetBounds((w - boardW) / 2, top + hudH + gap1, boardW, boardH);
+        _dock.SetBounds((w - dockW) / 2, _board.Bottom + gap2, dockW, dockH);
         _stage.Invalidate();
     }
 
