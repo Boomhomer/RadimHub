@@ -81,11 +81,13 @@ Pro Philips a skupinu D potřebuje blok 2 i zkoušku s prohlížečem. Připrav�
 | Philips: video v galerii | videa se vynechají |
 | iRobot: u vysavačů nic | hlavní obrázek a fotky vlastností, bez přehledu a telefonu s aplikací |
 | Shark a Ninja: pět fotek dvakrát | stejné záběry se spojí do jednoho |
-| SodaStream: hlavní obrázek má data za koncem JPEG | vyžaduje úpravu společné části `RadimHub.ImageProcessing`, čeká na souhlas |
+| SodaStream: hlavní obrázek má data za koncem JPEG | data navíc se přeskočí, společná část `RadimHub.ImageProcessing` 0.5.1, schválil Radim 2. 1. 2027 v 10:10 |
 | Krups, Rowenta: malé obrázky | web větší nenabízí, „velká“ stránka odkazuje na tytéž soubory |
 | Tefal 15, Krups 20: adresa neexistuje | jiné ukázky |
 | Test prohlížeče s opakovaným načtením | příčina neznámá, kód ani test se od 0.2.1 nezměnily; prověří se na Windows |
 
 **Bez podpory zůstává:** KitchenAid (web neodpovídá) a Roborock (běžný dotaz odmítá HTTP 429, po kterém Harvester prohlížeč záměrně nepoužívá).
 
-Testy bez internetu po opravách 61 z 61. Spojení stejných záběrů se ověří až na Windows, obrazový engine v cloudu neběží.
+Testy bez internetu po opravách 61 z 61, pod Wine i spojení stejných záběrů. ImageProcessing `--b1` pod Wine 24 z 26; dva testy zápisu TIFF tam selžou i bez úpravy. Nový test JPEG prošel včetně převodu.
+
+**Druhá zkouška na Windows:** testy ImageProcessing a ImageDownloading, `--harvester`, `--harvester-browser` a živě jen opravené značky.
