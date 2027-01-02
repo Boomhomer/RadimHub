@@ -9,7 +9,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 
 | Komponenta | Technické ID | Verze | Popis |
 | --- | --- | --- | --- |
-| Shell | – | 1.6.0 | Domů, záložky modulů, nastavení, motivy, úlohy, zálohy a obnova |
+| Shell | – | 1.6.1 | Domů, záložky modulů, příkazová paleta, nastavení, motivy, úlohy, zálohy a obnova |
 | Pathfinder | `Rozcestnik` | 1.17.1 | Pracovní odkazy, skupiny a složky, schéma 4, původní `links.json` |
 | Prism | `ImageConverter` | 0.10.1 | Dávková konverze a úpravy obrázků na Windows x64 |
 | Synapse | `XmlFeedExplorer` | 0.7.2 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
@@ -21,7 +21,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Scribe | `PdfConverter` | 0.4.0 | PDF na obrázky a text, skládání, úprava stránek, zmenšení PDF a vytažení obrázků |
 | Cookbook | `Cookbook` | 0.2.0 | Recepty, suroviny a režim vaření |
 | Harvester | `Harvester` | 0.4.0 | Stahování produktových obrázků, energetických štítků a infolistů podle tabulky |
-| Arcade | `Arcade` | 0.5.0 | Minihry, zatím Sudoku 0.4.0 s vlastní verzí |
+| Arcade | `Arcade` | 0.6.0 | Minihry s vlastní verzí: Sudoku 0.4.0, Hledání min 0.1.0, 2048 0.1.0 a Pexeso 0.1.0 |
 
 Karta AddressBook na Domů je zatím neaktivní, označená
 „Připravujeme“. Další plány uvádí [roadmapa](docs/ROADMAP.md), veškerou dokumentaci
@@ -95,10 +95,18 @@ Zdrojové soubory nemění. [Plán a vydání 0.2 až 0.4](docs/SCRIBE_0_2_0_PLA
 surovin s nutričními hodnotami a režim vaření krok za krokem. Všechno včetně fotografií je
 v jednom souboru, který zahrnuje i záloha. [Plán a vydání](docs/COOKBOOK_0_1_0_PLAN.md)
 
-**Arcade** je sekce miniher, zatím se **Sudoku**: čtyři obtížnosti s jediným řešením, denní výzva,
-poznámky tužkou, nápověda, čtyři vzhledy desky a statistiky. Rozehranou hru ukládá automaticky
-a data zahrnuje i záloha. Hry mají vlastní verze nezávislé na Arcade.
-[Změny Arcade](src/Modules/Arcade/CHANGELOG.md), [změny Sudoku](src/Modules/Arcade/Games/Sudoku/CHANGELOG.md)
+**Arcade** je sekce miniher se čtyřmi hrami: **Sudoku** (4 obtížnosti s jediným řešením,
+denní výzva, poznámky tužkou), **Hledání min** (Začátečník 9×9, Pokročilý 16×16, Expert 24×16,
+bezpečný první klik, vlaječky a chord-click), **2048** (mřížky 4×4 a 5×5, krok Zpět, nekonečný
+režim) a **Pexeso** (4×4, 6×4 a 6×6 se 4 sadami vektorových ikon a combo sérií). Všechny hry
+sdílejí 4 přepínatelná témata stolu, plynulé 60 FPS animace, ovládání myší i klávesnicí,
+nápovědu, statistiky, automatické ukládání rozehrané partie a podporu zálohy Backup V2.
+Jednotlivé hry mají vlastní verze nezávislé na Arcade.
+[Změny Arcade](src/Modules/Arcade/CHANGELOG.md),
+[Sudoku](src/Modules/Arcade/Games/Sudoku/CHANGELOG.md),
+[Hledání min](src/Modules/Arcade/Games/Minesweeper/CHANGELOG.md),
+[2048](src/Modules/Arcade/Games/Game2048/CHANGELOG.md),
+[Pexeso](src/Modules/Arcade/Games/Memory/CHANGELOG.md)
 
 ## Data, zálohy a obnova
 Data jsou ve výchozím stavu v `%LOCALAPPDATA%\RadimHub`, pouze Pathfinder používá původní

@@ -2,6 +2,15 @@
 
 *Přehled významných vydání, není úplný; chybí v něm zejména některá vydání z 13. až 19. 12. 2026. Úplnou historii mají soubory `CHANGELOG.md` jednotlivých komponent, v aplikaci je zobrazuje O aplikaci. `RadimHub.ImageDownloading` zatím verzi ani changelog nemá.*
 
+**2. 1. 2027 · [Arcade 0.6.0](../src/Modules/Arcade/CHANGELOG.md) (Hledání min 0.1.0, 2048 0.1.0, Pexeso 0.1.0)**
+- **Arcade (`RadimHub.Arcade`)** 0.5.0 → **0.6.0** (MINOR: 2×2 galerie všech čtyř miniher, jednotný pruh hlášení o chybě ukládání, potvrzení přepsání/restartu rozehrané hry, férové rekordy bez nápovědy a zpětně kompatibilní rozšíření `arcade.json` schéma 1 a Backup V2 *Sloučit*/*Nahradit* pro nové hry).
+- **Nové samostatně verzované minihry a sdílená knihovna:** **Hledání min (`RadimHub.Arcade.Minesweeper`)** **0.1.0**, **2048 (`RadimHub.Arcade.Game2048`)** **0.1.0**, **Pexeso (`RadimHub.Arcade.Memory`)** **0.1.0** (každá s vlastním `.csproj` a `CHANGELOG.md`) a sdílená knihovna **`RadimHub.Arcade.Common`** **0.1.0**.
+- **Beze změny:** `RadimHub.Arcade.Sudoku` (`0.4.0`), `RadimHub.Shell` (`1.6.1`) a všechny ostatní moduly i knihovny.
+
+**2. 1. 2027 · [Shell 1.6.1](../src/RadimHub.Shell/CHANGELOG.md)**
+- **Shell (`RadimHub.Shell`)** 1.6.0 → **1.6.1** (PATCH: opravy příkazové palety `Ctrl+P` / `Ctrl+Shift+P` — hledání ve skutečných datech Mastermindu, Heritage, Pathfinderu a Cookbooku, více slov v libovolném pořadí, vynechání archivu/koše/hesel a uvolňování databáze Cookbooku). Formát nastavení ani Backup V2 se nemění.
+- **Beze změny:** všechny moduly i knihovny.
+
 **2. 1. 2027 · [Mastermind 0.10.1](../src/Modules/Mastermind/CHANGELOG.md)**
 - **Mastermind (`RadimHub.Mastermind`)** 0.10.0 → **0.10.1** (PATCH: přejmenování v Osnově neukládá značky, nespojuje řádky a nenechá otevřenou úpravu jiného tématu, dvojklik nesbalí větev; nová mapa z větve funguje i v Síti a Volném rozložení; partneři v Rodokmenu jdou kopírovat, vyjmout i duplikovat; ve zobrazené větvi je nové téma vždy vidět a tažení kreslí jen ji). Formát `.mmind` ani Backup V2 se nemění.
 - **Beze změny:** `RadimHub.Shell` (`1.6.0`) a všechny ostatní moduly i knihovny.

@@ -1,5 +1,16 @@
 # Changelog – Arcade
 
+## 0.6.0 – 2027-01-02
+
+Formát dat (`arcade.json` schéma 1, volitelná pole pro nové hry se zpětnou kompatibilitou) ani kontejner záloh Backup V2 se nemění.
+
+- **Tři nové nezávisle verzované minihry (`0.1.0`):**
+  - **Hledání min** (`RadimHub.Arcade.Minesweeper` `0.1.0`): 3 obtížnosti (*Začátečník* 9×9, *Pokročilý* 16×16, *Expert* 24×16), bezpečný první klik s 3×3 zónou, chord-click, vlaječky/otazníky, vlna odkrývání, plné ovládání myší i klávesnicí (včetně viditelného kurzoru na odkrytých polích) a nápověda.
+  - **2048** (`RadimHub.Arcade.Game2048` `0.1.0`): mřížky `4×4` a `5×5`, plynulé 60 FPS klouzání a sloučení dlaždic, krok *Zpět* (včetně korektního návratu ze stavu výhry 2048 bez dvojího započítání), nekonečný režim, doporučený tah (*Nápověda*) a ovládání šipkami/`WASD` i tažením myší.
+  - **Pexeso** (`RadimHub.Arcade.Memory` `0.1.0`): velikosti `4×4`, `6×4` a `6×6`, 4 sady vektorových motivů ze sdíleného katalogu 151 ikon, 3D horizontální otáčení karet, combo série, náhledová nápověda a plné ovládání myší i klávesnicí.
+- **Sdílená vizuální knihovna a galerie 2×2:** společné vykreslování témat (*Obsidián*, *Teplý papír*, *Půlnoční safír*, *Smaragdový stůl*), vektorových ikon a komponent v `RadimHub.Arcade.Common` (`0.1.0`); domovská obrazovka Arcade zobrazuje všechny 4 hratelné hry v mřížce 2×2 s živými štítky verzí a přímým pokračováním rozehraných partií.
+- **Ochrana rozehrané hry, férové rekordy a zálohy:** potvrzení před restartem nebo přepsáním rozehrané partie s odehranými tahy, rekordy se zapisují jen u her bez nápovědy (výhra se započítá vždy), jednotný pruh hlášení o chybě ukládání nad všemi obrazovkami a plná podpora ukládání, zpětné kompatibility a obnovy Backup V2 (*Sloučit* i *Nahradit*) pro všechny čtyři hry.
+
 ## 0.5.0 – 2027-01-01
 
 Formát dat (`arcade.json` schéma 1) ani záloh Backup V2 se nemění.
